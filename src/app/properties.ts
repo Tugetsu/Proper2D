@@ -1,0 +1,246 @@
+// Property editor model (SPEC 3): fields of the selection and how edits are applied.
+// No DOM. Multi-selection shows common fields; differing values have value null
+// ("*varies*"). Geometry fields appear when all selected entities have the same type.
+
+import type { Drawing, Tx } from '../core/drawing';
+import { arcGeom, ENTITY_LABEL, lineAngle, P } from '../core/entities';
+import { add, dist, polar } from '../core/geom';
+import { isHexColor } from '../core/colors';
+import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
+import { MIN_LENGTH } from '../core/tolerance';
+import type { Entity, EntityType, Id } from '../core/types';
+import { fmtDegPlain, fmtNum } from './format';
+
+export interface PropField {
+    key: string;
+    label: string;
+    kind: 'text' | 'choice' | 'bool';
+    value: string | boolean | null; // null = values differ
+    choices?: { id: string; label: string }[];
+    readonly?: boolean;
+}
+
+const DEG = Math.PI / 180;
+
+const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: boolean }[]> = {
+    point: [{ key: 'x', label: 'X' }, { key: 'y', label: 'Y' }],
+    line: [{ key: 'x1', label: 'Start X' }, { key: 'y1', label: 'Start Y' }, { key: 'x2', label: 'End X' },
+        { key: 'y2', label: 'End Y' }, { key: 'length', label: 'Length' }, { key: 'angle', label: 'Angle' }],
+    arc: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'radius', label: 'Radius' },
+        { key: 'a0', label: 'Start angle' }, { key: 'a1', label: 'End angle' }, { key: 'sweep', label: 'Sweep' },
+        { key: 'arclength', label: 'Length', readonly: true }],
+    circle: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'radius', label: 'Radius' },
+        { key: 'diameter', label: 'Diameter' }],
+};
+
+function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): string {
+    const L = (v: number): string => fmtNum(v, prec);
+    switch (e.type) {
+        case 'point': {
+            const p = P(d, e.p);
+            return key === 'x' ? L(p.x) : L(p.y);
+        }
+        case 'line': {
+            const a = P(d, e.p1), b = P(d, e.p2);
+            switch (key) {
+                case 'x1': return L(a.x);
+                case 'y1': return L(a.y);
+                case 'x2': return L(b.x);
+                case 'y2': return L(b.y);
+                case 'length': return L(dist(a, b));
+                default: return fmtDegPlain(lineAngle(a, b), prec);
+            }
+        }
+        case 'arc': {
+            const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+            switch (key) {
+                case 'cx': return L(g.c.x);
+                case 'cy': return L(g.c.y);
+                case 'radius': return L(g.r);
+                case 'a0': return fmtDegPlain(norm(g.a0), prec);
+                case 'a1': return fmtDegPlain(norm(g.a1), prec);
+                case 'sweep': return fmtDegPlain(g.sweep, prec);
+                default: return L(g.r * g.sweep);
+            }
+        }
+        case 'circle': {
+            const c = P(d, e.c);
+            switch (key) {
+                case 'cx': return L(c.x);
+                case 'cy': return L(c.y);
+                case 'radius': return L(e.r);
+                default: return L(2 * e.r);
+            }
+        }
+    }
+}
+
+const norm = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+export function colorText(c: string | number): string {
+    return typeof c === 'number' ? String(c) : c;
+}
+
+function common<T>(vals: T[]): T | null {
+    const f = vals[0];
+    if (f === undefined) return null;
+    return vals.every((v) => v === f) ? f : null;
+}
+
+export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
+    const ents = [...ids].map((id) => d.entity(id)).filter((e): e is Readonly<Entity> => e !== undefined);
+    if (ents.length === 0) return [];
+    const prec = d.settings.precision;
+    const types = new Set(ents.map((e) => e.type));
+    const fields: PropField[] = [];
+    fields.push({ key: 'type', label: 'Type', kind: 'text', readonly: true,
+        value: types.size === 1 ? ENTITY_LABEL[ents[0]?.type ?? 'line'] + (ents.length > 1 ? ' (' + ents.length + ')' : '')
+            : 'Mixed (' + ents.length + ')' });
+    fields.push({ key: 'layer', label: 'Layer', kind: 'choice', value: common(ents.map((e) => String(e.layer))),
+        choices: [...d.layers.values()].map((l) => ({ id: String(l.id), label: l.name })) });
+    fields.push({ key: 'color', label: 'Color', kind: 'text', value: common(ents.map((e) => colorText(e.color))) });
+    fields.push({ key: 'linetype', label: 'Linetype', kind: 'choice', value: common(ents.map((e) => e.linetype)),
+        choices: [{ id: 'bylayer', label: 'ByLayer' }, ...LINETYPE_NAMES.map((n) => ({ id: n, label: n }))] });
+    fields.push({ key: 'lineweight', label: 'Lineweight', kind: 'choice',
+        value: common(ents.map((e) => String(e.lineweight))),
+        choices: [{ id: 'bylayer', label: 'ByLayer' }, ...LINEWEIGHTS.map((w) => ({ id: String(w), label: String(w) }))] });
+    fields.push({ key: 'construction', label: 'Construction', kind: 'bool',
+        value: common(ents.map((e) => e.construction)) });
+    if (types.size === 1) {
+        const t = ents[0]?.type ?? 'line';
+        for (const f of GEO_FIELDS[t]) {
+            fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false,
+                value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
+        }
+    }
+    return fields;
+}
+
+function parseColor(raw: string): string | number {
+    const s = raw.trim().toLowerCase();
+    if (s === 'bylayer') return s;
+    if (isHexColor(s)) return s;
+    if (/^[0-9]+$/.test(s)) {
+        const n = parseInt(s, 10);
+        if (n >= 1 && n <= 255) return n;
+    }
+    throw new Error('Color must be ByLayer, #rrggbb or an ACI number 1..255');
+}
+
+// Apply an edit to all selected entities in one transaction. Throws on invalid input
+// (nothing changes then).
+export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw: string | boolean,
+    evalNum: (s: string) => number): void {
+    const list = [...ids];
+    const label = 'Edit ' + key;
+    d.transact(label, (tx) => {
+        for (const id of list) {
+            const e = d.entity(id);
+            if (!e) continue;
+            if (e.locked) throw new Error('Entity ' + id + ' is locked');
+            applyOne(tx, d, e, key, raw, evalNum);
+        }
+    });
+}
+
+function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: string | boolean,
+    evalNum: (s: string) => number): void {
+    const str = typeof raw === 'string' ? raw : String(raw);
+    switch (key) {
+        case 'layer': {
+            const l = parseInt(str, 10);
+            if (!d.layer(l)) throw new Error('No such layer');
+            tx.updateEntity(e.id, { layer: l });
+            return;
+        }
+        case 'color': tx.updateEntity(e.id, { color: parseColor(str) }); return;
+        case 'linetype':
+            if (str !== 'bylayer' && !LINETYPE_NAMES.includes(str)) throw new Error('Unknown linetype');
+            tx.updateEntity(e.id, { linetype: str });
+            return;
+        case 'lineweight': {
+            if (str === 'bylayer') {
+                tx.updateEntity(e.id, { lineweight: 'bylayer' });
+                return;
+            }
+            const w = evalNum(str);
+            if (!(w >= 0)) throw new Error('Lineweight must be >= 0');
+            tx.updateEntity(e.id, { lineweight: w });
+            return;
+        }
+        case 'construction': tx.updateEntity(e.id, { construction: raw === true || str === 'true' }); return;
+        default: break;
+    }
+    const v = evalNum(str);
+    const mv = (pid: number, x: number, y: number): void => { tx.movePoint(pid, x, y); };
+    switch (e.type) {
+        case 'point': {
+            const p = P(d, e.p);
+            if (key === 'x') mv(e.p, v, p.y);
+            else if (key === 'y') mv(e.p, p.x, v);
+            else throw new Error('Unknown field ' + key);
+            return;
+        }
+        case 'line': {
+            const a = P(d, e.p1), b = P(d, e.p2);
+            switch (key) {
+                case 'x1': mv(e.p1, v, a.y); return;
+                case 'y1': mv(e.p1, a.x, v); return;
+                case 'x2': mv(e.p2, v, b.y); return;
+                case 'y2': mv(e.p2, b.x, v); return;
+                case 'length': {
+                    if (!(v >= MIN_LENGTH)) throw new Error('Length must be greater than zero');
+                    const q = polar(a, v, lineAngle(a, b));
+                    mv(e.p2, q.x, q.y);
+                    return;
+                }
+                case 'angle': {
+                    const q = polar(a, dist(a, b), v * DEG);
+                    mv(e.p2, q.x, q.y);
+                    return;
+                }
+            }
+            break;
+        }
+        case 'arc': {
+            const c = P(d, e.c), g = arcGeom(c, P(d, e.s), P(d, e.e));
+            const setArc = (cc: { x: number; y: number }, r: number, a0: number, a1: number): void => {
+                if (!(r >= MIN_LENGTH)) throw new Error('Radius must be greater than zero');
+                const s = polar(cc, r, a0), en = polar(cc, r, a1);
+                mv(e.c, cc.x, cc.y);
+                mv(e.s, s.x, s.y);
+                mv(e.e, en.x, en.y);
+            };
+            switch (key) {
+                case 'cx': setArc(add(c, { x: v - c.x, y: 0 }), g.r, g.a0, g.a1); return;
+                case 'cy': setArc(add(c, { x: 0, y: v - c.y }), g.r, g.a0, g.a1); return;
+                case 'radius': setArc(c, v, g.a0, g.a1); return;
+                case 'a0': setArc(c, g.r, v * DEG, g.a1); return;
+                case 'a1': setArc(c, g.r, g.a0, v * DEG); return;
+                case 'sweep':
+                    if (!(v > 0 && v <= 360)) throw new Error('Sweep must be in (0, 360]');
+                    if (v === 360) throw new Error('A 360 degree arc is a circle');
+                    setArc(c, g.r, g.a0, g.a0 + v * DEG);
+                    return;
+            }
+            break;
+        }
+        case 'circle': {
+            const c = P(d, e.c);
+            switch (key) {
+                case 'cx': mv(e.c, v, c.y); return;
+                case 'cy': mv(e.c, c.x, v); return;
+                case 'radius':
+                case 'diameter': {
+                    const r = key === 'radius' ? v : v / 2;
+                    if (!(r >= MIN_LENGTH)) throw new Error('Radius must be greater than zero');
+                    tx.updateEntity(e.id, { r });
+                    return;
+                }
+            }
+            break;
+        }
+    }
+    throw new Error('Field ' + key + ' cannot be edited');
+}
+

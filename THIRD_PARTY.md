@@ -10,6 +10,8 @@ license field of its package.
 | Name | Version | License | URL | Used for |
 |---|---|---|---|---|
 | `@salusoft89/planegcs` | 1.3.0 | LGPL-2.0-or-later | https://github.com/Salusoft89/planegcs | Constraint solver (FreeCAD PlaneGCS, WASM); shipped in the app |
+| `preact` | 11.3.0 | MIT | https://github.com/preactjs/preact | UI panels; shipped in the app |
+| `@preact/signals` | 2.12.0 | MIT | https://github.com/preactjs/signals | UI state; shipped in the app |
 | `vite` | 8.4.2 | MIT | https://github.com/vitejs/vite | Build and dev server (dev only) |
 | `vitest` | 5.1.2 | MIT | https://github.com/vitest-dev/vitest | Unit tests (dev only) |
 | `typescript` | 6.0.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | Type checking (dev only) |
@@ -40,7 +42,7 @@ Notes:
 
 ## Icons
 
-None yet.
+All icons in `assets/icons/` are original drawings made for Proper2D (GPL-3.0-or-later).
 
 ## Fonts
 

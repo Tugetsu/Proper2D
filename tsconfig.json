@@ -16,6 +16,8 @@
         "checkJs": true,
         "resolveJsonModule": true,
         "noEmit": true,
+        "jsx": "react-jsx",
+        "jsxImportSource": "preact",
         "types": ["vite/client", "node"]
     },
     "include": ["src", "tests", "scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"],

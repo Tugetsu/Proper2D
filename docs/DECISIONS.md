@@ -76,6 +76,11 @@ Append-only. Format: date - question - decision - reason.
   readout; 1d UI shell, property editor, layer list; 1e DXF import/export, autosave.
   Each part is committed when its tests pass - Claude's choice, smaller reviewable steps.
 
+- 2026-12-11 - Phase 1: icons (replaces the QCAD icon decision above) - QCAD's LICENSE.txt
+  states its icons are CC-BY-3.0, not GPL-3.0; the FSF lists only CC-BY 4.0 as GPL-3
+  compatible. Owner's choice: Claude draws original SVG icons, licensed GPL-3.0-or-later
+  with the project. The "To verify" note about QCAD CE icons is corrected below.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says
@@ -84,7 +89,8 @@ Append-only. Format: date - question - decision - reason.
 - Potrace WASM packages (e.g. `esm-potrace-wasm`) state GPL-2.0. Confirm "or later"
   wording; if the package is GPL-2.0-only, build Potrace from upstream source instead.
 - Icons: confirm the license of every imported icon file (FreeCAD source icons are
-  LGPL-2.1-or-later; FreeCAD/Assets repository is CC-BY-SA-4.0; QCAD CE GPL-3.0).
+  LGPL-2.1-or-later; FreeCAD/Assets repository is CC-BY-SA-4.0; QCAD CE icons are
+  CC-BY-3.0 per its LICENSE.txt, checked 2026-12-11, so not used).
 - Fonts: confirm license of each bundled font. Liberation 2.x and Relief/Mistral
   SingleLine are stated as OFL-1.1; DejaVu uses the Bitstream Vera license; Hershey
   data needs its use notice shipped. OFL fonts are bundled as separate files with their

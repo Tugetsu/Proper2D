@@ -21,7 +21,9 @@
         "ci": "node scripts/ci.mjs"
     },
     "dependencies": {
-        "@salusoft89/planegcs": "^1.3.0"
+        "@preact/signals": "^2.12.0",
+        "@salusoft89/planegcs": "^1.3.0",
+        "preact": "^11.3.0"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

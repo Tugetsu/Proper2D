@@ -1,0 +1,704 @@
+// Editor: interaction state hub (selection, active tool, snapping, view, commands,
+// clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
+// renders from this state, so all behaviour is unit-testable.
+
+import { Drawing, LAYER0_NAME } from '../core/drawing';
+import { entityBox, entityShape } from '../core/entities';
+import { evalExpr as evalExprCore } from '../core/expr';
+import {
+    boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
+} from '../core/geom';
+import { CLICK_SLOP_PX, PICK_RADIUS_PX } from '../core/tolerance';
+import type { Id, Layer, Pt } from '../core/types';
+import { gridSpacing } from '../render/grid';
+import { View } from '../render/view';
+import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
+import { DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
+import {
+    Arc3PTool, ArcCPATool, Circle2PTool, Circle3PTool, CircleCPTool, CircleSizeTool, LineAngleTool, LineTool, PointTool,
+    RectangleTool,
+} from '../tools/draw';
+import { CopyRefTool, PasteTool, RelZeroTool, TwoCornerTool, type ClipData } from '../tools/misc';
+import type { Tool, ToolHost, ToolOption } from '../tools/tool';
+import { parseInput } from './cmdparse';
+import { fmtDeg, fmtNum } from './format';
+import { entityReadout } from './readout';
+
+export interface Mods {
+    shift: boolean;
+    ctrl: boolean;
+    alt: boolean;
+}
+
+export interface Message {
+    text: string;
+    level: 'info' | 'error' | 'input';
+}
+
+export interface Command {
+    id: string; // Command line code (QCAD two-letter where one exists)
+    label: string;
+    run: () => void;
+    enabled?: () => boolean;
+}
+
+export const ZOOM_STEP = 1.25;
+const WHEEL_STEP = 1.15;
+
+interface BoxDrag {
+    startScreen: Pt;
+    endScreen: Pt;
+    add: boolean; // Shift held: add to selection
+}
+
+export class Editor implements ToolHost {
+    drawing: Drawing;
+    readonly view = new View();
+    selection = new Set<Id>();
+    hover: Id | null = null;
+    tool: Tool | null = null; // null = select mode
+    snapMode: SnapMode = 'auto';
+    restriction: Restriction = 'none';
+    snapRadiusPx = DEFAULT_SNAP_RADIUS_PX;
+    relZero: Pt = { x: 0, y: 0 };
+    readoutOn = true;
+    gridOn = true;
+    docks = { layers: true, props: true, cmdline: true, status: true };
+    clipboard: ClipData | null = null;
+    fileName = 'untitled.p2d';
+    messages: Message[] = [];
+
+    cursorScreen: Pt | null = null;
+    cursorWorld: Pt | null = null; // Raw (unsnapped)
+    snapped: SnapResult | null = null; // Snapped + restricted while a tool wants a point
+    boxDrag: BoxDrag | null = null;
+
+    private downAt: { s: Pt; button: number; mods: Mods } | null = null;
+    private panLast: Pt | null = null;
+    private spaceHeld = false;
+    private listeners = new Set<() => void>();
+    private unsubDrawing: (() => void) | null = null;
+    private keyBuffer = '';
+    readonly commands = new Map<string, Command>();
+    lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
+
+    constructor(drawing = new Drawing()) {
+        this.drawing = drawing;
+        this.attachDrawing();
+        this.registerCommands();
+    }
+
+    // ---- change notification ----
+
+    onChange(fn: () => void): () => void {
+        this.listeners.add(fn);
+        return () => { this.listeners.delete(fn); };
+    }
+
+    changed(): void {
+        for (const fn of [...this.listeners]) fn();
+    }
+
+    private attachDrawing(): void {
+        this.unsubDrawing?.();
+        this.unsubDrawing = this.drawing.onChange((kind) => {
+            if (kind === 'undo' || kind === 'redo' || kind === 'commit') this.pruneSelection();
+            this.changed();
+        });
+    }
+
+    setDrawing(d: Drawing, fileName: string): void {
+        this.tool?.finish();
+        this.tool = null;
+        this.drawing = d;
+        this.fileName = fileName;
+        this.selection.clear();
+        this.hover = null;
+        this.relZero = { x: 0, y: 0 };
+        this.attachDrawing();
+        this.zoomExtents();
+        this.changed();
+    }
+
+    private pruneSelection(): void {
+        for (const id of [...this.selection]) if (!this.drawing.entity(id)) this.selection.delete(id);
+        if (this.hover !== null && !this.drawing.entity(this.hover)) this.hover = null;
+    }
+
+    // Re-read the tool after a call that may have changed it (defeats stale narrowing).
+    private activeTool(): Tool | null { return this.tool; }
+
+    // ---- ToolHost ----
+
+    setRelZero(p: Pt): void { this.relZero = { ...p }; }
+
+    message(text: string, level: 'info' | 'error' = 'info'): void {
+        this.messages.push({ text, level });
+        if (this.messages.length > 200) this.messages.shift();
+        this.changed();
+    }
+
+    exitTool(): void {
+        this.tool?.finish();
+        this.tool = null;
+        this.snapped = null;
+        this.changed();
+    }
+
+    setSelection(ids: Iterable<Id>): void {
+        this.selection = new Set([...ids].filter((id) => this.isSelectable(id)));
+        this.changed();
+    }
+
+    evalExpr(src: string): number {
+        return evalExprCore(src, new Map()); // Parameters come in Phase 2
+    }
+
+    formatLength(v: number): string { return fmtNum(v, this.drawing.settings.precision); }
+    formatAngle(rad: number): string { return fmtDeg(rad, this.drawing.settings.precision); }
+
+    // ---- layer visibility rules ----
+
+    layerOf(id: Id): Readonly<Layer> | undefined {
+        const e = this.drawing.entity(id);
+        return e ? this.drawing.layer(e.layer) : undefined;
+    }
+
+    isVisible(id: Id): boolean {
+        const l = this.layerOf(id);
+        return !!l && l.visible && !l.frozen;
+    }
+
+    isSelectable(id: Id): boolean {
+        const e = this.drawing.entity(id);
+        const l = this.layerOf(id);
+        return !!e && !!l && !e.locked && l.visible && !l.frozen && !l.locked;
+    }
+
+    // ---- tools ----
+
+    startTool(t: Tool, category?: string): void {
+        this.tool?.finish();
+        this.tool = t;
+        this.boxDrag = null;
+        if (category) this.lastToolOf.set(category, t.id);
+        this.message(t.label + ': ' + t.prompt, 'info');
+        this.updateSnap();
+        this.changed();
+    }
+
+    get prompt(): string {
+        return this.tool ? this.tool.label + ': ' + this.tool.prompt : 'Select entities or type a command';
+    }
+
+    toolOptions(): ToolOption[] { return this.tool?.options() ?? []; }
+
+    setToolOption(key: string, value: string): boolean {
+        if (!this.tool) return false;
+        const err = this.tool.setOption(key, value);
+        if (err) {
+            this.message(err, 'error');
+            return false;
+        }
+        this.changed();
+        return true;
+    }
+
+    // Escape: tool step back, then leave tool, then clear selection.
+    escape(): void {
+        this.keyBuffer = '';
+        if (this.boxDrag) {
+            this.boxDrag = null;
+        } else if (this.tool) {
+            if (!this.tool.escape()) this.exitTool();
+        } else {
+            this.selection.clear();
+        }
+        this.changed();
+    }
+
+    enter(): void {
+        if (this.tool && !this.tool.enter()) this.exitTool();
+        this.changed();
+    }
+
+    // ---- snapping ----
+
+    gridSpacing(): number {
+        return gridSpacing(this.view.scale, undefined, this.drawing.settings.grid).minor;
+    }
+
+    private updateSnap(): void {
+        if (!this.tool || !this.tool.wantsPoint || !this.cursorWorld) {
+            this.snapped = null;
+            return;
+        }
+        const base = this.tool.base() ?? this.relZero;
+        const s = snap({
+            drawing: this.drawing, cursor: this.cursorWorld, mode: this.snapMode,
+            radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
+            snappable: (id) => this.isVisible(id), exclude: this.tool.excluded(),
+        });
+        const hasBase = this.tool.base() !== null;
+        this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction) : s.p };
+        this.tool.move(this.snapped.p);
+    }
+
+    setSnapMode(m: SnapMode): void {
+        this.snapMode = m;
+        this.updateSnap();
+        this.changed();
+    }
+
+    setRestriction(r: Restriction): void {
+        this.restriction = r;
+        this.updateSnap();
+        this.changed();
+    }
+
+    // ---- hit testing ----
+
+    entityAt(world: Pt, selectableOnly = true): Id | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        let best: Id | null = null;
+        let bd = Infinity;
+        for (const e of this.drawing.entities()) {
+            if (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) continue;
+            const d = distToShape(world, entityShape(this.drawing, e));
+            if (d <= tol && d < bd) {
+                bd = d;
+                best = e.id;
+            }
+        }
+        return best;
+    }
+
+    // Window (fully inside) or crossing (touching) selection in a world box.
+    entitiesInBox(b: Box, crossing: boolean): Id[] {
+        const out: Id[] = [];
+        for (const e of this.drawing.entities()) {
+            if (!this.isSelectable(e.id)) continue;
+            const s = entityShape(this.drawing, e);
+            if (crossing ? shapeTouchesBox(s, b) : boxInside(shapeBox(s), b)) out.push(e.id);
+        }
+        return out;
+    }
+
+    // ---- pointer input (screen coordinates, CSS px) ----
+
+    pointerMove(sx: number, sy: number): void {
+        const s = { x: sx, y: sy };
+        if (this.panLast) {
+            this.view.panBy(sx - this.panLast.x, sy - this.panLast.y);
+            this.panLast = s;
+        }
+        this.cursorScreen = s;
+        this.cursorWorld = this.view.toWorld(s);
+        if (this.downAt && this.downAt.button === 0 && !this.tool && !this.panLast && !this.boxDrag &&
+            dist(this.downAt.s, s) > CLICK_SLOP_PX) {
+            this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
+        }
+        if (this.boxDrag) this.boxDrag.endScreen = s;
+        this.hover = this.tool ? null : this.entityAt(this.cursorWorld);
+        this.updateSnap();
+        this.changed();
+    }
+
+    pointerDown(sx: number, sy: number, button: number, mods: Mods): void {
+        const s = { x: sx, y: sy };
+        if (button === 1 || (button === 0 && this.spaceHeld)) {
+            this.view.push();
+            this.panLast = s;
+            return;
+        }
+        this.downAt = { s, button, mods };
+    }
+
+    pointerUp(sx: number, sy: number, button: number, mods: Mods): void {
+        const s = { x: sx, y: sy };
+        if (this.panLast) {
+            this.panLast = null;
+            this.changed();
+            return;
+        }
+        const down = this.downAt;
+        this.downAt = null;
+        if (!down || down.button !== button) return;
+        if (button === 2) {
+            if (this.tool) this.enter(); // Right click: finish sequence or leave tool
+            return;
+        }
+        if (button !== 0) return;
+        if (this.boxDrag) {
+            const bd = this.boxDrag;
+            this.boxDrag = null;
+            const a = this.view.toWorld(bd.startScreen), b = this.view.toWorld(s);
+            const box = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
+            const crossing = s.x < bd.startScreen.x; // Right-to-left = crossing
+            const ids = this.entitiesInBox(box, crossing);
+            if (!bd.add) this.selection.clear();
+            for (const id of ids) this.selection.add(id);
+            this.changed();
+            return;
+        }
+        this.cursorScreen = s;
+        this.cursorWorld = this.view.toWorld(s);
+        if (this.tool) {
+            this.updateSnap();
+            if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p);
+            return;
+        }
+        this.clickSelect(this.cursorWorld, mods);
+    }
+
+    clickSelect(world: Pt, mods: Mods): void {
+        const id = this.entityAt(world);
+        if (id === null) {
+            if (!mods.shift && !mods.ctrl) this.selection.clear();
+        } else if (mods.ctrl) {
+            if (this.selection.has(id)) this.selection.delete(id); else this.selection.add(id);
+        } else if (mods.shift) {
+            this.selection.add(id);
+        } else {
+            this.selection = new Set([id]);
+        }
+        this.changed();
+    }
+
+    wheel(sx: number, sy: number, deltaY: number): void {
+        if (deltaY === 0) return;
+        this.view.zoomAt({ x: sx, y: sy }, deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
+        if (this.cursorScreen) this.cursorWorld = this.view.toWorld(this.cursorScreen);
+        this.updateSnap();
+        this.changed();
+    }
+
+    setSpace(held: boolean): void { this.spaceHeld = held; }
+
+    private givePoint(p: Pt): void {
+        if (!this.tool) return;
+        this.tool.point(p);
+        this.activeTool()?.move(p); // point() may have left the tool
+        this.updateSnap();
+        this.changed();
+    }
+
+    // ---- keyboard on the canvas ----
+
+    // Letters typed on the canvas build QCAD two-letter codes. Returns text that should
+    // continue in the command line (when the typed keys are not a command), else null.
+    typeOnCanvas(ch: string): string | null {
+        const c = ch.toLowerCase();
+        const buf = this.keyBuffer + c;
+        if (this.commands.has(buf)) {
+            this.keyBuffer = '';
+            this.runCommand(buf);
+            return null;
+        }
+        if ([...this.commands.keys()].some((k) => k.startsWith(buf)) && /^[a-z]/.test(buf)) {
+            this.keyBuffer = buf;
+            return null;
+        }
+        this.keyBuffer = '';
+        return buf;
+    }
+
+    // Text typed so far as a code prefix (shown in the command line while typing).
+    get pendingKeys(): string { return this.keyBuffer; }
+
+    // ---- command line ----
+
+    runCommand(id: string): boolean {
+        const c = this.commands.get(id);
+        if (!c) return false;
+        if (c.enabled && !c.enabled()) {
+            this.message(c.label + ' is not available now', 'error');
+            return true;
+        }
+        c.run();
+        this.changed();
+        return true;
+    }
+
+    submit(text: string): void {
+        const trimmed = text.trim();
+        if (trimmed !== '') this.messages.push({ text: trimmed, level: 'input' });
+        const r = parseInput(text, this.relZero);
+        switch (r.kind) {
+            case 'empty':
+                this.enter();
+                return;
+            case 'word':
+                if (this.runCommand(r.word)) return;
+                this.message('Unknown command "' + r.word + '"', 'error');
+                return;
+            case 'assign': {
+                if (this.tool && this.tool.options().some((o) => o.key === r.name)) {
+                    if (this.setToolOption(r.name, r.expr)) this.message(r.name + ' = ' + r.expr);
+                    return;
+                }
+                this.message('Parameters are not available yet (Phase 2): ' + r.name, 'error');
+                return;
+            }
+            case 'point':
+                if (this.tool?.wantsPoint) {
+                    this.givePoint(r.p);
+                    return;
+                }
+                this.message('No tool is waiting for a point', 'error');
+                return;
+            case 'value':
+                if (this.tool?.value(r.v)) {
+                    if (this.activeTool()) this.updateSnap(); // value() may have left the tool
+                    this.changed();
+                    return;
+                }
+                this.message('A value is not expected here', 'error');
+                return;
+            case 'error':
+                this.message(r.message, 'error');
+                return;
+        }
+    }
+
+    // ---- view ----
+
+    drawingBox(ids?: Iterable<Id>): Box {
+        let b = emptyBox();
+        const list = ids ? [...ids] : [...this.drawing.entityIds()];
+        for (const id of list) {
+            const e = this.drawing.entity(id);
+            if (e && this.isVisible(id)) b = boxUnion(b, entityBox(this.drawing, e));
+        }
+        return b;
+    }
+
+    zoomExtents(): void {
+        this.view.push();
+        const b = this.drawingBox();
+        if (boxIsEmpty(b)) {
+            this.view.cx = 0;
+            this.view.cy = 0;
+        } else {
+            this.view.fit(b);
+        }
+        this.changed();
+    }
+
+    zoomSelection(): void {
+        if (this.selection.size === 0) {
+            this.message('Nothing selected', 'error');
+            return;
+        }
+        this.view.push();
+        this.view.fit(this.drawingBox(this.selection));
+        this.changed();
+    }
+
+    zoomBy(f: number): void {
+        this.view.push();
+        this.view.zoomAt({ x: this.view.width / 2, y: this.view.height / 2 }, f);
+        this.changed();
+    }
+
+    zoomPrevious(): void {
+        if (!this.view.previous()) this.message('No previous view', 'error');
+        this.changed();
+    }
+
+    // ---- selection commands ----
+
+    selectAll(): void {
+        this.selection = new Set(this.drawing.entityIds().filter((id) => this.isSelectable(id)));
+        this.changed();
+    }
+
+    invertSelection(): void {
+        this.selection = new Set(this.drawing.entityIds().filter((id) => this.isSelectable(id) && !this.selection.has(id)));
+        this.changed();
+    }
+
+    deleteSelection(): void {
+        const ids = [...this.selection];
+        if (ids.length === 0) {
+            this.message('Nothing selected', 'error');
+            return;
+        }
+        this.drawing.transact('Delete', (tx) => { tx.removeEntities(ids); });
+        this.selection.clear();
+        this.message('Deleted ' + ids.length + ' entities');
+    }
+
+    // ---- clipboard (internal; owner decision: copy asks for a reference point) ----
+
+    copy(cut: boolean): void {
+        if (this.selection.size === 0) {
+            this.message('Nothing selected', 'error');
+            return;
+        }
+        this.startTool(new CopyRefTool(this, cut, (c) => { this.clipboard = c; }));
+    }
+
+    paste(): void {
+        if (!this.clipboard) {
+            this.message('Clipboard is empty', 'error');
+            return;
+        }
+        this.startTool(new PasteTool(this, this.clipboard));
+    }
+
+    // ---- layers ----
+
+    uniqueLayerName(base: string): string {
+        if (!this.drawing.layerByName(base)) return base;
+        for (let i = 2; ; i++) if (!this.drawing.layerByName(base + ' ' + i)) return base + ' ' + i;
+    }
+
+    addLayer(name?: string): Id {
+        const l0 = this.drawing.layer0();
+        const id = this.drawing.transact('Add layer', (tx) => tx.addLayer({
+            ...l0, name: this.uniqueLayerName(name ?? 'Layer'), color: '#ffffff', linetype: 'CONTINUOUS',
+        }));
+        this.changed();
+        return id;
+    }
+
+    updateLayer(id: Id, patch: Partial<Omit<Layer, 'id'>>, label = 'Edit layer'): boolean {
+        try {
+            if (patch.name !== undefined) {
+                const n = patch.name.trim();
+                if (n === '') throw new Error('Layer name must not be empty');
+                const other = this.drawing.layerByName(n);
+                if (other && other.id !== id) throw new Error('A layer named "' + n + '" already exists');
+                patch = { ...patch, name: n };
+            }
+            this.drawing.transact(label, (tx) => { tx.updateLayer(id, patch); });
+            this.pruneHiddenSelection();
+            return true;
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+    }
+
+    private pruneHiddenSelection(): void {
+        for (const id of [...this.selection]) if (!this.isSelectable(id)) this.selection.delete(id);
+        this.changed();
+    }
+
+    setCurrentLayer(id: Id): void {
+        this.drawing.transact('Current layer', (tx) => { tx.setSettings({ currentLayer: id }); });
+    }
+
+    entitiesOnLayer(id: Id): Id[] {
+        return this.drawing.entityIds().filter((eid) => this.drawing.entity(eid)?.layer === id);
+    }
+
+    // Delete a layer; its entities are moved to layer "0" or deleted.
+    deleteLayer(id: Id, entities: 'move' | 'delete'): boolean {
+        const l = this.drawing.layer(id);
+        if (!l) return false;
+        if (l.name === LAYER0_NAME) {
+            this.message('Layer "0" cannot be deleted', 'error');
+            return false;
+        }
+        const ents = this.entitiesOnLayer(id);
+        const l0 = this.drawing.layer0().id;
+        this.drawing.transact('Delete layer', (tx) => {
+            if (entities === 'delete') tx.removeEntities(ents);
+            else for (const e of ents) tx.updateEntity(e, { layer: l0 });
+            tx.removeLayer(id);
+        });
+        this.message('Deleted layer "' + l.name + '"' + (ents.length ? (entities === 'delete'
+            ? ', deleted ' + ents.length + ' entities' : ', moved ' + ents.length + ' entities to layer "0"') : ''));
+        return true;
+    }
+
+    // ---- commands ----
+
+    private registerCommands(): void {
+        const add = (id: string, label: string, run: () => void, enabled?: () => boolean): void => {
+            this.commands.set(id, enabled ? { id, label, run, enabled } : { id, label, run });
+        };
+        const tool = (id: string, cat: string, make: () => Tool): void => {
+            add(id, make().label, () => { this.startTool(make(), cat); });
+        };
+        tool('po', 'point', () => new PointTool(this));
+        tool('li', 'line', () => new LineTool(this));
+        tool('lh', 'line', () => new LineAngleTool(this, 'h'));
+        tool('lv', 'line', () => new LineAngleTool(this, 'v'));
+        tool('la', 'line', () => new LineAngleTool(this, null));
+        tool('re', 'shape', () => new RectangleTool(this));
+        tool('ci', 'circle', () => new CircleCPTool(this));
+        tool('cr', 'circle', () => new CircleSizeTool(this, false));
+        tool('ca', 'circle', () => new CircleSizeTool(this, true));
+        tool('c2', 'circle', () => new Circle2PTool(this));
+        tool('c3', 'circle', () => new Circle3PTool(this));
+        tool('ar', 'arc', () => new ArcCPATool(this));
+        tool('a3', 'arc', () => new Arc3PTool(this));
+        for (const [m, code] of Object.entries(SNAP_CODES) as [SnapMode, string][]) {
+            add(code, 'Snap ' + m, () => { this.setSnapMode(m); });
+        }
+        for (const [r, code] of Object.entries(RESTRICT_CODES) as [Restriction, string][]) {
+            add(code, 'Restriction ' + r, () => { this.setRestriction(r); });
+        }
+        add('rz', 'Set relative zero', () => { this.startTool(new RelZeroTool(this)); });
+        add('oo', 'Undo', () => { if (!this.drawing.undo()) this.message('Nothing to undo', 'error'); });
+        add('uu', 'Redo', () => { if (!this.drawing.redo()) this.message('Nothing to redo', 'error'); });
+        add('er', 'Delete', () => { this.deleteSelection(); });
+        add('cp', 'Copy', () => { this.copy(false); });
+        add('ps', 'Paste', () => { this.paste(); });
+        add('ta', 'Select all', () => { this.selectAll(); });
+        add('tn', 'Deselect all', () => { this.selection.clear(); });
+        add('ti', 'Invert selection', () => { this.invertSelection(); });
+        add('tr', 'Select rectangular area', () => {
+            this.startTool(new TwoCornerTool(this, 'tr', 'Select rectangular area', (a, b) => {
+                const box = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
+                for (const id of this.entitiesInBox(box, false)) this.selection.add(id);
+            }));
+        });
+        add('za', 'Zoom extents', () => { this.zoomExtents(); });
+        add('zs', 'Zoom selection', () => { this.zoomSelection(); });
+        add('zv', 'Previous view', () => { this.zoomPrevious(); });
+        add('zw', 'Zoom window', () => {
+            this.startTool(new TwoCornerTool(this, 'zw', 'Zoom window', (a, b) => {
+                this.view.push();
+                this.view.fit({ minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }, 0);
+            }));
+        });
+        add('gr', 'Toggle grid', () => { this.gridOn = !this.gridOn; });
+        add('gy', 'Toggle layer list', () => { this.docks.layers = !this.docks.layers; });
+        add('gp', 'Toggle property editor', () => { this.docks.props = !this.docks.props; });
+        add('gm', 'Toggle command line', () => { this.docks.cmdline = !this.docks.cmdline; });
+        add('gs', 'Toggle status bar', () => { this.docks.status = !this.docks.status; });
+        add('ya', 'Add layer', () => { this.addLayer(); });
+        const cur = (): Readonly<Layer> | undefined => this.drawing.layer(this.drawing.settings.currentLayer);
+        add('yv', 'Toggle current layer visibility', () => {
+            const l = cur();
+            if (l) this.updateLayer(l.id, { visible: !l.visible }, 'Layer visibility');
+        });
+        add('yf', 'Toggle current layer freeze', () => {
+            const l = cur();
+            if (l) this.updateLayer(l.id, { frozen: !l.frozen }, 'Layer freeze');
+        });
+        add('yl', 'Toggle current layer lock', () => {
+            const l = cur();
+            if (l) this.updateLayer(l.id, { locked: !l.locked }, 'Layer lock');
+        });
+    }
+
+    // ---- cursor readout (SPEC 3.1) ----
+
+    readoutLines(): string[] {
+        if (!this.readoutOn) return [];
+        const prec = this.drawing.settings.precision;
+        if (this.tool) {
+            const lines = this.tool.readout();
+            if (this.snapped && this.snapped.type !== 'free') lines.push('Snap: ' + this.snapped.type);
+            return lines;
+        }
+        const id = this.hover ?? (this.selection.size === 1 ? [...this.selection][0] ?? null : null);
+        const e = id !== null ? this.drawing.entity(id) : undefined;
+        return e ? entityReadout(this.drawing, e, prec) : [];
+    }
+}

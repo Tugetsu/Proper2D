@@ -22,3 +22,12 @@ export const MIN_LENGTH = 1e-9;
 
 // DXF import: values written with fewer digits than ours; compare imported numbers with this.
 export const DXF_EQ = 1e-9;
+
+// Relative tolerance for comparing computed spacings and ratios (float noise).
+export const REL_EQ = 1e-12;
+
+// Pick radius in screen pixels for selecting entities with a click.
+export const PICK_RADIUS_PX = 6;
+
+// Mouse movement in screen pixels below which a press-release counts as a click.
+export const CLICK_SLOP_PX = 3;

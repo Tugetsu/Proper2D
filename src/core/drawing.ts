@@ -12,6 +12,13 @@ export const LAYER0_NAME = '0';
 type Geo<E> = Omit<E, 'id' | keyof Attrs>;
 export type NewEntity = { [K in EntityType]: Geo<Extract<Entity, { type: K }>> & Partial<Attrs> }[EntityType];
 
+// Entity record without its id, for re-inserting a copy.
+export function entityTemplate(e: Readonly<Entity>): NewEntity {
+    const c: Partial<Entity> = { ...e };
+    delete c.id;
+    return c as NewEntity; // Same fields as e minus id; TS cannot narrow the union through delete
+}
+
 // Fields an update may change (type and id never change).
 export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e', Id>> & { r?: number };
 

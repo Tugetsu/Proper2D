@@ -1,0 +1,163 @@
+// Snap engine (SPEC 9, Phase 1 modes). No DOM.
+//
+// Exclusive modes (end, middle, ...) take the candidate nearest to the cursor among
+// entities within EXCLUSIVE_RANGE x snap radius; if there is none, the cursor is used.
+// Auto snap looks within the snap radius and takes the first mode that has a candidate,
+// in the priority order end > intersection > middle > center > perpendicular >
+// tangential > on entity > grid.
+
+import { centerPoints, endPoints, entityShape, midPoints } from '../core/entities';
+import type { Drawing } from '../core/drawing';
+import {
+    angleOnArc, angleTo, dist, distToShape, closestOnShape, intersect, perpendicularFeet, tangentPoints, type Shape,
+} from '../core/geom';
+import { POINT_EQ } from '../core/tolerance';
+import type { Id, Pt } from '../core/types';
+import { snapToGrid } from '../render/grid';
+
+export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
+    'tangential' | 'auto';
+export type SnapType = Exclude<SnapMode, 'auto'>;
+
+export const SNAP_CODES: Readonly<Record<SnapMode, string>> = {
+    free: 'sf', grid: 'sg', end: 'se', middle: 'sm', center: 'sc', on: 'st', intersection: 'si',
+    perpendicular: 'su', tangential: 'sb', auto: 'sa',
+};
+
+export const SNAP_LABEL: Readonly<Record<SnapMode, string>> = {
+    free: 'Free', grid: 'Grid', end: 'End', middle: 'Middle', center: 'Center', on: 'On entity',
+    intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential', auto: 'Auto',
+};
+
+export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'intersection', 'middle', 'center', 'perpendicular',
+    'tangential', 'on', 'grid'];
+
+export const DEFAULT_SNAP_RADIUS_PX = 10;
+export const EXCLUSIVE_RANGE = 5; // Exclusive modes search this many snap radii around the cursor
+
+export interface SnapResult {
+    p: Pt;
+    type: SnapType;
+    entity: Id | null;
+}
+
+export interface SnapInput {
+    drawing: Drawing;
+    cursor: Pt; // World
+    mode: SnapMode;
+    radius: number; // Snap radius in world units (snap radius px / scale)
+    gridSpacing: number; // Current minor grid spacing in mm
+    base: Pt | null; // Reference point for perpendicular / tangential (last point of the tool)
+    snappable: (id: Id) => boolean; // Visible and not frozen
+    exclude?: ReadonlySet<Id>; // Entities being edited / previewed
+}
+
+interface Cand {
+    p: Pt;
+    entity: Id | null;
+}
+
+function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
+    const out: { id: Id; s: Shape; d: number }[] = [];
+    for (const e of inp.drawing.entities()) {
+        if (!inp.snappable(e.id) || inp.exclude?.has(e.id)) continue;
+        const s = entityShape(inp.drawing, e);
+        const d = distToShape(inp.cursor, s);
+        if (d <= range) out.push({ id: e.id, s, d });
+    }
+    out.sort((a, b) => a.d - b.d);
+    return out;
+}
+
+function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]): Cand[] {
+    const c: Cand[] = [];
+    switch (type) {
+        case 'free':
+            return [{ p: inp.cursor, entity: null }];
+        case 'grid': {
+            if (!(inp.gridSpacing > 0)) return [];
+            return [{ p: { x: snapToGrid(inp.cursor.x, inp.gridSpacing), y: snapToGrid(inp.cursor.y, inp.gridSpacing) },
+                entity: null }];
+        }
+        case 'end':
+            for (const e of ents) for (const p of endPoints(e.s)) c.push({ p, entity: e.id });
+            return c;
+        case 'middle':
+            for (const e of ents) for (const p of midPoints(e.s)) c.push({ p, entity: e.id });
+            return c;
+        case 'center':
+            for (const e of ents) for (const p of centerPoints(e.s)) c.push({ p, entity: e.id });
+            return c;
+        case 'on': {
+            const e = ents[0];
+            return e ? [{ p: closestOnShape(inp.cursor, e.s), entity: e.id }] : [];
+        }
+        case 'intersection':
+            for (let i = 0; i < ents.length; i++) {
+                for (let j = i + 1; j < ents.length; j++) {
+                    const a = ents[i], b = ents[j];
+                    if (!a || !b) continue;
+                    for (const p of intersect(a.s, b.s)) c.push({ p, entity: a.id });
+                }
+            }
+            return c;
+        case 'perpendicular': {
+            if (!inp.base) return [];
+            for (const e of ents) {
+                for (const p of perpendicularFeet(inp.base, e.s)) {
+                    if (onExtent(p, e.s)) c.push({ p, entity: e.id });
+                }
+            }
+            return c;
+        }
+        case 'tangential': {
+            if (!inp.base) return [];
+            for (const e of ents) {
+                if (e.s.k !== 'circle' && e.s.k !== 'arc') continue;
+                for (const p of tangentPoints(inp.base, e.s.c, e.s.r)) {
+                    if (onExtent(p, e.s)) c.push({ p, entity: e.id });
+                }
+            }
+            return c;
+        }
+    }
+}
+
+function onExtent(p: Pt, s: Shape): boolean {
+    if (s.k === 'arc') return angleOnArc(angleTo(s.c, p), s.a0, s.sweep, POINT_EQ / Math.max(s.r, POINT_EQ));
+    if (s.k === 'seg') return dist(closestOnShape(p, s), p) <= POINT_EQ;
+    return true;
+}
+
+function nearest(cs: Cand[], cursor: Pt, maxDist: number): Cand | null {
+    let best: Cand | null = null;
+    let bd = Infinity;
+    for (const c of cs) {
+        const d = dist(c.p, cursor);
+        if (d <= maxDist && d < bd) {
+            bd = d;
+            best = c;
+        }
+    }
+    return best;
+}
+
+export function snap(inp: SnapInput): SnapResult {
+    if (inp.mode === 'free') return { p: inp.cursor, type: 'free', entity: null };
+    if (inp.mode === 'grid') {
+        const g = candidates('grid', inp, [])[0];
+        return g ? { p: g.p, type: 'grid', entity: null } : { p: inp.cursor, type: 'free', entity: null };
+    }
+    if (inp.mode === 'auto') {
+        const ents = nearEntities(inp, inp.radius * 2); // Entities near enough to have a candidate in range
+        for (const t of AUTO_PRIORITY) {
+            const c = nearest(candidates(t, inp, ents), inp.cursor, t === 'grid' ? Infinity : inp.radius);
+            if (c && (t !== 'grid' || dist(c.p, inp.cursor) <= inp.radius)) return { p: c.p, type: t, entity: c.entity };
+        }
+        return { p: inp.cursor, type: 'free', entity: null };
+    }
+    const range = inp.radius * EXCLUSIVE_RANGE;
+    const ents = nearEntities(inp, range);
+    const c = nearest(candidates(inp.mode, inp, ents), inp.cursor, range * 2);
+    return c ? { p: c.p, type: inp.mode, entity: c.entity } : { p: inp.cursor, type: 'free', entity: null };
+}
