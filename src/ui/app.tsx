@@ -8,7 +8,8 @@ import type { Editor } from '../app/editor';
 import { CommandLine, StatusBar, type CmdLineApi } from './bottom';
 import { DrawingArea } from './canvas';
 import { DialogHost, dialogOpen } from './dialog';
-import { LayerList, PropertyEditor } from './leftdock';
+import { ContextMenu } from './contextmenu';
+import { RightDock } from './dock';
 import { MenuBar } from './menubar';
 import { Palette } from './palette';
 import { MainToolbar, ToolOptionsBar } from './toolbars';
@@ -137,23 +138,20 @@ export function App({ ed, actions, solver }: Props) {
     });
 
     const deleteLayer = useCallback((id: number) => { void actions.deleteLayer(id); }, [actions]);
-    const showLeft = ed.docks.props || ed.docks.layers;
     return (
         <div class="app">
             <MenuBar ed={ed} onCommand={run} />
             <MainToolbar ed={ed} run={run} />
             <ToolOptionsBar ed={ed} />
             <div class="main">
-                {showLeft && (
-                    <aside class="dock left" aria-label="Left dock">
-                        {ed.docks.props && <PropertyEditor ed={ed} />}
-                        {ed.docks.layers && <LayerList ed={ed} deleteLayer={deleteLayer} />}
-                    </aside>
-                )}
-                <DrawingArea ed={ed} />
-                <aside class="dock right" aria-label="Right dock">
+                <aside class="dock left" aria-label="Left dock">
                     <Palette ed={ed} run={run} />
                 </aside>
+                <div class="drawing-wrap">
+                    <DrawingArea ed={ed} />
+                    <ContextMenu ed={ed} run={run} />
+                </div>
+                <RightDock ed={ed} deleteLayer={deleteLayer} />
             </div>
             {ed.docks.cmdline && <CommandLine ed={ed} api={setApi} />}
             {ed.docks.status && <StatusBar ed={ed} solver={solver()} />}

@@ -3,13 +3,15 @@
 // renders from this state, so all behaviour is unit-testable.
 
 import { Drawing, LAYER0_NAME } from '../core/drawing';
-import { entityBox, entityShape } from '../core/entities';
+import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities';
 import { evalExpr as evalExprCore } from '../core/expr';
 import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
-import { CLICK_SLOP_PX, PICK_RADIUS_PX, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX } from '../core/tolerance';
-import type { Id, Layer, Pt } from '../core/types';
+import {
+    CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX,
+} from '../core/tolerance';
+import { entityPointIds, type Id, type Layer, type Pt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -45,6 +47,20 @@ export interface Command {
 export const ZOOM_STEP = 1.25;
 const WHEEL_STEP = 1.15;
 
+export type PanelId = 'props' | 'layers';
+
+export interface ContextItem {
+    label: string;
+    cmd: string; // Command id run on click
+    enabled: boolean;
+}
+
+export interface SelectionInfo {
+    count: number;
+    length: number | null; // Total length of lines, arcs (arc length) and circles (circumference)
+    angle: number | null; // Angle between exactly two selected lines, radians in [0, pi/2]
+}
+
 interface BoxDrag {
     startScreen: Pt;
     endScreen: Pt;
@@ -56,6 +72,7 @@ export class Editor implements ToolHost {
     readonly view = new View();
     selection = new Set<Id>();
     hover: Id | null = null;
+    hoverNode: Pt | null = null; // Node (point) of a selected entity under the cursor
     tool: Tool | null = null; // null = select mode
     snapMode: SnapMode = 'auto';
     restriction: Restriction = 'none';
@@ -64,6 +81,11 @@ export class Editor implements ToolHost {
     readoutOn = true;
     gridOn = true;
     docks = { layers: true, props: true, cmdline: true, status: true };
+    // Right dock: panel order (top to bottom), collapsed panels, dock minimized.
+    panelOrder: PanelId[] = ['props', 'layers'];
+    panelCollapsed = new Set<PanelId>();
+    rightDockMin = false;
+    contextMenu: Pt | null = null; // Screen position of the open context menu
     clipboard: ClipData | null = null;
     fileName = 'untitled.p2d';
     messages: Message[] = [];
@@ -207,6 +229,10 @@ export class Editor implements ToolHost {
     // Escape: tool step back, then leave tool, then clear selection.
     escape(): void {
         this.keyBuffer = '';
+        if (this.contextMenu) {
+            this.closeContextMenu();
+            return;
+        }
         if (this.boxDrag) {
             this.boxDrag = null;
         } else if (this.tool) {
@@ -286,6 +312,26 @@ export class Editor implements ToolHost {
         return best;
     }
 
+    // Node (solver point) of a selected entity within the pick radius.
+    nodeAt(world: Pt): { id: Id; p: Pt } | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        let best: { id: Id; p: Pt } | null = null;
+        let bd = Infinity;
+        for (const eid of this.selection) {
+            const e = this.drawing.entity(eid);
+            if (!e) continue;
+            for (const pid of entityPointIds(e)) {
+                const p = P(this.drawing, pid);
+                const dd = dist(p, world);
+                if (dd <= tol && dd < bd) {
+                    bd = dd;
+                    best = { id: pid, p: { x: p.x, y: p.y } };
+                }
+            }
+        }
+        return best;
+    }
+
     // Window (fully inside) or crossing (touching) selection in a world box.
     entitiesInBox(b: Box, crossing: boolean): Id[] {
         const out: Id[] = [];
@@ -313,12 +359,17 @@ export class Editor implements ToolHost {
         }
         if (this.boxDrag) this.boxDrag.endScreen = s;
         this.hover = this.tool ? null : this.entityAt(this.cursorWorld);
+        this.hoverNode = this.tool ? null : this.nodeAt(this.cursorWorld)?.p ?? null;
         this.updateSnap();
         this.changed();
     }
 
     pointerDown(sx: number, sy: number, button: number, mods: Mods): void {
         const s = { x: sx, y: sy };
+        if (this.contextMenu) {
+            this.closeContextMenu(); // A press on the canvas closes the menu and does nothing else
+            if (button !== 2) return;
+        }
         if (button === 1 || (button === 0 && this.spaceHeld)) {
             this.view.push();
             this.panLast = s;
@@ -338,7 +389,16 @@ export class Editor implements ToolHost {
         this.downAt = null;
         if (!down || down.button !== button) return;
         if (button === 2) {
-            if (this.tool) this.enter(); // Right click: finish sequence or leave tool
+            // Right click: in a tool finish like Enter (owner decision); otherwise open the
+            // context menu. A right click on an unselected entity selects it first.
+            if (this.tool) {
+                this.enter();
+                return;
+            }
+            const id = this.entityAt(this.view.toWorld(s));
+            if (id !== null && !this.selection.has(id)) this.selection = new Set([id]);
+            this.contextMenu = s;
+            this.changed();
             return;
         }
         if (button !== 0) return;
@@ -361,7 +421,152 @@ export class Editor implements ToolHost {
             if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p);
             return;
         }
+        // Select mode: the click also moves the relative zero (owner decision), snapped.
+        this.relZero = this.snapPoint(this.cursorWorld, 'auto');
         this.clickSelect(this.cursorWorld, mods);
+    }
+
+    // Snap a world point with the given mode (no tool base, no restriction).
+    snapPoint(world: Pt, mode: SnapMode): Pt {
+        const r = snap({
+            drawing: this.drawing, cursor: world, mode, radius: this.view.px(this.snapRadiusPx),
+            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.isVisible(id), exclude: new Set(),
+        }).p;
+        return { x: r.x, y: r.y };
+    }
+
+    // Double click in select mode: select the clicked entity and everything connected to
+    // it through shared or coinciding end points. Shift adds to the selection.
+    doubleClick(sx: number, sy: number, mods: Mods): void {
+        if (this.tool) return;
+        const id = this.entityAt(this.view.toWorld({ x: sx, y: sy }));
+        if (id === null) return;
+        const chain = this.connectedTo(id);
+        if (!mods.shift) this.selection.clear();
+        for (const c of chain) this.selection.add(c);
+        this.message('Selected ' + chain.length + ' connected entities');
+        this.changed();
+    }
+
+    // Entities reachable from `start` through shared solver points or end points within
+    // CONNECT_EQ. Only selectable entities are included.
+    connectedTo(start: Id): Id[] {
+        const d = this.drawing;
+        const ends = new Map<Id, { ids: Id[]; pts: Pt[] }>();
+        for (const e of d.entities()) {
+            if (!this.isSelectable(e.id)) continue;
+            const ids = e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.s, e.e] : e.type === 'point' ? [e.p] : [];
+            ends.set(e.id, { ids, pts: ids.map((p) => P(d, p)) });
+        }
+        const seen = new Set<Id>([start]);
+        const queue: Id[] = [start];
+        while (queue.length) {
+            const cur = ends.get(queue.shift() ?? -1);
+            if (!cur) continue;
+            for (const [other, oe] of ends) {
+                if (seen.has(other)) continue;
+                const touch = oe.ids.some((pid, i) => cur.ids.includes(pid)
+                    || cur.pts.some((q) => dist(q, oe.pts[i] ?? q) <= CONNECT_EQ));
+                if (touch) {
+                    seen.add(other);
+                    queue.push(other);
+                }
+            }
+        }
+        return [...seen];
+    }
+
+    // ---- context menu (right click with no tool) ----
+
+    closeContextMenu(): void {
+        if (this.contextMenu) {
+            this.contextMenu = null;
+            this.changed();
+        }
+    }
+
+    // Items depend on the selection: selection actions first, then common tools.
+    contextItems(): ContextItem[] {
+        const has = (cmd: string): boolean => this.commands.has(cmd);
+        const item = (label: string, cmd: string, enabled = true): ContextItem => ({ label, cmd, enabled: enabled && has(cmd) });
+        const n = this.selection.size;
+        const out: ContextItem[] = [];
+        if (n > 0) {
+            out.push(...this.constraintContextItems());
+            out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
+                item('Zoom to selection', 'zs'), item('Deselect all', 'tn'));
+        }
+        out.push(item('Paste', 'ps', this.clipboard !== null), item('Line', 'li'), item('Rectangle', 're'),
+            item('Circle', 'ci'), item('Arc', 'ar'), item('Select all', 'ta'), item('Zoom extents', 'za'));
+        return out;
+    }
+
+    // Constraint commands that apply to the current selection (filled in Phase 2).
+    protected constraintContextItems(): ContextItem[] { return []; }
+
+    // ---- selection info (status bar) ----
+
+    selectionInfo(): SelectionInfo {
+        const d = this.drawing;
+        let length = 0;
+        let curves = 0;
+        const lines: number[] = [];
+        for (const id of this.selection) {
+            const e = d.entity(id);
+            if (!e) continue;
+            if (e.type === 'line') {
+                const a = P(d, e.p1), b = P(d, e.p2);
+                length += dist(a, b);
+                lines.push(lineAngle(a, b));
+                curves++;
+            } else if (e.type === 'arc') {
+                const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+                length += g.r * g.sweep;
+                curves++;
+            } else if (e.type === 'circle') {
+                length += 2 * Math.PI * e.r;
+                curves++;
+            }
+        }
+        let angle: number | null = null;
+        if (lines.length === 2 && this.selection.size === 2) {
+            // Angle between the two line directions, 0..90 deg (lines have no direction sense).
+            let a = Math.abs((lines[0] ?? 0) - (lines[1] ?? 0)) % Math.PI;
+            if (a > Math.PI / 2) a = Math.PI - a;
+            angle = a;
+        }
+        return { count: this.selection.size, length: curves ? length : null, angle };
+    }
+
+    // Degrees of freedom shown in the status bar (Phase 2 replaces this).
+    dofText(): string { return 'DOF -'; }
+
+    // ---- settings ----
+
+    setPrecision(n: number): boolean {
+        if (!Number.isInteger(n) || n < PRECISION_MIN || n > PRECISION_MAX) {
+            this.message('Decimals must be a whole number from ' + PRECISION_MIN + ' to ' + PRECISION_MAX, 'error');
+            return false;
+        }
+        if (n !== this.drawing.settings.precision) {
+            this.drawing.transact('Decimals', (tx) => { tx.setSettings({ precision: n }); });
+        }
+        return true;
+    }
+
+    // ---- right dock panels ----
+
+    movePanel(id: PanelId, before: PanelId | null): void {
+        const order = this.panelOrder.filter((p) => p !== id);
+        const i = before === null ? order.length : order.indexOf(before);
+        order.splice(i < 0 ? order.length : i, 0, id);
+        this.panelOrder = order;
+        this.changed();
+    }
+
+    togglePanelCollapsed(id: PanelId): void {
+        if (this.panelCollapsed.has(id)) this.panelCollapsed.delete(id); else this.panelCollapsed.add(id);
+        this.changed();
     }
 
     clickSelect(world: Pt, mods: Mods): void {
@@ -664,6 +869,12 @@ export class Editor implements ToolHost {
         add('ta', 'Select all', () => { this.selectAll(); });
         add('tn', 'Deselect all', () => { this.selection.clear(); });
         add('ti', 'Invert selection', () => { this.invertSelection(); });
+        add('tc', 'Select connected', () => {
+            const all = new Set<Id>();
+            for (const id of this.selection) for (const c of this.connectedTo(id)) all.add(c);
+            if (all.size === 0) this.message('Nothing selected', 'error');
+            this.selection = all;
+        });
         add('tr', 'Select rectangular area', () => {
             this.startTool(new TwoCornerTool(this, 'tr', 'Select rectangular area', (a, b) => {
                 const box = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };

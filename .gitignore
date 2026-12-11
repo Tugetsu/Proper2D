@@ -9,3 +9,4 @@ prototype/node_modules/
 prototype/dist/
 *.log
 .vite/
+tests/e2e/tmp/

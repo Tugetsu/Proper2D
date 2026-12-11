@@ -121,6 +121,42 @@ Append-only. Format: date - question - decision - reason.
   (2 to 50, default 10); it is an application setting kept for the session until the
   preferences dialog (Phase 12) stores it - Claude's choice.
 
+### Phase 1 review (owner feedback 2026-12-11)
+
+- 2026-12-11 - Layout - tool palette on the left (draw and constraint categories),
+  property editor, layer list and later panels on the right; right-dock panels can be
+  reordered by drag, hidden and collapsed, and the dock can be minimized - owner's
+  decision, replaces the SPEC 3 default. CLAUDE.md and SPEC 3 updated.
+- 2026-12-11 - Status bar - fixed-width fields for absolute X,Y, relative @dx,dy and
+  polar relative @r<a (polar kept), so the text does not jump - owner's choice.
+- 2026-12-11 - Decimals - display precision is per drawing (settings.precision, 0..8,
+  default 3), set from a field in the status bar - owner's choice.
+- 2026-12-11 - Right click - inside a tool right click finishes like Enter (QCAD style);
+  with no tool active it opens a context menu whose items depend on the selection
+  (selection actions, applicable constraints, common tools) - owner's choice.
+- 2026-12-11 - Relative zero - moves to every point a tool places (the first point of a
+  line becomes @0,0); in select mode a left click on the canvas moves it to the
+  clicked point (auto snap applied) - owner's request.
+- 2026-12-11 - Double click - selects all entities connected to the clicked one through
+  shared points (and, for geometry without shared points, end points that coincide
+  within POINT_EQ) - owner's request; "connected" interpretation is Claude's.
+- 2026-12-11 - Selected entities - drawn in their own color, linetype and lineweight
+  with a highlight halo and their nodes (end points, centers) as squares; nodes can be
+  dragged. Before, selection was drawn red dashed, which hid layer color/linetype
+  changes (the "layer settings have no effect" report) - Claude's fix.
+- 2026-12-11 - Lineweight display - lines are drawn with their lineweight in mm at the
+  current zoom, at least 1 px (replaces the earlier 1 px decision) - owner's report.
+- 2026-12-11 - Selection info - the status bar shows the count, the total length of the
+  selected lines, arcs and circles, and the angle between two selected lines - owner's
+  request; to be refined after use.
+- 2026-12-11 - Attach popup - when a drawn point snaps to an existing node, a small
+  chooser offers the constraint for the joint (coincident by default; perpendicular,
+  parallel/same direction, angle, tangent where they apply) - owner's request, first
+  version, to be iterated.
+- 2026-12-11 - Pattern tool (linear and angular) - planned with the arrays of Phase 4
+  (grid and circular array), which need the copy/transform machinery - Claude's
+  scheduling; the owner can move it earlier.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says

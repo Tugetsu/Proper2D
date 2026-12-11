@@ -49,16 +49,18 @@ Default layout (dark theme, black drawing area like QCAD's default):
     | Tool options bar: options of the active tool (e.g. length, radius, N)    |
     +----------------+----------------------------------------+----------------+
     | LEFT DOCK      |                                        | RIGHT DOCK     |
-    | Property editor|            Drawing area                | Tool palette   |
-    | Layer list     |                                        | (categories    |
-    | Parameters     |                                        |  with flyouts) |
-    | Constraints    |                                        |                |
+    | Tool palette   |            Drawing area                | Property editor|
+    | (draw and      |                                        | Layer list     |
+    |  constraint    |                                        | Parameters     |
+    |  categories)   |                                        | Constraints    |
     +----------------+----------------------------------------+----------------+
     | Command line (history + input)                                           |
-    | Status bar: abs X,Y | rel @dx,dy | polar @r<a | selection | DOF | snap   |
+    | Status bar: abs X,Y | rel @dx,dy | polar @r<a | selection info | DOF | snap |
     +--------------------------------------------------------------------------+
 
-- Tool palette (right): QCAD-style grid of category buttons (Point, Line, Arc,
+  (Layout changed by the owner 2026-12-11: palette left, panels right.)
+
+- Tool palette (left): QCAD-style grid of category buttons (Point, Line, Arc,
   Circle, Ellipse, Spline/Bezier, Polyline, Shape, Text, Image, Dimension, Constrain,
   Modify, Info, Select, Snap). Clicking a category shows its tools in a sub-palette;
   the last used tool of each category is shown on the category button.
@@ -72,8 +74,9 @@ Default layout (dark theme, black drawing area like QCAD's default):
 - Parameters panel (left): name, expression, value, error. See section 7.
 - Constraints panel (left): list of constraints of the selection (or all), with
   value fields for dimensions, delete buttons, conflict/redundancy highlighting.
-- Docks are resizable and collapsible. Moving docks between sides is a later feature;
-  the layout above is the default.
+- Panels in the right dock can be reordered by dragging their title, hidden (View menu
+  brings them back) and collapsed to their title; the whole dock can be minimized to a
+  thin strip. The arrangement is remembered by the application.
 - Icons: SVG, 24 px, taken from FreeCAD (LGPL-2.1-or-later; Sketcher and Draft
   workbench icons), QCAD Community Edition (GPL-3.0) or drawn new. Each icon file's
   origin and license is recorded in `THIRD_PARTY.md`. The UI must look consistent:

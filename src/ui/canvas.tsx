@@ -92,6 +92,11 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             ed.wheel(p.x, p.y, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY);
         };
         const ctxmenu = (e: Event): void => { e.preventDefault(); };
+        const dbl = (e: MouseEvent): void => {
+            const p = local(e);
+            ed.doubleClick(p.x, p.y, mods(e));
+        };
+        cv.addEventListener('dblclick', dbl);
         cv.addEventListener('pointerdown', down);
         cv.addEventListener('pointermove', move);
         cv.addEventListener('pointerup', up);
@@ -108,6 +113,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             cv.removeEventListener('pointerleave', leave);
             cv.removeEventListener('wheel', wheel);
             cv.removeEventListener('contextmenu', ctxmenu);
+            cv.removeEventListener('dblclick', dbl);
         };
     }, [ed]);
 

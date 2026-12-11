@@ -84,7 +84,7 @@ async function cmd(page: Page, ...lines: string[]): Promise<void> {
     }
 }
 
-test('layout: menus, toolbars, docks left/right, command line and status bar at the bottom', async ({ page }) => {
+test('layout: menus, toolbars, palette left, panels right, command line and status bar at the bottom', async ({ page }) => {
     const errors = await boot(page);
     const menus = page.locator('.menubar .menu-title');
     await expect(menus).toHaveText(['File', 'Edit', 'View', 'Select', 'Draw', 'Constrain', 'Dimension', 'Modify', 'Snap',
@@ -102,9 +102,9 @@ test('layout: menus, toolbars, docks left/right, command line and status bar at 
     expect(opts.y).toBeLessThan(canvas.y);
     expect(cl.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
     expect(sb.y).toBeGreaterThan(cl.y);
-    await expect(page.locator('.dock.left [aria-label="Property editor"]')).toBeVisible();
-    await expect(page.locator('.dock.left [aria-label="Layer list"]')).toBeVisible();
-    await expect(page.locator('.dock.right [aria-label="Tool palette"]')).toBeVisible();
+    await expect(page.locator('.dock.right [aria-label="Property editor"]')).toBeVisible();
+    await expect(page.locator('.dock.right [aria-label="Layer list"]')).toBeVisible();
+    await expect(page.locator('.dock.left [aria-label="Tool palette"]')).toBeVisible();
     await expect(page.locator('.pal-cat')).toHaveCount(16);
     // Black drawing area
     const bg = await page.locator('.drawing').evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -167,7 +167,7 @@ test('draw by two-letter codes and coordinates; draw by mouse with snaps; readou
     const p = await at(page, 70, 0);
     await page.mouse.move(p.x, p.y + 1);
     await expect(page.getByTestId('readout')).toHaveText(/Length: 100\s+Angle: 0\u00B0/);
-    await expect(page.locator('[data-status=abs]')).toHaveText('70, -0.5'); // Select mode: raw cursor
+    await expect(page.locator('[data-status=abs]')).toHaveText('70.000, -0.500'); // Select mode: raw cursor, fixed decimals
     await page.screenshot({ path: SHOTS + 'phase1-drawing-readout.png' });
     await page.keyboard.press('F8');
     await expect(page.getByTestId('readout')).toBeHidden();
@@ -193,14 +193,14 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     // Shift adds the line; mixed selection shows attributes only.
     await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
     await expect(page.locator('[data-prop=type]')).toHaveText('Mixed (2)');
-    await expect(page.locator('[data-status=sel]')).toHaveText('2 selected');
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^2 selected,/);
     await page.locator('input[data-prop=color]').fill('1');
     await page.locator('input[data-prop=color]').press('Enter');
     expect(await page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].map((x) => x.color)))
         .toEqual([1, 1]);
     // Ctrl toggles off; click on empty space clears.
     await clickWorld(page, 30, 0, { modifiers: ['Control'] });
-    await expect(page.locator('[data-status=sel]')).toHaveText('1 selected');
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected,/);
     await clickWorld(page, -150, -150);
     await expect(page.locator('[data-status=sel]')).toHaveText('No selection');
     // Crossing box (right to left) touching only the line.
@@ -294,7 +294,7 @@ test('layers: add, rename, current, flags, delete with move', async ({ page }) =
     expect(l).toMatchObject({ locked: true, export: false, linetype: 'DASHED' });
     await row.locator('[data-flag=locked]').uncheck();
     await page.keyboard.press('Control+a'); // Focus is on a checkbox: still selects entities
-    await expect(page.locator('[data-status=sel]')).toHaveText('1 selected');
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected,/);
     await row.locator('[data-flag=locked]').check();
     await page.keyboard.press('Control+a');
     await expect(page.locator('[data-status=sel]')).toHaveText('No selection'); // Locked

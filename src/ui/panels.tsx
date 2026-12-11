@@ -72,8 +72,7 @@ function Field({ ed, f }: { ed: Editor; f: PropField }) {
 export function PropertyEditor({ ed }: { ed: Editor }) {
     const fields = ed.selection.size ? getProperties(ed.drawing, ed.selection) : [];
     return (
-        <section class="panel" aria-label="Property editor">
-            <h2>Properties</h2>
+        <div class="panel-body">
             {fields.length === 0 ? <div class="empty">No selection</div> : (
                 <table class="props">
                     <tbody>
@@ -87,7 +86,7 @@ export function PropertyEditor({ ed }: { ed: Editor }) {
                     </tbody>
                 </table>
             )}
-        </section>
+        </div>
     );
 }
 
@@ -136,14 +135,7 @@ export function LayerList({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: I
         ed.changed();
     };
     return (
-        <section class="panel layers" aria-label="Layer list">
-            <h2>Layers
-                <button class="small" data-testid="layer-add" title="Add layer (YA)" onClick={() => {
-                    const id = ed.addLayer();
-                    ed.setCurrentLayer(id);
-                    ed.changed();
-                }}>+</button>
-            </h2>
+        <div class="panel-body layers">
             <table>
                 <thead>
                     <tr>
@@ -185,6 +177,16 @@ export function LayerList({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: I
                     ))}
                 </tbody>
             </table>
-        </section>
+        </div>
+    );
+}
+
+export function LayerAddButton({ ed }: { ed: Editor }) {
+    return (
+        <button class="small" data-testid="layer-add" title="Add layer (YA)" onClick={() => {
+            const id = ed.addLayer();
+            ed.setCurrentLayer(id);
+            ed.changed();
+        }}>+</button>
     );
 }

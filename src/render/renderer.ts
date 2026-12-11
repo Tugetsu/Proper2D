@@ -1,10 +1,10 @@
 // Canvas 2D renderer. Reads the editor state; owns no state.
 
 import type { Editor } from '../app/editor';
-import { effectiveColor, effectiveLinetype, entityShape, isConstruction } from '../core/entities';
+import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
 import type { Shape } from '../core/geom';
 import { linetypeDef, patternLength } from '../core/linetypes';
-import type { Pt } from '../core/types';
+import { entityPointIds, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
 import type { View } from './view';
@@ -16,6 +16,9 @@ export const COLORS = {
     axisX: '#a03030',
     axisY: '#30a030',
     selected: '#ff5050',
+    selectHalo: 'rgba(61,123,217,0.55)',
+    node: '#3d7bd9',
+    nodeFill: '#0b1a33',
     hover: '#ffffff',
     preview: '#e0e080',
     snap: '#ffcc00',
@@ -25,7 +28,6 @@ export const COLORS = {
 } as const;
 
 const CONSTRUCTION_DASH = [6, 4];
-const SELECTED_DASH = [5, 3];
 const MIN_DASH_PX = 2; // Patterns shorter than this on screen are drawn solid
 
 function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
@@ -93,6 +95,23 @@ function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
     ctx.setLineDash([]);
     lines(g.minor, COLORS.gridMinor);
     lines(g.major, COLORS.gridMajor);
+}
+
+const NODE_HALF = 4; // Whole pixels: with the +0.5 center the outline is crisp
+
+function drawNodes(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], hover: Pt | null): void {
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    for (const p of pts) {
+        const s = v.toScreen(p);
+        const x = Math.round(s.x) + 0.5, y = Math.round(s.y) + 0.5;
+        const big = hover !== null && Math.abs(hover.x - p.x) < 1e-12 && Math.abs(hover.y - p.y) < 1e-12;
+        const h = big ? NODE_HALF + 2 : NODE_HALF;
+        ctx.fillStyle = big ? COLORS.node : COLORS.nodeFill;
+        ctx.strokeStyle = COLORS.node;
+        ctx.fillRect(x - h, y - h, 2 * h, 2 * h);
+        ctx.strokeRect(x - h, y - h, 2 * h, 2 * h);
+    }
 }
 
 function drawOrigin(ctx: CanvasRenderingContext2D, v: View): void {
@@ -173,20 +192,33 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): 
     if (ed.gridOn) drawGrid(ctx, ed);
     drawOrigin(ctx, v);
 
+    // Selected entities: a halo underneath, then the entity in its own style (so layer
+    // color, linetype and lineweight stay visible), then its nodes.
+    const nodes: Pt[] = [];
     for (const e of d.entities()) {
         if (!ed.isVisible(e.id)) continue;
         const layer = d.layer(e.layer);
         const s = entityShape(d, e);
         const sel = ed.selection.has(e.id);
         const hov = ed.hover === e.id;
+        const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
+        if (sel) {
+            ctx.beginPath();
+            tracePath(ctx, v, s);
+            ctx.strokeStyle = COLORS.selectHalo;
+            ctx.lineWidth = w + 5;
+            ctx.setLineDash([]);
+            ctx.stroke();
+            for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
+        }
         ctx.beginPath();
         tracePath(ctx, v, s);
-        ctx.strokeStyle = sel ? COLORS.selected : effectiveColor(e, layer);
-        ctx.lineWidth = hov ? 2.5 : 1;
-        ctx.setLineDash(sel ? SELECTED_DASH : isConstruction(e, layer) ? CONSTRUCTION_DASH
-            : dashFor(effectiveLinetype(e, layer), v.scale));
+        ctx.strokeStyle = effectiveColor(e, layer);
+        ctx.lineWidth = hov ? w + 1.5 : w;
+        ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer), v.scale));
         ctx.stroke();
     }
+    drawNodes(ctx, v, nodes, ed.hoverNode);
 
     const tool = ed.tool;
     if (tool) {

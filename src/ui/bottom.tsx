@@ -71,27 +71,50 @@ export function CommandLine({ ed, api }: { ed: Editor; api: (a: CmdLineApi) => v
     );
 }
 
+// Fixed decimals and fixed-width, right-aligned fields keep the text from jumping as
+// the cursor moves (owner feedback).
+function fixed(v: number, prec: number): string {
+    const s = v.toFixed(prec);
+    return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s;
+}
+
 export function StatusBar({ ed, solver }: { ed: Editor; solver: string }) {
     const p = ed.snapped?.p ?? ed.cursorWorld;
     const prec = ed.drawing.settings.precision;
-    const n = (v: number): string => fmtNum(v, prec);
-    let abs = '-', rel = '-', polar = '-';
+    const n = (v: number): string => fixed(v, prec);
+    let abs = '', rel = '', polar = '';
     if (p) {
         const dx = p.x - ed.relZero.x, dy = p.y - ed.relZero.y;
         abs = n(p.x) + ', ' + n(p.y);
         rel = '@' + n(dx) + ', ' + n(dy);
-        polar = '@' + n(Math.hypot(dx, dy)) + '<' + fmtDegPlain(Math.atan2(dy, dx), prec);
+        let a = Math.atan2(dy, dx) * 180 / Math.PI;
+        if (a < 0) a += 360;
+        polar = '@' + n(Math.hypot(dx, dy)) + ' < ' + fixed(a, Math.min(prec, 3)) + '\u00B0';
     }
+    const info = ed.selectionInfo();
+    let sel = info.count ? info.count + ' selected' : 'No selection';
+    if (info.length !== null) sel += ', length ' + fmtNum(info.length, prec);
+    if (info.angle !== null) sel += ', angle ' + fmtDegPlain(info.angle, prec) + '\u00B0';
     const snap = SNAP_LABEL[ed.snapMode] + (ed.restriction !== 'none' ? ' / ' + ed.restriction : '');
+    const width = 2 * (prec + 7) + 2; // Characters for "x, y" with room for sign and 5 digits
     return (
         <footer class="statusbar" aria-label="Status bar">
-            <span data-status="abs" title="Absolute">{abs}</span>
-            <span data-status="rel" title="Relative to relative zero">{rel}</span>
-            <span data-status="polar" title="Polar relative">{polar}</span>
-            <span data-status="sel">{ed.selection.size ? ed.selection.size + ' selected' : 'No selection'}</span>
-            <span data-status="dof" title="Degrees of freedom (Phase 2)">DOF -</span>
+            <span class="coord" data-status="abs" title="Absolute X, Y" style={{ width: width + 'ch' }}>{abs}</span>
+            <span class="coord" data-status="rel" title="Relative to the relative zero" style={{ width: (width + 1) + 'ch' }}>{rel}</span>
+            <span class="coord" data-status="polar" title="Polar, relative to the relative zero"
+                style={{ width: (width + 3) + 'ch' }}>{polar}</span>
+            <span data-status="sel">{sel}</span>
+            <span data-status="dof" title="Degrees of freedom">{ed.dofText()}</span>
             <span data-status="snap">Snap: {snap}</span>
             <span class="grow" />
+            <label class="decimals" title="Decimals shown (saved in the drawing)">Decimals{' '}
+                <select data-testid="decimals" value={String(prec)} onChange={(e) => {
+                    ed.setPrecision(Number((e.target as HTMLSelectElement).value));
+                    ed.changed();
+                }}>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={String(n)}>{n}</option>)}
+                </select>
+            </label>
             <span id="solver-state" data-status="solver">{solver}</span>
         </footer>
     );

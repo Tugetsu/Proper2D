@@ -10,6 +10,7 @@ import { S } from '../ui/strings';
 import { Actions } from './actions';
 import { Autosaver, IdbStore, MemoryStore, type RecoveryStore } from './autosave';
 import { Editor } from './editor';
+import { keepLayout, loadLayout } from './layoutStore';
 import { BrowserPlatform } from './platform';
 import './style.css';
 
@@ -34,6 +35,10 @@ async function start(): Promise<void> {
         installTestHook(state, { editor: ed, actions, platform, autosave, store });
     }
 
+    if (typeof localStorage !== 'undefined') {
+        loadLayout(ed, localStorage);
+        keepLayout(ed, localStorage);
+    }
     const root = document.getElementById('app');
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
     ed.message('Ready. Type a two-letter code (e.g. LI) or pick a tool.');
