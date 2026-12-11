@@ -60,6 +60,22 @@ Append-only. Format: date - question - decision - reason.
   for the same project; the e2e config passes `--bypass-lock` - needed for the multi-server
   setup above.
 
+- 2026-12-11 - Phase 1: copy/paste placement - Ctrl+C (and Cut) inside the app asks for a
+  reference point after the selection is taken; Ctrl+V attaches the clipboard to the
+  cursor at that reference point (snaps and coordinate entry apply), click places it,
+  Esc cancels. Content pasted from outside the app (Phase 9) uses the lower-left corner
+  of its bounding box as reference - owner's choice.
+- 2026-12-11 - Phase 1: icons - QCAD Community Edition SVG icons for now (license checked
+  per file, listed in THIRD_PARTY.md); expected to be replaced later - owner's choice.
+- 2026-12-11 - Phase 1: menus - all 15 menus of SPEC 3 are shown with their full item
+  lists; items of later phases are disabled - owner's choice.
+- 2026-12-11 - Phase 1: linetypes - CONTINUOUS, DASHED, HIDDEN, CENTER, DOT, DASHDOT,
+  PHANTOM, BORDER, DIVIDE with acad.lin patterns, pattern lengths in mm - owner's choice.
+- 2026-12-11 - Phase 1 split - 1a core model, transactions, .p2d v1; 1b canvas view,
+  grid, pan/zoom, selection; 1c draw tools, snaps, restrictions, command line, cursor
+  readout; 1d UI shell, property editor, layer list; 1e DXF import/export, autosave.
+  Each part is committed when its tests pass - Claude's choice, smaller reviewable steps.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says

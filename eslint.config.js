@@ -21,6 +21,7 @@ export default defineConfig(
         rules: {
             '@typescript-eslint/no-explicit-any': 'error',
             '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+            '@typescript-eslint/restrict-plus-operands': ['error', { allowNumberAndString: true }],
         },
     },
 );

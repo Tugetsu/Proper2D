@@ -18,12 +18,25 @@ license field of its package.
 | `typescript-eslint` | 8.75.0 | MIT | https://github.com/typescript-eslint/typescript-eslint | ESLint TypeScript rules (dev only) |
 | `globals` | 17.15.0 | MIT | https://github.com/sindresorhus/globals | ESLint global names (dev only) |
 | `@playwright/test` | 1.66.0 | Apache-2.0 | https://github.com/microsoft/playwright | E2e tests with Chromium (dev only) |
+| `ajv` | 8.20.0 | MIT | https://github.com/ajv-validator/ajv | JSON Schema validation of .p2d files in tests (dev only) |
 | `@types/node` | 26.6.12 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | Node type definitions for tests and scripts (dev only) |
 
 Notes:
 
 - LGPL-2.0-or-later and Apache-2.0 are compatible with GPL-3.0-or-later.
 - Dev-only tools are not part of the distributed application.
+
+## Data
+
+| Name | Version | License | URL | Used for |
+|---|---|---|---|---|
+| ezdxf ACI color table | 1.4.5 | MIT | https://github.com/mozman/ezdxf | ACI palette values in `src/core/colors.ts` (generated) |
+
+## Python tools (dev only)
+
+| Name | Version | License | URL | Used for |
+|---|---|---|---|---|
+| ezdxf | 1.4.5 | MIT | https://github.com/mozman/ezdxf | Validates exported DXF in tests (`pip install ezdxf`) |
 
 ## Icons
 

@@ -1,0 +1,204 @@
+// .p2d reader: parse, check format and version, migrate, validate, build a Drawing.
+// Every error is a P2dError with a readable message.
+
+import { Drawing, type DrawingData } from '../../core/drawing';
+import { isHexColor } from '../../core/colors';
+import { linetypeDef } from '../../core/linetypes';
+import type { Color, Entity, Layer, Lineweight, Param, SolverPoint } from '../../core/types';
+import { migrate, type RawFile } from './migrations';
+import { P2D_FORMAT, P2D_VERSION } from './writer';
+
+export class P2dError extends Error {
+    constructor(msg: string) {
+        super(msg);
+        this.name = 'P2dError';
+    }
+}
+
+type Obj = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function fail(where: string, msg: string): never {
+    throw new P2dError(where + ': ' + msg);
+}
+
+function num(o: Obj, k: string, where: string): number {
+    const v = o[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) fail(where, `"${k}" must be a number`);
+    return v;
+}
+
+function id(o: Obj, k: string, where: string): number {
+    const v = num(o, k, where);
+    if (!Number.isInteger(v) || v <= 0) fail(where, `"${k}" must be a positive integer id`);
+    return v;
+}
+
+function str(o: Obj, k: string, where: string): string {
+    const v = o[k];
+    if (typeof v !== 'string') fail(where, `"${k}" must be a string`);
+    return v;
+}
+
+function bool(o: Obj, k: string, where: string): boolean {
+    const v = o[k];
+    if (typeof v !== 'boolean') fail(where, `"${k}" must be true or false`);
+    return v;
+}
+
+function arr(o: Obj, k: string, where: string): Obj[] {
+    const v = o[k];
+    if (!Array.isArray(v)) fail(where, `"${k}" must be an array`);
+    return v.map((x, i) => {
+        if (!isObj(x)) fail(`${k}[${i}]`, 'must be an object');
+        return x;
+    });
+}
+
+function onlyKeys(o: Obj, allowed: readonly string[], where: string): void {
+    for (const k of Object.keys(o)) if (!allowed.includes(k)) fail(where, `unknown key "${k}"`);
+}
+
+function linetype(v: string, where: string, allowByLayer: boolean): string {
+    if (allowByLayer && v === 'bylayer') return v;
+    const d = linetypeDef(v);
+    if (!d) fail(where, `unknown linetype "${v}"`);
+    return d.name;
+}
+
+function color(v: unknown, where: string): Color {
+    if (v === 'bylayer') return v;
+    if (typeof v === 'string' && isHexColor(v)) return v;
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 255) return v;
+    fail(where, '"color" must be "bylayer", "#rrggbb" or an ACI index 1..255');
+}
+
+function lineweight(v: unknown, where: string): Lineweight {
+    if (v === 'bylayer') return v;
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+    fail(where, '"lineweight" must be "bylayer" or a width in mm >= 0');
+}
+
+const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', 'visible', 'frozen', 'locked', 'export',
+    'construction'];
+const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'construction', 'locked'];
+const GEO_KEYS: Record<string, readonly string[]> = {
+    point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'],
+};
+
+function readLayer(o: Obj, where: string): Layer {
+    onlyKeys(o, LAYER_KEYS, where);
+    const parent = o['parent'];
+    if (parent !== null && !(typeof parent === 'number' && Number.isInteger(parent) && parent > 0)) {
+        fail(where, '"parent" must be null or a layer id');
+    }
+    const c = str(o, 'color', where);
+    if (!isHexColor(c)) fail(where, '"color" must be "#rrggbb"');
+    const lw = num(o, 'lineweight', where);
+    if (lw < 0) fail(where, '"lineweight" must be >= 0');
+    const name = str(o, 'name', where);
+    if (name.trim() === '') fail(where, '"name" must not be empty');
+    return {
+        id: id(o, 'id', where), name, parent, color: c,
+        linetype: linetype(str(o, 'linetype', where), where, false), lineweight: lw,
+        visible: bool(o, 'visible', where), frozen: bool(o, 'frozen', where), locked: bool(o, 'locked', where),
+        export: bool(o, 'export', where), construction: bool(o, 'construction', where),
+    };
+}
+
+function readEntity(o: Obj, where: string): Entity {
+    const type = str(o, 'type', where);
+    const geo = GEO_KEYS[type];
+    if (!geo) fail(where, `unknown entity type "${type}"`);
+    onlyKeys(o, ['id', 'type', 'layer', ...geo, ...ATTR_KEYS], where);
+    const attrs = {
+        id: id(o, 'id', where),
+        layer: id(o, 'layer', where),
+        color: 'color' in o ? color(o['color'], where) : 'bylayer',
+        linetype: 'linetype' in o ? linetype(str(o, 'linetype', where), where, true) : 'bylayer',
+        lineweight: 'lineweight' in o ? lineweight(o['lineweight'], where) : 'bylayer' as Lineweight,
+        construction: 'construction' in o ? bool(o, 'construction', where) : false,
+        locked: 'locked' in o ? bool(o, 'locked', where) : false,
+    };
+    switch (type) {
+        case 'point': return { ...attrs, type, p: id(o, 'p', where) };
+        case 'line': return { ...attrs, type, p1: id(o, 'p1', where), p2: id(o, 'p2', where) };
+        case 'arc': return { ...attrs, type, c: id(o, 'c', where), s: id(o, 's', where), e: id(o, 'e', where) };
+        default: {
+            const r = num(o, 'r', where);
+            if (!(r > 0)) fail(where, '"r" must be > 0');
+            return { ...attrs, type: 'circle', c: id(o, 'c', where), r };
+        }
+    }
+}
+
+export function parseP2d(text: string): Drawing {
+    let raw: unknown;
+    try {
+        raw = JSON.parse(text);
+    } catch (e) {
+        throw new P2dError('Not a valid .p2d file (JSON error: ' + (e instanceof Error ? e.message : String(e)) + ')');
+    }
+    if (!isObj(raw)) throw new P2dError('Not a valid .p2d file (top level is not an object)');
+    if (raw['format'] !== P2D_FORMAT) throw new P2dError('Not a Proper2D file (format is not "proper2d")');
+    const version = raw['version'];
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+        throw new P2dError('Invalid file version');
+    }
+    if (version > P2D_VERSION) {
+        throw new P2dError(`File version ${version} is newer than this program supports (${P2D_VERSION}). ` +
+            'Please update Proper2D.');
+    }
+    let f: RawFile = raw;
+    if (version < P2D_VERSION) {
+        try {
+            f = migrate(raw, version, P2D_VERSION);
+        } catch (e) {
+            throw new P2dError('Cannot migrate file: ' + (e instanceof Error ? e.message : String(e)));
+        }
+    }
+    return new Drawing(validate(f));
+}
+
+export function validate(f: RawFile): DrawingData {
+    onlyKeys(f, ['format', 'version', 'units', 'settings', 'layers', 'params', 'points', 'entities', 'constraints',
+        'groups', 'parts', 'images'], 'file');
+    if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
+    const so = f['settings'];
+    if (!isObj(so)) fail('file', '"settings" must be an object');
+    onlyKeys(so, ['precision', 'grid', 'currentLayer'], 'settings');
+    const precision = num(so, 'precision', 'settings');
+    if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
+    const grid = num(so, 'grid', 'settings');
+    if (grid < 0) fail('settings', '"grid" must be >= 0');
+    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings') };
+
+    const layers = arr(f, 'layers', 'file').map((o, i) => readLayer(o, `layers[${i}]`));
+    const params: Param[] = arr(f, 'params', 'file').map((o, i) => {
+        const w = `params[${i}]`;
+        onlyKeys(o, ['name', 'expr'], w);
+        return { name: str(o, 'name', w), expr: str(o, 'expr', w) };
+    });
+    const points: SolverPoint[] = arr(f, 'points', 'file').map((o, i) => {
+        const w = `points[${i}]`;
+        onlyKeys(o, ['id', 'x', 'y'], w);
+        return { id: id(o, 'id', w), x: num(o, 'x', w), y: num(o, 'y', w) };
+    });
+    const entities = arr(f, 'entities', 'file').map((o, i) => readEntity(o, `entities[${i}]`));
+    for (const k of ['constraints', 'groups', 'parts', 'images']) {
+        if (arr(f, k, 'file').length > 0) fail('file', `"${k}" is not supported in this version yet`);
+    }
+    const seen = new Set<number>();
+    for (const r of [...layers, ...points, ...entities]) {
+        if (seen.has(r.id)) fail('file', `duplicate id ${r.id}`);
+        seen.add(r.id);
+    }
+    const data = { settings, layers, params, points, entities };
+    try {
+        new Drawing(data); // Integrity check (references, layer 0, names)
+    } catch (e) {
+        fail('file', e instanceof Error ? e.message : String(e));
+    }
+    return data;
+}

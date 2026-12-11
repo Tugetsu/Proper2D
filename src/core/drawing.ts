@@ -1,0 +1,408 @@
+// Document model: single source of truth. Every change goes through transact(), which
+// records the before/after state of each touched record for undo/redo.
+
+import {
+    DEFAULT_ATTRS, entityPointIds, type Attrs, type Entity, type EntityType, type Id, type Layer, type Param, type Settings, type SolverPoint,
+} from './types';
+
+export const UNDO_LIMIT = 500;
+export const LAYER0_NAME = '0';
+
+// Entity without id; attributes optional (defaults: ByLayer, current layer).
+type Geo<E> = Omit<E, 'id' | keyof Attrs>;
+export type NewEntity = { [K in EntityType]: Geo<Extract<Entity, { type: K }>> & Partial<Attrs> }[EntityType];
+
+// Fields an update may change (type and id never change).
+export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e', Id>> & { r?: number };
+
+type Rec =
+    | { kind: 'point'; id: Id; v: SolverPoint | null }
+    | { kind: 'entity'; id: Id; v: Entity | null }
+    | { kind: 'layer'; id: Id; v: Layer | null }
+    | { kind: 'order'; id: 0; v: Id[] }
+    | { kind: 'params'; id: 0; v: Param[] }
+    | { kind: 'settings'; id: 0; v: Settings };
+
+interface Change {
+    key: string;
+    before: Rec;
+    after: Rec;
+}
+
+export interface HistoryEntry {
+    seq: number;
+    label: string;
+    changes: Change[];
+}
+
+export type ChangeKind = 'commit' | 'undo' | 'redo' | 'load' | 'saved';
+export type Listener = (kind: ChangeKind, label: string) => void;
+
+export interface DrawingData {
+    settings: Settings;
+    layers: Layer[];
+    params: Param[];
+    points: SolverPoint[];
+    entities: Entity[]; // In draw order
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+export function defaultLayer0(id: Id): Layer {
+    return {
+        id, name: LAYER0_NAME, parent: null, color: '#ffffff', linetype: 'CONTINUOUS', lineweight: 0.25,
+        visible: true, frozen: false, locked: false, export: true, construction: false,
+    };
+}
+
+export class Drawing {
+    private pts = new Map<Id, SolverPoint>();
+    private ents = new Map<Id, Entity>();
+    private order: Id[] = [];
+    private lays = new Map<Id, Layer>();
+    private prms: Param[] = [];
+    private sets: Settings;
+    private nextIdValue = 1;
+
+    private undoStack: HistoryEntry[] = [];
+    private redoStack: HistoryEntry[] = [];
+    private seqCounter = 0;
+    private baseSeq = 0; // Seq of the state below the oldest undo entry
+    private savedSeq = 0;
+    private listeners = new Set<Listener>();
+    private active: Map<string, Change> | null = null;
+
+    constructor(data?: DrawingData) {
+        if (data) {
+            this.sets = clone(data.settings);
+            for (const l of data.layers) this.lays.set(l.id, clone(l));
+            this.prms = clone(data.params);
+            for (const p of data.points) this.pts.set(p.id, clone(p));
+            for (const e of data.entities) {
+                this.ents.set(e.id, clone(e));
+                this.order.push(e.id);
+            }
+            let max = 0;
+            for (const m of [this.pts, this.ents, this.lays]) for (const id of m.keys()) max = Math.max(max, id);
+            this.nextIdValue = max + 1;
+            this.checkIntegrity();
+        } else {
+            const l0 = defaultLayer0(this.nextIdValue++);
+            this.lays.set(l0.id, l0);
+            this.sets = { precision: 3, grid: 0, currentLayer: l0.id };
+        }
+    }
+
+    // ---- read access (records are frozen copies' views; do not mutate) ----
+
+    get points(): ReadonlyMap<Id, Readonly<SolverPoint>> { return this.pts; }
+    get layers(): ReadonlyMap<Id, Readonly<Layer>> { return this.lays; }
+    get params(): readonly Readonly<Param>[] { return this.prms; }
+    get settings(): Readonly<Settings> { return this.sets; }
+    get nextId(): Id { return this.nextIdValue; }
+
+    entity(id: Id): Readonly<Entity> | undefined { return this.ents.get(id); }
+    point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
+    layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
+    get entityCount(): number { return this.order.length; }
+
+    // Entities in draw order.
+    *entities(): IterableIterator<Readonly<Entity>> {
+        for (const id of this.order) {
+            const e = this.ents.get(id);
+            if (e) yield e;
+        }
+    }
+
+    entityIds(): readonly Id[] { return this.order; }
+
+    layerByName(name: string): Readonly<Layer> | undefined {
+        for (const l of this.lays.values()) if (l.name === name) return l;
+        return undefined;
+    }
+
+    layer0(): Readonly<Layer> {
+        const l = this.layerByName(LAYER0_NAME);
+        if (!l) throw new Error('Layer 0 missing');
+        return l;
+    }
+
+    toData(): DrawingData {
+        return clone({
+            settings: this.sets,
+            layers: [...this.lays.values()],
+            params: this.prms,
+            points: [...this.pts.values()].sort((a, b) => a.id - b.id),
+            entities: [...this.entities()],
+        });
+    }
+
+    // ---- history ----
+
+    get canUndo(): boolean { return this.undoStack.length > 0; }
+    get canRedo(): boolean { return this.redoStack.length > 0; }
+    get undoLabel(): string | null { return this.undoStack.at(-1)?.label ?? null; }
+    get redoLabel(): string | null { return this.redoStack.at(-1)?.label ?? null; }
+    get undoDepth(): number { return this.undoStack.length; }
+    get redoDepth(): number { return this.redoStack.length; }
+
+    private get currentSeq(): number { return this.undoStack.at(-1)?.seq ?? this.baseSeq; }
+    get dirty(): boolean { return this.currentSeq !== this.savedSeq; }
+
+    markSaved(): void {
+        this.savedSeq = this.currentSeq;
+        this.emit('saved', '');
+    }
+
+    onChange(fn: Listener): () => void {
+        this.listeners.add(fn);
+        return () => { this.listeners.delete(fn); };
+    }
+
+    private emit(kind: ChangeKind, label: string): void {
+        for (const fn of [...this.listeners]) fn(kind, label);
+    }
+
+    undo(): boolean {
+        const e = this.undoStack.pop();
+        if (!e) return false;
+        for (let i = e.changes.length - 1; i >= 0; i--) {
+            const c = e.changes[i];
+            if (c) this.applyRec(c.before);
+        }
+        this.redoStack.push(e);
+        this.emit('undo', e.label);
+        return true;
+    }
+
+    redo(): boolean {
+        const e = this.redoStack.pop();
+        if (!e) return false;
+        for (const c of e.changes) this.applyRec(c.after);
+        this.undoStack.push(e);
+        this.emit('redo', e.label);
+        return true;
+    }
+
+    // Run fn as one undoable step. If fn throws, every change is rolled back and the
+    // error is rethrown. A transaction without changes leaves no history entry.
+    transact<T>(label: string, fn: (tx: Tx) => T): T {
+        if (this.active) throw new Error('Nested transaction: ' + label);
+        this.active = new Map();
+        const tx = new Tx(this);
+        let result: T;
+        try {
+            result = fn(tx);
+            this.checkIntegrity();
+        } catch (err) {
+            const changes = [...this.active.values()];
+            for (let i = changes.length - 1; i >= 0; i--) {
+                const c = changes[i];
+                if (c) this.applyRec(c.before);
+            }
+            this.active = null;
+            throw err;
+        }
+        const changes = [...this.active.values()].map((c) => ({ ...c, after: this.snapshot(c.before) }));
+        this.active = null;
+        const real = changes.filter((c) => JSON.stringify(c.before.v) !== JSON.stringify(c.after.v));
+        if (real.length > 0) {
+            this.undoStack.push({ seq: ++this.seqCounter, label, changes: real });
+            this.redoStack = [];
+            while (this.undoStack.length > UNDO_LIMIT) {
+                const dropped = this.undoStack.shift();
+                if (dropped) this.baseSeq = dropped.seq;
+            }
+            this.emit('commit', label);
+        }
+        return result;
+    }
+
+    // ---- internals used by Tx ----
+
+    /** @internal */
+    touch(rec: Rec): void {
+        if (!this.active) throw new Error('Change outside a transaction');
+        const key = rec.kind + ':' + rec.id;
+        if (!this.active.has(key)) this.active.set(key, { key, before: this.snapshot(rec), after: rec });
+    }
+
+    /** @internal */
+    allocId(): Id { return this.nextIdValue++; }
+
+    /** @internal */
+    raw(): {
+        pts: Map<Id, SolverPoint>; ents: Map<Id, Entity>; order: Id[]; lays: Map<Id, Layer>;
+        prms: Param[]; sets: Settings;
+    } {
+        if (!this.active) throw new Error('Change outside a transaction');
+        return { pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, prms: this.prms, sets: this.sets };
+    }
+
+    /** @internal */
+    setParamsRaw(p: Param[]): void { this.prms = p; }
+    /** @internal */
+    setSettingsRaw(s: Settings): void { this.sets = s; }
+    /** @internal */
+    setOrderRaw(o: Id[]): void { this.order = o; }
+
+    // Current state of the record identified by rec.kind/rec.id.
+    private snapshot(rec: Rec): Rec {
+        switch (rec.kind) {
+            case 'point': return { kind: 'point', id: rec.id, v: clone(this.pts.get(rec.id) ?? null) };
+            case 'entity': return { kind: 'entity', id: rec.id, v: clone(this.ents.get(rec.id) ?? null) };
+            case 'layer': return { kind: 'layer', id: rec.id, v: clone(this.lays.get(rec.id) ?? null) };
+            case 'order': return { kind: 'order', id: 0, v: [...this.order] };
+            case 'params': return { kind: 'params', id: 0, v: clone(this.prms) };
+            case 'settings': return { kind: 'settings', id: 0, v: clone(this.sets) };
+        }
+    }
+
+    private applyRec(rec: Rec): void {
+        switch (rec.kind) {
+            case 'point':
+                if (rec.v) this.pts.set(rec.id, clone(rec.v)); else this.pts.delete(rec.id);
+                break;
+            case 'entity':
+                if (rec.v) this.ents.set(rec.id, clone(rec.v)); else this.ents.delete(rec.id);
+                break;
+            case 'layer':
+                if (rec.v) this.lays.set(rec.id, clone(rec.v)); else this.lays.delete(rec.id);
+                break;
+            case 'order': this.order = [...rec.v]; break;
+            case 'params': this.prms = clone(rec.v); break;
+            case 'settings': this.sets = clone(rec.v); break;
+        }
+    }
+
+    // Throws when references are broken. Runs at the end of every transaction.
+    checkIntegrity(): void {
+        if (!this.layerByName(LAYER0_NAME)) throw new Error('Layer "0" must exist');
+        if (!this.lays.has(this.sets.currentLayer)) throw new Error('Current layer does not exist');
+        const names = new Set<string>();
+        for (const l of this.lays.values()) {
+            if (names.has(l.name)) throw new Error('Duplicate layer name "' + l.name + '"');
+            names.add(l.name);
+            if (l.parent !== null && !this.lays.has(l.parent)) throw new Error('Layer parent missing: ' + l.name);
+        }
+        if (this.order.length !== this.ents.size) throw new Error('Entity order out of sync');
+        for (const id of this.order) {
+            const e = this.ents.get(id);
+            if (!e) throw new Error('Entity ' + id + ' missing');
+            if (!this.lays.has(e.layer)) throw new Error('Entity ' + id + ': layer ' + e.layer + ' missing');
+            for (const p of entityPointIds(e)) {
+                if (!this.pts.has(p)) throw new Error('Entity ' + id + ': point ' + p + ' missing');
+            }
+            if (e.type === 'circle' && !(e.r > 0)) throw new Error('Circle ' + id + ': radius must be > 0');
+        }
+    }
+}
+
+// Mutation API handed to transaction functions.
+export class Tx {
+    constructor(private readonly d: Drawing) {}
+
+    get drawing(): Drawing { return this.d; }
+
+    addPoint(x: number, y: number): Id {
+        const id = this.d.allocId();
+        this.d.touch({ kind: 'point', id, v: null });
+        this.d.raw().pts.set(id, { id, x, y });
+        return id;
+    }
+
+    movePoint(id: Id, x: number, y: number): void {
+        const r = this.d.raw();
+        const p = r.pts.get(id);
+        if (!p) throw new Error('No point ' + id);
+        this.d.touch({ kind: 'point', id, v: null });
+        r.pts.set(id, { id, x, y });
+    }
+
+    addEntity(e: NewEntity): Id {
+        const id = this.d.allocId();
+        const full = { ...DEFAULT_ATTRS, layer: this.d.settings.currentLayer, ...e, id };
+        this.d.touch({ kind: 'entity', id, v: null });
+        this.d.touch({ kind: 'order', id: 0, v: [] });
+        const r = this.d.raw();
+        r.ents.set(id, full);
+        r.order.push(id);
+        return id;
+    }
+
+    updateEntity(id: Id, patch: EntityPatch): void {
+        const r = this.d.raw();
+        const e = r.ents.get(id);
+        if (!e) throw new Error('No entity ' + id);
+        this.d.touch({ kind: 'entity', id, v: null });
+        r.ents.set(id, { ...e, ...patch, id, type: e.type } as Entity);
+    }
+
+    // Removes entities and the points no other entity uses.
+    removeEntities(ids: Iterable<Id>): void {
+        const r = this.d.raw();
+        const del = new Set(ids);
+        if (del.size === 0) return;
+        const candidates = new Set<Id>();
+        for (const id of del) {
+            const e = r.ents.get(id);
+            if (!e) throw new Error('No entity ' + id);
+            for (const p of entityPointIds(e)) candidates.add(p);
+            this.d.touch({ kind: 'entity', id, v: null });
+            r.ents.delete(id);
+        }
+        this.d.touch({ kind: 'order', id: 0, v: [] });
+        this.d.setOrderRaw(r.order.filter((id) => !del.has(id)));
+        for (const e of r.ents.values()) for (const p of entityPointIds(e)) candidates.delete(p);
+        for (const p of candidates) {
+            this.d.touch({ kind: 'point', id: p, v: null });
+            r.pts.delete(p);
+        }
+    }
+
+    // Move entities to the end of the draw order (keeps their relative order).
+    setOrder(order: Id[]): void {
+        this.d.touch({ kind: 'order', id: 0, v: [] });
+        this.d.setOrderRaw([...order]);
+    }
+
+    addLayer(l: Omit<Layer, 'id'>): Id {
+        const id = this.d.allocId();
+        this.d.touch({ kind: 'layer', id, v: null });
+        this.d.raw().lays.set(id, { ...l, id });
+        return id;
+    }
+
+    updateLayer(id: Id, patch: Partial<Omit<Layer, 'id'>>): void {
+        const r = this.d.raw();
+        const l = r.lays.get(id);
+        if (!l) throw new Error('No layer ' + id);
+        if (l.name === LAYER0_NAME && patch.name !== undefined && patch.name !== LAYER0_NAME) {
+            throw new Error('Layer "0" cannot be renamed');
+        }
+        this.d.touch({ kind: 'layer', id, v: null });
+        r.lays.set(id, { ...l, ...patch, id });
+    }
+
+    // Removes a layer. Entities still on it make the transaction fail (caller moves or
+    // deletes them first). Layer "0" cannot be removed.
+    removeLayer(id: Id): void {
+        const r = this.d.raw();
+        const l = r.lays.get(id);
+        if (!l) throw new Error('No layer ' + id);
+        if (l.name === LAYER0_NAME) throw new Error('Layer "0" cannot be deleted');
+        this.d.touch({ kind: 'layer', id, v: null });
+        r.lays.delete(id);
+        if (this.d.settings.currentLayer === id) this.setSettings({ currentLayer: this.d.layer0().id });
+    }
+
+    setSettings(patch: Partial<Settings>): void {
+        this.d.touch({ kind: 'settings', id: 0, v: this.d.settings });
+        this.d.setSettingsRaw({ ...this.d.settings, ...patch });
+    }
+
+    setParams(params: Param[]): void {
+        this.d.touch({ kind: 'params', id: 0, v: [] });
+        this.d.setParamsRaw(structuredClone(params));
+    }
+}
