@@ -32,7 +32,7 @@ test('production build: solver loads, no test hook', async ({ page }) => {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(PROD_URL);
     await expect(page.locator('body')).toHaveAttribute('data-solver', 'ready', { timeout: 15000 });
-    await expect(page.locator('#status')).toHaveText('Solver ready');
+    await expect(page.locator('#solver-state')).toHaveText('Solver ready');
     const hasHook = await page.evaluate(() => '__proper2d' in window);
     expect(hasHook).toBe(false);
     await page.screenshot({ path: 'tests/e2e/screenshots/phase0-prod-build.png' });

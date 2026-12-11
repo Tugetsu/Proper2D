@@ -155,9 +155,17 @@ export class Drawing {
 
     private get currentSeq(): number { return this.undoStack.at(-1)?.seq ?? this.baseSeq; }
     get dirty(): boolean { return this.currentSeq !== this.savedSeq; }
+    // Identity of the current state: changes on commit, undo and redo.
+    get seq(): number { return this.currentSeq; }
 
     markSaved(): void {
         this.savedSeq = this.currentSeq;
+        this.emit('saved', '');
+    }
+
+    // Make the current state count as unsaved (e.g. a recovered drawing).
+    markUnsaved(): void {
+        this.savedSeq = -1;
         this.emit('saved', '');
     }
 

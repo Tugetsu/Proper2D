@@ -81,6 +81,46 @@ Append-only. Format: date - question - decision - reason.
   compatible. Owner's choice: Claude draws original SVG icons, licensed GPL-3.0-or-later
   with the project. The "To verify" note about QCAD CE icons is corrected below.
 
+- 2026-12-11 - Phase 1: exclusive snap range - an exclusive snap mode (SE, SM, SC, ST, SI,
+  SU, SB) searches 5x the snap radius; auto snap (SA) uses the radius (default 10 px)
+  with priority end > intersection > middle > center > perpendicular > tangential >
+  on entity > grid - Claude's choice: an explicitly chosen snap should find its target
+  from farther away, as in QCAD. Not in SPEC.
+- 2026-12-11 - Phase 1: lineweight on screen - every entity is drawn 1 px wide on screen
+  in Phase 1; lineweight is stored, edited and exported. Weighted display comes with
+  the display settings (Phase 12) - Claude's choice, SPEC does not say.
+- 2026-12-11 - Phase 1: point selection - clicking selects entities; selecting single
+  solver points is deferred to Phase 2 (constraints need it) - Claude's choice.
+- 2026-12-11 - Phase 1: typed values in tools - CI: a plain number is the radius; AR:
+  step 2 number = radius, step 3 number = end angle in degrees; LI: a plain number is
+  the length along the cursor direction (SPEC 3.2) - Claude's choice for CI and AR.
+- 2026-12-11 - Phase 1: LA/LH/LV - QCAD-style placement: options angle (LA), length and
+  reference point (start, middle or end of the line), then one click places the line -
+  Claude's choice following QCAD.
+- 2026-12-11 - Phase 1: current layer - `settings.currentLayer` is stored in the .p2d file
+  (format v1, no version change: it was part of v1 from the start) - Claude's choice.
+- 2026-12-11 - Phase 1: status bar coordinates - with a tool active the status bar shows
+  the snapped (and restricted) point; in select mode, with no snapping, it shows the raw
+  cursor position - Claude's choice.
+- 2026-12-11 - Phase 1: DXF export content - exported: entities on layers that are visible,
+  not frozen, exportable and not construction, and that are not construction entities
+  themselves; the count of skipped entities is reported. Layer colors and explicit
+  colors are written as ACI (nearest ACI for hex colors, R12 has no true color) -
+  Claude's choice following SPEC 14.
+- 2026-12-11 - Phase 1: DXF units - when $INSUNITS is missing or 0 the user picks the unit
+  (mm, cm, m, in, ft; default mm) in a dialog; export writes $INSUNITS = 4 (mm) -
+  following ROADMAP "unit prompt".
+- 2026-12-11 - Phase 1: autosave store - IndexedDB database "proper2d", one record; written
+  every 2 minutes when the drawing changed since the last autosave, removed on save,
+  New, Open and when recovery is declined - Claude's choice following SPEC 16.
+- 2026-12-11 - Phase 1: UI state - `@preact/signals` removed again: it installs a global
+  shouldComponentUpdate that skipped panels whose props did not change (all panels read
+  the mutable editor). The shell re-renders from editor change events instead -
+  Claude's choice after an e2e failure.
+- 2026-12-11 - Phase 1: snap radius setting - Snap > Snap radius... sets it in screen pixels
+  (2 to 50, default 10); it is an application setting kept for the session until the
+  preferences dialog (Phase 12) stores it - Claude's choice.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says

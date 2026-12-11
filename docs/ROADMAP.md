@@ -26,40 +26,40 @@ Port, do not copy blindly: the new model has layers, polylines and transactions.
 ## Phase 1 - Core editor
 
 UI shell
-- [ ] Layout per SPEC 3: menu bar, main toolbar, tool options bar, left dock
+- [x] Layout per SPEC 3: menu bar, main toolbar, tool options bar, left dock
       (property editor, layer list), right dock (tool palette), command line, status bar
-- [ ] Dark theme, black drawing area, adaptive grid, origin marker
-- [ ] Pan (middle drag, Space+drag), zoom at cursor (wheel), zoom extents, zoom window,
+- [x] Dark theme, black drawing area, adaptive grid, origin marker
+- [x] Pan (middle drag, Space+drag), zoom at cursor (wheel), zoom extents, zoom window,
       zoom selection, previous view
 Model and editing
-- [ ] Document model: points, entities (point, line, arc, circle), layers, attributes
+- [x] Document model: points, entities (point, line, arc, circle), layers, attributes
       ByLayer/explicit, construction flag
-- [ ] Transactions with undo/redo (500 steps), unsaved-changes tracking
-- [ ] Selection: click, Shift add, Ctrl toggle, window and crossing box, Esc, Select all,
+- [x] Transactions with undo/redo (500 steps), unsaved-changes tracking
+- [x] Selection: click, Shift add, Ctrl toggle, window and crossing box, Esc, Select all,
       Deselect, Invert
-- [ ] Delete; copy/cut/paste inside the app (internal clipboard)
+- [x] Delete; copy/cut/paste inside the app (internal clipboard)
 Draw tools (QCAD codes)
-- [ ] Point PO; Line from 2 points LI (chain), Horizontal LH, Vertical LV, from angle LA
-- [ ] Rectangle RE; Circle center-point CI, center-radius CR, center-diameter CA, 2 points C2,
+- [x] Point PO; Line from 2 points LI (chain), Horizontal LH, Vertical LV, from angle LA
+- [x] Rectangle RE; Circle center-point CI, center-radius CR, center-diameter CA, 2 points C2,
       3 points C3; Arc center-point-angles AR, 3 points A3
 Snaps and input
-- [ ] Snaps: free SF, grid SG, end SE, middle SM, center SC, on entity ST, intersection SI,
+- [x] Snaps: free SF, grid SG, end SE, middle SM, center SC, on entity ST, intersection SI,
       perpendicular SU, tangential SB, auto SA; snap markers; snap radius setting
-- [ ] Restrictions: orthogonal EO, horizontal EH, vertical EV; relative zero RZ
-- [ ] Command line: QCAD two-letter tool codes, coordinates `x,y` `@dx,dy` `r<a` `@r<a`,
+- [x] Restrictions: orthogonal EO, horizontal EH, vertical EV; relative zero RZ
+- [x] Command line: QCAD two-letter tool codes, coordinates `x,y` `@dx,dy` `r<a` `@r<a`,
       plain distance, history (Up/Down)
-- [ ] Cursor readout (SPEC 3.1) for line, arc, circle, and while drawing; F8 toggle
-- [ ] Property editor shows and edits layer, color, linetype, lineweight, and geometry
+- [x] Cursor readout (SPEC 3.1) for line, arc, circle, and while drawing; F8 toggle
+- [x] Property editor shows and edits layer, color, linetype, lineweight, and geometry
       fields of line, arc, circle
 Layers
-- [ ] Layer list: add, rename, delete, current layer, color, visible, frozen, locked,
+- [x] Layer list: add, rename, delete, current layer, color, visible, frozen, locked,
       exportable, construction
 Files
-- [ ] `.p2d` version 1 writer/reader (SPEC 15), canonical output, round-trip test,
+- [x] `.p2d` version 1 writer/reader (SPEC 15), canonical output, round-trip test,
       `docs/FILEFORMAT.md` and JSON Schema
-- [ ] DXF import: LINE, ARC, CIRCLE, POINT, layers and colors; unit prompt
-- [ ] DXF export R12: LINE, ARC, CIRCLE, layers and colors; verified with ezdxf
-- [ ] Autosave and recovery (browser storage)
+- [x] DXF import: LINE, ARC, CIRCLE, POINT, layers and colors; unit prompt
+- [x] DXF export R12: LINE, ARC, CIRCLE, layers and colors; verified with ezdxf
+- [x] Autosave and recovery (browser storage)
 
 ## Phase 2 - Constraints and parameters
 

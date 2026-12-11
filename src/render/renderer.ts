@@ -96,7 +96,9 @@ function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
 }
 
 function drawOrigin(ctx: CanvasRenderingContext2D, v: View): void {
-    const o = v.toScreen({ x: 0, y: 0 });
+    // Pixel centers: crisp 1 px axes, as the grid lines.
+    const s = v.toScreen({ x: 0, y: 0 });
+    const o = { x: Math.round(s.x) + 0.5, y: Math.round(s.y) + 0.5 };
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     ctx.strokeStyle = COLORS.axisX;

@@ -220,6 +220,17 @@ describe('snaps', () => {
         expect(Number.isInteger(g.x / ed.gridSpacing())).toBe(true);
     });
 
+    it('snap radius setting limits the auto snap distance', () => {
+        cmd('li');
+        moveTo(6, 0); // 6 px from the end point (0,0) at 1 px/mm
+        expect(ed.snapped?.type).toBe('end');
+        expect(ed.setSnapRadius(4)).toBe(true);
+        moveTo(6, 0);
+        expect(ed.snapped?.type).not.toBe('end');
+        expect(ed.setSnapRadius(0)).toBe(false);
+        expect(ed.snapRadiusPx).toBe(4);
+    });
+
     it('intersection SI', () => {
         cmd('li', 'si');
         expect(snapAt(45, 8)).toMatchObject({ x: 50, y: 0, type: 'intersection' });

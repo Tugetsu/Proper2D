@@ -1,0 +1,87 @@
+// Tool palette (right dock, SPEC 3): 16 category buttons; a category button shows the
+// last used tool of that category; clicking opens the category's sub-palette.
+
+import { useState } from 'preact/hooks';
+import type { Editor } from '../app/editor';
+import { hasIcon, Icon } from './icons';
+
+export interface Category {
+    id: string;
+    label: string;
+    tools: string[]; // Command ids; empty = arrives in a later phase
+}
+
+export const CATEGORIES: Category[] = [
+    { id: 'point', label: 'Point', tools: ['po'] },
+    { id: 'line', label: 'Line', tools: ['li', 'lh', 'lv', 'la'] },
+    { id: 'arc', label: 'Arc', tools: ['ar', 'a3'] },
+    { id: 'circle', label: 'Circle', tools: ['ci', 'cr', 'ca', 'c2', 'c3'] },
+    { id: 'ellipse', label: 'Ellipse', tools: [] },
+    { id: 'spline', label: 'Spline / Bezier', tools: [] },
+    { id: 'polyline', label: 'Polyline', tools: [] },
+    { id: 'shape', label: 'Shape', tools: ['re'] },
+    { id: 'text', label: 'Text', tools: [] },
+    { id: 'image', label: 'Image', tools: [] },
+    { id: 'dimension', label: 'Dimension', tools: [] },
+    { id: 'constrain', label: 'Constrain', tools: [] },
+    { id: 'modify', label: 'Modify', tools: [] },
+    { id: 'info', label: 'Info', tools: [] },
+    { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },
+    { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'en', 'eo', 'eh',
+        'ev', 'rz'] },
+];
+
+const SNAP_TOOL_ICON: Record<string, string> = {
+    sa: 'snap-auto', sf: 'snap-free', sg: 'snap-grid', se: 'snap-end', sm: 'snap-middle', sc: 'snap-center',
+    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', en: 'restrict-off',
+    eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
+};
+
+function toolIcon(id: string): string {
+    return SNAP_TOOL_ICON[id] ?? (hasIcon(id) ? id : 'cat-point');
+}
+
+export function Palette({ ed, run }: { ed: Editor; run: (id: string) => void }) {
+    const [open, setOpen] = useState<string | null>('line');
+    const cat = CATEGORIES.find((c) => c.id === open);
+    const activeId = ed.tool?.id;
+    return (
+        <div class="palette" aria-label="Tool palette">
+            <div class="pal-grid">
+                {CATEGORIES.map((c) => {
+                    const last = ed.lastToolOf.get(c.id);
+                    const icon = last ? toolIcon(last) : 'cat-' + c.id;
+                    return (
+                        <button key={c.id} class={'pal-cat' + (open === c.id ? ' open' : '')} disabled={c.tools.length === 0}
+                            title={c.label + (c.tools.length ? '' : ' (later phase)')} aria-label={c.label}
+                            data-cat={c.id} onMouseDown={(e) => { e.preventDefault(); }}
+                            onClick={() => { setOpen(open === c.id ? null : c.id); }}>
+                            <Icon name={icon} />
+                        </button>
+                    );
+                })}
+            </div>
+            {cat && (
+                <div class="pal-sub" aria-label={cat.label + ' tools'}>
+                    <div class="pal-sub-title">{cat.label}</div>
+                    <div class="pal-grid">
+                        {cat.tools.map((t) => {
+                            const c = ed.commands.get(t);
+                            return (
+                                <button key={t} class={'pal-tool' + (activeId === t ? ' active' : '')} data-tool={t}
+                                    title={(c?.label ?? t) + ' (' + t.toUpperCase() + ')'} aria-label={c?.label ?? t}
+                                    onMouseDown={(e) => { e.preventDefault(); }}
+                                    onClick={() => {
+                                        if (cat.id === 'select' || cat.id === 'snap') ed.lastToolOf.set(cat.id, t);
+                                        run(t);
+                                    }}>
+                                    <Icon name={toolIcon(t)} />
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

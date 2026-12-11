@@ -8,7 +8,7 @@ import { evalExpr as evalExprCore } from '../core/expr';
 import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
-import { CLICK_SLOP_PX, PICK_RADIUS_PX } from '../core/tolerance';
+import { CLICK_SLOP_PX, PICK_RADIUS_PX, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX } from '../core/tolerance';
 import type { Id, Layer, Pt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
@@ -242,6 +242,19 @@ export class Editor implements ToolHost {
         const hasBase = this.tool.base() !== null;
         this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction) : s.p };
         this.tool.move(this.snapped.p);
+    }
+
+    // Snap radius in screen pixels (SNAP_RADIUS_MIN_PX..SNAP_RADIUS_MAX_PX).
+    setSnapRadius(px: number): boolean {
+        if (!Number.isFinite(px) || px < SNAP_RADIUS_MIN_PX || px > SNAP_RADIUS_MAX_PX) {
+            this.message('Snap radius must be ' + SNAP_RADIUS_MIN_PX + ' to ' + SNAP_RADIUS_MAX_PX + ' px', 'error');
+            return false;
+        }
+        this.snapRadiusPx = px;
+        this.message('Snap radius ' + px + ' px');
+        this.updateSnap();
+        this.changed();
+        return true;
     }
 
     setSnapMode(m: SnapMode): void {

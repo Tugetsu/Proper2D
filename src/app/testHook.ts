@@ -3,8 +3,20 @@
 
 import type { GcsWrapper } from '@salusoft89/planegcs';
 import { solveSmoke, type SmokeResult } from '../solver/planegcs';
+import type { Actions } from './actions';
+import type { Autosaver, RecoveryStore } from './autosave';
+import type { Editor } from './editor';
+import type { BrowserPlatform } from './platform';
 
-export interface TestHook {
+export interface AppParts {
+    editor: Editor;
+    actions: Actions;
+    platform: BrowserPlatform;
+    autosave: Autosaver;
+    store: RecoveryStore;
+}
+
+export interface TestHook extends AppParts {
     mode: string; // Vite mode the bundle was built with
     solverReady: boolean;
     solverError: string | null;
@@ -17,8 +29,9 @@ declare global {
     }
 }
 
-export function installTestHook(state: { gcs: GcsWrapper | null; error: string | null }): void {
+export function installTestHook(state: { gcs: GcsWrapper | null; error: string | null }, parts: AppParts): void {
     window.__proper2d = {
+        ...parts,
         mode: import.meta.env.MODE,
         get solverReady() { return state.gcs !== null; },
         get solverError() { return state.error; },

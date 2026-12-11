@@ -49,6 +49,23 @@ export function hexToAci(hex: string): number | null {
     return null;
 }
 
+// ACI index 1..255 with the smallest RGB distance to hex (R12 has no true color).
+export function nearestAci(hex: string): number {
+    const v = parseInt(hex.slice(1), 16);
+    const r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+    let best = 7;
+    let bd = Infinity;
+    for (let i = 1; i <= 255; i++) {
+        const c = ACI[i] ?? 0;
+        const d = (((c >> 16) & 255) - r) ** 2 + (((c >> 8) & 255) - g) ** 2 + ((c & 255) - b) ** 2;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
 export function isHexColor(s: string): boolean {
     return /^#[0-9a-f]{6}$/.test(s);
 }
