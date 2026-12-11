@@ -1,0 +1,75 @@
+# Decisions log
+
+Append-only. Format: date - question - decision - reason.
+
+- 2026-12-11 - Platform - Web core in TypeScript (Canvas 2D), desktop shell with Tauri 2
+  for Windows 11 and Linux - reuses the working PlaneGCS prototype, all needed libraries
+  exist for the web, and the coding agent can test the full UI headless.
+- 2026-12-11 - License - GPL-3.0-or-later - allows LibreDWG (DWG import), Potrace
+  (bitmap trace), QCAD CE and FreeCAD icons.
+- 2026-12-11 - UI layout - QCAD style, but tool palette on the RIGHT and property editor
+  / layer list on the LEFT (owner's choice).
+- 2026-12-11 - "Union" - means Group (entities kept, transformed together). Weld/Join is
+  QCAD "Polyline from Selection". Boolean union/subtract/intersect is a separate tool.
+  All three are needed.
+- 2026-12-11 - Bitmaps - all three: auto trace (LightBurn style), manual tracing over a
+  locked image, scale image by two points with a known distance.
+- 2026-12-11 - File format - own ASCII text format, canonical JSON with one record per
+  line (diff-friendly), versioned with migrations.
+- 2026-12-11 - Keyboard - QCAD two-letter command codes; no single-key tool shortcuts.
+- 2026-12-11 - Transform handling - LightBurn style selection box, second click toggles
+  rotate/skew, transform bar with X/Y/W/H/angle.
+
+- 2026-12-11 - UI language - English only (strings kept in one module).
+- 2026-12-11 - Blocks - first "not planned", then replaced the same day by Parts and
+  library (see below).
+- 2026-12-11 - Fonts - bundled open outline fonts (Liberation, DejaVu) and single-line
+  engraving fonts (Hershey .jhf, SVG fonts, OpenType-SVG single-line such as Relief
+  SingleLine). User font files loadable; system fonts in the desktop app.
+- 2026-12-11 - Transform constraint policy (SPEC 6) - accepted as proposed.
+- 2026-12-11 - PDF import - optional, last item of the import/export phase (Phase 9),
+  only if it stays simple (vector paths via pdf.js).
+
+- 2026-12-11 - Project name - Proper2D. File extension `.p2d` (chosen by Claude, owner
+  may change before Phase 1), format id `proper2d`, MIME `application/x-proper2d`.
+- 2026-12-11 - Parts and library - block-like reusable parts with one definition and
+  many instances, exposed parameters overridable per instance, library folders, library
+  panel. New Phase 8; later phases renumbered (import/export 9, bitmaps 10, booleans and
+  analysis 11, polish 12). DXF/DWG blocks import as parts.
+
+- 2026-12-11 - Phase 0: repository location and VCS - separate git repository (branch
+  `main`), first commit after Phase 0 passes - owner's choice.
+- 2026-12-11 - Phase 0: Node.js - Node LTS installed by the owner with winget (26.15.0 at
+  setup time); `engines.node` >= 20.19 - owner's choice; minimum is what Vite 8 needs.
+- 2026-12-11 - Phase 0: test hook gating - `window.__proper2d` is installed when the Vite
+  mode is `development` or `test` (`import.meta.env.DEV || MODE === 'test'`), so the
+  production build drops the hook module. e2e runs against three servers: the dev server
+  (hook present), a `--mode test` build (hook present, used by later e2e tests) and the
+  real production build (hook absent) - Claude's choice; e2e tests built bundles.
+- 2026-12-11 - Phase 0: CI - `npm run ci` (`scripts/ci.mjs`) runs lint, ASCII check, unit
+  and e2e tests in order and stops at the first failure; `.github/workflows/ci.yml` runs
+  the same script on GitHub - Claude's choice, one entry point for local and hosted CI.
+- 2026-12-11 - Phase 0: PlaneGCS loading - browser passes the wasm URL from a Vite `?url`
+  import; Node (vitest) uses the module's default file location; workers / single-file
+  builds can pass the wasm bytes. `@salusoft89/planegcs` 1.3.0 ships `planegcs.js`
+  without type declarations, so `src/solver/planegcs-module.d.ts` declares the part we
+  use - needed for strict type-aware lint.
+- 2026-12-11 - Phase 0: Preact - not installed yet; added in Phase 1 with the first UI
+  panels - Phase 0 has no panels (CLAUDE.md rule 1).
+- 2026-12-11 - Phase 0: Vite 8 preview lock - Vite 8 refuses a second `vite preview`
+  for the same project; the e2e config passes `--bypass-lock` - needed for the multi-server
+  setup above.
+
+## To verify before use
+
+- `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says
+  GPL-3.0, upstream LibreDWG is GPL-3.0-or-later. Confirm the actual license in the
+  package before adding it (GPL-2.0-only would be incompatible with GPL-3.0-or-later).
+- Potrace WASM packages (e.g. `esm-potrace-wasm`) state GPL-2.0. Confirm "or later"
+  wording; if the package is GPL-2.0-only, build Potrace from upstream source instead.
+- Icons: confirm the license of every imported icon file (FreeCAD source icons are
+  LGPL-2.1-or-later; FreeCAD/Assets repository is CC-BY-SA-4.0; QCAD CE GPL-3.0).
+- Fonts: confirm license of each bundled font. Liberation 2.x and Relief/Mistral
+  SingleLine are stated as OFL-1.1; DejaVu uses the Bitstream Vera license; Hershey
+  data needs its use notice shipped. OFL fonts are bundled as separate files with their
+  license (aggregation), not merged into GPL code.

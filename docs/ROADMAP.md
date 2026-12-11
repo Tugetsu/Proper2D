@@ -1,0 +1,394 @@
+# Proper2D roadmap
+
+Rules: one phase at a time, in order. A phase is done when every checkbox is ticked,
+each backed by an automated test (see CLAUDE.md). Phases can be split further when
+started; record splits in `docs/DECISIONS.md`.
+
+The prototype in `prototype/` already has: PlaneGCS bridge with two-pass diagnosis,
+expression evaluator, constraint set (H, V, parallel, perpendicular, tangent incl.
+endpoint tangency, equal, midpoint, symmetric, fix, distance, h/v distance,
+point-line distance, radius, diameter, angle), drag solving with temporary
+constraints, DXF R12 export, DXF import (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE).
+Port, do not copy blindly: the new model has layers, polylines and transactions.
+
+---
+
+## Phase 0 - Project setup
+
+- [x] Repository layout as in CLAUDE.md; `prototype/` holds the old prototype
+- [x] Vite + TypeScript strict; eslint; vitest; Playwright with Chromium
+- [x] `npm run check:ascii` script (fails on non-ASCII bytes in src/, tests/, docs/)
+- [x] LICENSE (GPL-3.0-or-later), THIRD_PARTY.md, docs/DECISIONS.md created
+- [x] PlaneGCS WASM loads in browser build and in vitest (Node)
+- [x] Test hook `window.__proper2d` in dev/test builds only
+- [x] CI script runs lint, ascii check, unit and e2e tests
+
+## Phase 1 - Core editor
+
+UI shell
+- [ ] Layout per SPEC 3: menu bar, main toolbar, tool options bar, left dock
+      (property editor, layer list), right dock (tool palette), command line, status bar
+- [ ] Dark theme, black drawing area, adaptive grid, origin marker
+- [ ] Pan (middle drag, Space+drag), zoom at cursor (wheel), zoom extents, zoom window,
+      zoom selection, previous view
+Model and editing
+- [ ] Document model: points, entities (point, line, arc, circle), layers, attributes
+      ByLayer/explicit, construction flag
+- [ ] Transactions with undo/redo (500 steps), unsaved-changes tracking
+- [ ] Selection: click, Shift add, Ctrl toggle, window and crossing box, Esc, Select all,
+      Deselect, Invert
+- [ ] Delete; copy/cut/paste inside the app (internal clipboard)
+Draw tools (QCAD codes)
+- [ ] Point PO; Line from 2 points LI (chain), Horizontal LH, Vertical LV, from angle LA
+- [ ] Rectangle RE; Circle center-point CI, center-radius CR, center-diameter CA, 2 points C2,
+      3 points C3; Arc center-point-angles AR, 3 points A3
+Snaps and input
+- [ ] Snaps: free SF, grid SG, end SE, middle SM, center SC, on entity ST, intersection SI,
+      perpendicular SU, tangential SB, auto SA; snap markers; snap radius setting
+- [ ] Restrictions: orthogonal EO, horizontal EH, vertical EV; relative zero RZ
+- [ ] Command line: QCAD two-letter tool codes, coordinates `x,y` `@dx,dy` `r<a` `@r<a`,
+      plain distance, history (Up/Down)
+- [ ] Cursor readout (SPEC 3.1) for line, arc, circle, and while drawing; F8 toggle
+- [ ] Property editor shows and edits layer, color, linetype, lineweight, and geometry
+      fields of line, arc, circle
+Layers
+- [ ] Layer list: add, rename, delete, current layer, color, visible, frozen, locked,
+      exportable, construction
+Files
+- [ ] `.p2d` version 1 writer/reader (SPEC 15), canonical output, round-trip test,
+      `docs/FILEFORMAT.md` and JSON Schema
+- [ ] DXF import: LINE, ARC, CIRCLE, POINT, layers and colors; unit prompt
+- [ ] DXF export R12: LINE, ARC, CIRCLE, layers and colors; verified with ezdxf
+- [ ] Autosave and recovery (browser storage)
+
+## Phase 2 - Constraints and parameters
+
+- [ ] Port solver bridge; partition into subsystems; unconstrained geometry skipped
+- [ ] Constraint tools (Constrain menu + palette): coincident, point on object, H, V,
+      parallel, perpendicular, tangent, equal, midpoint, symmetric, fix, fix entity
+- [ ] Dimension tools as constraints: distance, horizontal, vertical, point-line,
+      line-line, radius, diameter, angle; driving / reference toggle
+- [ ] Dimension labels: draggable, double-click to edit, expression input
+- [ ] Parameters panel; command line `name = expr`; rename updates references
+- [ ] Constraints panel: list, select, edit values, delete, conflict/redundant highlight
+- [ ] Rejection of conflicting / non-converging / redundant changes with message and flash
+- [ ] Drag with temporary constraints (points, lines, circle/arc edges)
+- [ ] Per-entity DOF coloring; DOF in status bar (selection subsystem and total)
+- [ ] Auto-constraints while drawing (coincident, on object, H/V within 3 deg, midpoint),
+      each toggleable
+- [ ] Parameters usable in tool options, coordinate input and property editor
+- [ ] `.p2d` stores constraints, parameters and label positions (format still v1 if done
+      before first release, else migration)
+- [ ] Performance: 500-constraint subsystem committed solve < 50 ms (test)
+
+## Phase 3 - Desktop shell (Tauri 2)
+
+- [ ] Tauri app for Windows 11 (MSI/NSIS) and Linux (AppImage, .deb, .rpm)
+- [ ] Platform adapter: native open/save dialogs, save in place, recent files
+- [ ] File association for `.p2d`; open file passed on the command line
+- [ ] Full shortcut control (Ctrl+N/W/T etc.)
+- [ ] Autosave/recovery in the app data folder
+- [ ] Browser build still passes all e2e tests
+- [ ] Manual test checklist for Windows and Linux in `docs/TESTING-desktop.md`
+
+## Phase 4 - Transform and groups (LightBurn style)
+
+- [ ] Selection box with 8 scale handles and move; second click toggles rotate/skew
+      handles; movable rotation center; Shift/Ctrl modifiers (SPEC 6)
+- [ ] Transform bar: X, Y, W, H, lock aspect, angle, 3x3 anchor, rotate +-90,
+      mirror H/V; expressions accepted
+- [ ] Arrow-key nudge (step setting, Shift = 10x)
+- [ ] Group Ctrl+G / ungroup Ctrl+Shift+G, nested groups, edit inside group (double-click)
+- [ ] Align (6 modes) and distribute (H/V); grid array and circular array
+- [ ] QCAD modify tools: Move/Copy MV (with copy count), Rotate RO, Scale SZ, Mirror MI,
+      Flip horizontal FH, Flip vertical FV, Move and rotate MR, Rotate two R2,
+      Align reference points AE, Align MA; quick modify (arrow nudge, F5/F6 rotate)
+- [ ] Constraint policy under transforms (SPEC 6) with dialogs; tests for each rule
+- [ ] Selection reference point snap SK (box corners, side middles, center)
+
+## Phase 5 - Polylines and shapes
+
+- [ ] Polyline entity (line, arc segments; cubic segment type reserved for Phase 7)
+- [ ] Draw polyline PL: segment modes line / tangent arc / arc by radius / arc 3 points;
+      close; undo last segment
+- [ ] Shapes: Rectangle with size RS, Rectangle 3 points R3, rounded corners option,
+      Polygon center-corner PG1, 2 points of side PG2, center-side PG3, side-side PG4,
+      Star PT; optional auto-constraints (regular polygon stays regular)
+- [ ] Join / weld = polyline from selection OC (constraints mapped, gaps reported);
+      polyline from segments OG
+- [ ] Explode XP (polyline to segments, constraints mapped back)
+- [ ] Polyline editing: insert node OA, append node OP, delete node OD, remove nodes
+      between OB, trim segments OT, relocate start point OR, change segment type OX,
+      arc to line segments, simplify OS, logically close OE / open OJ, reverse RV
+- [ ] Constraints on polyline vertices and segments
+- [ ] Cursor readout and property editor for polyline segments (segment + total length,
+      area when closed)
+- [ ] DXF import/export of LWPOLYLINE and 2D POLYLINE with bulges
+
+## Phase 6 - Modify tools and construction draw tools
+
+- [ ] Trim RM, Trim both TM, Lengthen/shorten LE, Auto trim AX
+- [ ] Offset with distance OF, Offset through point OH (lines, arcs, circles, polylines)
+- [ ] Round (fillet) RN and Chamfer CH, with constraints added (tangent + radius for RN)
+- [ ] Divide DI, Split entities MS, Break out segment D2, Break out manual B2,
+      Break out gap D3, Stretch SS, Clip to rectangle CLR
+- [ ] Constraint remapping rules for every topology-changing tool (documented in
+      DECISIONS.md, tested)
+- [ ] Line variants: angle bisector LB, parallel with distance LP, parallel through point LG,
+      tangent point-circle LT1, tangent two circles LT2, orthogonal/tangent LN,
+      relative angle LR, orthogonal LO
+- [ ] Arc variants: 2 points and radius AD, 2 points and angle A2, 2 points and length AL,
+      2 points and height AH, concentric with distance AC, concentric through point AG,
+      tangentially connected AN, tangent-point-radius AT
+- [ ] Circle variants: 2 points and radius CD, concentric CC/CG, tangent and 2 points CT1,
+      tangent-point-radius CTP, 2 tangents and point CT2, 2 tangents and radius CTR,
+      3 tangents CT3
+- [ ] Remaining snaps: reference SR, middle manual SN, distance SD, distance manual SH,
+      intersection manual SY, coordinate SX, polar SO, X/Y from points PX/PY, lock SQ;
+      restriction angle/length EL, lock relative zero RL
+- [ ] Draw order: bring to front MF, send to back MB; detect duplicates MD, detect
+      zero-length MZ; property painter PI
+
+## Phase 7 - Curves and text
+
+- [ ] Ellipse: center-point-ratio EP, ellipse arc EA, with radii EI, with diameters ED
+- [ ] Spline: control points SP, fit points SL, insert/append/remove fit point NI/NA/NR,
+      simplify NP
+- [ ] Bezier pen tool (click = corner node, drag = smooth node with handles; edit nodes
+      and handles) producing polyline cubic segments; smooth-joint (G1) constraint
+- [ ] Constraints: point on ellipse/spline, tangent with ellipse, smooth joint
+- [ ] Text TE: outline fonts via opentype.js (bundled Liberation Sans/Serif/Mono and
+      DejaVu Sans, user TTF/OTF files), height, angle, spacing, alignment, multi-line;
+      edit text MT
+- [ ] Single-line fonts (SPEC 4.2): bundled Hershey .jhf set, SVG fonts, OpenType-SVG
+      single-line fonts (Relief SingleLine); open strokes, no closing segments
+- [ ] Convert text to curves (closed polylines for outline fonts, open polylines for
+      single-line fonts); text along entity TG (later)
+- [ ] Missing-font fallback and warning; font references stored in the drawing
+- [ ] Desktop: system font list; browser: Local Font Access API where available
+- [ ] DXF import/export of ELLIPSE, SPLINE, TEXT/MTEXT (option: export text as curves)
+
+## Phase 8 - Parts and library
+
+- [ ] Part definitions in the drawing (SPEC 11.1): geometry, constraints, parameters,
+      base point, exposed parameters with defaults, metadata, generated thumbnail
+- [ ] Create part from selection (base point pick, name, category; keep as instance or not)
+- [ ] Part instances `partRef` (SPEC 11.2): rigid transform, uniform scale, mirror,
+      parameter overrides; solve cache per distinct override set
+- [ ] Constraints on instance base and direction points; snaps on instance geometry
+- [ ] Edit part in place (double-click) and from the library panel; all instances update
+- [ ] Explode instance; nested parts; cycle detection; layer "0" inheritance
+- [ ] Library folders (SPEC 11.3): desktop folders, browser folder (File System Access)
+      or browser storage with zip import/export
+- [ ] Library panel: category tree, search, thumbnails, preview with exposed parameters,
+      drag-and-drop / double-click insert
+- [ ] Source path + hash tracking; "library version newer" flag; update from library
+- [ ] Part management: rename, duplicate, delete (explode or delete instances), purge
+      unused, export to library, import part file
+- [ ] `.p2d` stores parts and instances; round-trip tests incl. nested parts
+- [ ] Performance: 500 instances of a 50-entity part pan/zoom at >= 30 fps
+
+## Phase 9 - Import and export complete
+
+- [ ] DXF import: all entities in SPEC 13, HATCH boundaries optional,
+      true color, linetypes, lineweights; unsupported counted and reported
+- [ ] DXF export R2000 (default) and R12 (option) per SPEC 14; ezdxf validation; LightBurn
+      import checked manually (checklist)
+- [ ] DWG import via libredwg-web in a Web Worker; fixtures from several DWG versions
+- [ ] SVG import (SPEC 13) and SVG export 1:1 mm
+- [ ] PDF export (vector, 1:1 or fit, page setup); PNG export (DPI, background, selection)
+- [ ] Clipboard: copy/paste Proper2D entities between windows as `.p2d` text; paste SVG text
+- [ ] Import options: into current drawing or new drawing; layer name conflicts handled
+- [ ] DXF/DWG blocks imported as drawing parts, INSERTs as part instances (nested;
+      non-uniform scale exploded); option explode all; DXF export of instances as
+      exploded geometry (default) or BLOCK/INSERT
+- [ ] Optional, last: PDF import of vector paths (pdf.js), one page, text/images skipped
+      and reported
+
+## Phase 10 - Bitmaps
+
+- [ ] Image entity: insert IM from file, paste from clipboard (Ctrl+V), embedded in `.p2d`
+      (base64) or linked
+- [ ] Image properties: position, scale, rotation, opacity, lock, brightness/contrast/invert
+- [ ] Scale by two points (with optional align to horizontal)
+- [ ] Manual tracing workflow (locked image layer, opacity, no snapping to image)
+- [ ] Auto trace (Potrace WASM in a Web Worker): threshold, invert, speckle size,
+      smoothing, optimization, fit arcs option, live preview, output group of closed
+      polylines on chosen layer
+- [ ] Performance: 2000x2000 px trace < 3 s, UI responsive
+- [ ] PNG/PDF export can include images (option)
+
+## Phase 11 - Boolean operations and analysis
+
+- [ ] Boolean union / subtract / intersect / exclude of closed contours OW (arcs preserved
+      where possible, otherwise approximated within tolerance); constraints dropped with
+      report
+- [ ] Auto-constrain command for imported geometry (SPEC 7.3) with preview
+- [ ] Info tools: position IO, relative position IV, polar IL/IT, distance point-point IP,
+      entity-point IE, entity-entity IN, angle IA, total length of selection IS,
+      polygonal area IR, arc/circle area IC, polyline area II
+- [ ] Select tools: polygon TP, contour TC, intersected TX, layer TL, by color, store/use
+- [ ] Layer: sublayers YU / set parent YX, show only active YO, show all YS, hide all YH,
+      freeze/thaw all, lock/unlock all, duplicate YY, purge YP, create from selection YT,
+      move selection to current YJ, activate layer of entity YB, select/deselect layer
+      entities YC/YD, layer states YM
+
+## Phase 12 - Polish
+
+- [ ] Preferences dialog (SPEC 18) and shortcut editor
+- [ ] Performance budgets (SPEC 17) as automated tests on a reference drawing
+- [ ] Unsaved-changes prompts everywhere; recovery tested
+- [ ] User guide `docs/USER-GUIDE.md`
+- [ ] Optional: parameter sets/variants, CSV parameter import
+
+---
+
+## Appendix A - QCAD feature mapping
+
+Source: QCAD User Reference Manual table of contents (qcad.org, current version).
+Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
+
+### File
+| QCAD | Code | Phase |
+|---|---|---|
+| New, Open, Save, Save As, Close, Revert | | 1 |
+| Open PDF (vector import) | | 9 (optional, last) |
+| New from template | | 12 |
+| Import (DXF/DWG into drawing) | | 1 (DXF basic), 9 |
+| Bitmap export | XB | 9 |
+| SVG export (quick/advanced), SVG import | XS | 9 |
+| PDF export | XD | 9 |
+| Print, print preview | | - (use PDF export) |
+| Show in file manager | FI | 3 |
+
+### Edit
+| QCAD | Code | Phase |
+|---|---|---|
+| Undo, Redo | OO, UU | 1 |
+| Delete | ER | 1 |
+| Cut, Copy, Paste | CP, PS | 1 (internal), 9 (system clipboard) |
+| Cut/Copy with reference | RT, RC | 4 |
+| Paste along entity | PE | - |
+| Duplicate | DP | 4 |
+| Quick modify (nudge, rotate F5/F6) | | 4 |
+| Find/replace text, substitute fonts, scale text heights | RP, FF, MG | - |
+| Convert drawing unit | CU | 9 |
+| Drawing / application preferences | | 12 |
+
+### View
+| QCAD | Code | Phase |
+|---|---|---|
+| Grid | GR | 1 |
+| Zoom in/out, auto zoom, zoom selection, previous, window, pan | ZA, ZS, ZV, ZW, ZP | 1 |
+| Draft mode, screen-based linetypes, anti-aliasing | DF, NL, NT | 12 |
+| Overlays: direction, order, start point | VD, VO, VS | 5 |
+| Stored views | VA, VR, VE, VP | 12 |
+| Isometric grid and projections | JO, JT, JR, JL | - |
+| Layer list, property editor, command line, status bar | GY, GP, GM, GS | 1 |
+| Block list, library browser | GB, GL | 8 (library panel) |
+| Selection filter | GF | 11 |
+| Display distance/angle | F8 | 1 (cursor readout) |
+
+### Select
+| QCAD | Code | Phase |
+|---|---|---|
+| Deselect all, select all, invert | TN, TA, TI | 1 |
+| Rectangular area | TR | 1 |
+| Polygon, contour, intersected, layer | TP, TC, TX, TL | 11 |
+| By handle | TH | - |
+| By color, store/use selection | TF, TS, TU | 11 |
+
+### Draw
+| QCAD | Code | Phase |
+|---|---|---|
+| Single point | PO | 1 |
+| N points on line, MxN points | PN, PM | 6 |
+| Line 2 points, horizontal, vertical, from angle | LI, LH, LV, LA | 1 |
+| Line bisector, parallel, tangents, orthogonal, relative angle | LB, LP, LG, LT1, LT2, LN, LR, LO | 6 |
+| Freehand line | LF | - |
+| Arc center-point-angles, 3 points | AR, A3 | 1 |
+| Other arc variants | AD, A2, AL, AH, AC, AG, AN, AT | 6 |
+| Circle CI, CR, CA, C2, C3 | | 1 |
+| Other circle variants | CD, CC, CG, CT1, CTP, CT2, CTR, CT3 | 6 |
+| Ellipse EP, EA, EI, ED | | 7 |
+| Ellipse parallel curve, inscribed in quadrilateral | EC, EG, EQ | - |
+| Spline control points, fit points, fit point editing, simplify | SP, SL, NI, NA, NR, NP | 7 |
+| Polyline draw, from segments, from selection (join/weld) | PL, OG, OC | 5 |
+| Polyline node editing, trim, start point, segment type, arc to lines, simplify, close/open | OA, OP, OD, OB, OT, OR, OX, OS, OE, OJ | 5 |
+| Polyline offset | OQ | 6 |
+| Polyline boolean operations | OW | 11 |
+| Polyline partial along selection, morph, normalize, nodes at self-intersections | OL, OM, ON, OV | - |
+| Rectangle | RE | 1 |
+| Rectangle with size, 3 points | RS, R3 | 5 |
+| Polygon variants, star | PG1-PG4, PT | 5 |
+| Hatch | HA, HS | - |
+| Viewport | VT, VY | - |
+| Ring, wipeout | RI, WP | - |
+| Text | TE | 7 |
+| Insert bitmap | IM | 10 |
+| Trace bitmap | | 10 |
+
+### Dimension
+| QCAD | Code | Phase |
+|---|---|---|
+| Aligned, horizontal, vertical, radial, diametric, angular | DA, DH, DV, DR, DD, DN | 2 (as driving or reference constraints) |
+| Rotated/linear, arc length | DL, DG | 11 |
+| Baseline, continue, ordinate, leader, datum, tolerance | DB, DC, DO, DE, DT, TO | - |
+| Reset label position | DS | 2 |
+
+### Modify
+| QCAD | Code | Phase |
+|---|---|---|
+| Move/copy, rotate, scale, mirror, flip H/V, move and rotate, rotate two, align ref points, align | MV, RO, SZ, MI, FH, FV, MR, R2, AE, MA | 4 |
+| Offset with distance / through point | OF, OH | 6 |
+| Trim, trim both, lengthen, auto trim | RM, TM, LE, AX | 6 |
+| Stretch, clip to rectangle | SS, CLR | 6 |
+| Chamfer, round | CH, RN | 6 |
+| Divide, split, break out segment/manual/gap | DI, MS, D2, B2, D3 | 6 |
+| Reverse | RV | 5 |
+| Edit text | MT | 7 |
+| Edit tolerance, edit hatch | ML, MH | - |
+| Explode | XP | 5 |
+| Bring to front, send to back | MF, MB | 6 |
+| Reorder, order connected entities | MO, MC | - |
+| Detect duplicates, zero-length entities | MD, MZ | 6 |
+| Projections, matrix transformation | PR, PJ, PC, MX | - |
+| Property painter | PI | 6 |
+
+### Snap and restrictions
+| QCAD | Code | Phase |
+|---|---|---|
+| Free, grid, end, on entity, perpendicular, tangential, center, middle, intersection, auto | SF, SG, SE, ST, SU, SB, SC, SM, SI, SA | 1 |
+| Reference, middle manual, distance, distance manual, intersection manual, coordinate, polar, X/Y from points, lock snap | SR, SN, SD, SH, SY, SX, SO, PX, PY, SQ | 6 |
+| Selection reference points | SK | 4 |
+| Restrictions off, orthogonal, horizontal, vertical, relative zero | EN, EO, EH, EV, RZ | 1 |
+| Restrict angle/length, lock relative zero | EL, RL | 6 |
+
+### Info
+| QCAD | Code | Phase |
+|---|---|---|
+| All info tools | IO, IV, IL, IT, IP, IE, IN, IA, IS, IR, IC, II | 11 (live readout of selected segment already in 1) |
+
+### Layer
+| QCAD | Code | Phase |
+|---|---|---|
+| Toggle visibility, freeze, lock; add, edit, delete | YV, YF, YL, YA, YE, YR | 1 |
+| All other layer tools, sublayers, layer states | YO, YS, YH, YW, YZ, YK, YN, YU, YX, YT, YJ, YY, YP, YB, YC, YD, YM | 11 |
+
+### Block
+| QCAD | Code | Phase |
+|---|---|---|
+| Create block from selection, insert, edit, edit in place, rename, duplicate, remove, purge, select references, create library item | BC, BI, BE, BB, BN, BY, BR, BP, BK, BT | 8 (as Parts) |
+| Explode block reference | XP | 8 |
+| Toggle block visibility, show/hide all blocks, layout blocks | BV, BS, BH, BL | - |
+| Block attributes | UA, UY | - (exposed part parameters instead) |
+
+### Misc / CAM
+| QCAD | Phase |
+|---|---|
+| Box joint, dovetail joint (laser/CNC useful) | 12 (optional) |
+| Draw bounding box, polygon hull | 11 |
+| Convert splines to Bezier segments, straight splines to lines | 7 |
+| Scale in X / in Y / one way | 4 (transform bar W/H unlocked) |
+| Set attributes by layer | 1 |
+| Script shell, CAM, nesting, G-code/Gerber import, map projection, KML | - |

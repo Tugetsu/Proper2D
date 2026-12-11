@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-test/
+coverage/
+test-results/
+playwright-report/
+tests/e2e/screenshots/*.png
+prototype/node_modules/
+prototype/dist/
+*.log
+.vite/

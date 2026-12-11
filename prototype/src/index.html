@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pCAD - parametric 2D</title>
+<meta name="claude:search" content="Browser-based 2D CAD for laser and CNC parts with a geometric constraint solver. Draw lines, arcs and circles like in QCAD, add constraints and driving dimensions linked to a parameter table, then export DXF. Dark technical drafting workspace with toolbar, canvas and side panels; similar to FreeCAD Sketcher or SolveSpace.">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div class="grp">
+      <button id="bNew" title="New drawing">New</button>
+      <button id="bOpen" title="Open .pcad.json">Open</button>
+      <button id="bSave" title="Save .pcad.json (Ctrl+S)">Save</button>
+      <button id="bImport" title="Import DXF geometry (no constraints)">Import DXF</button>
+      <button id="bExport" title="Export DXF (construction geometry excluded)">Export DXF</button>
+    </div>
+    <div class="grp">
+      <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
+    </div>
+    <div class="grp">
+      <button data-tool="select" title="Select / drag (Esc)">Select</button>
+      <button data-tool="line" title="Line / polyline (L)">Line</button>
+      <button data-tool="rect" title="Rectangle (R)">Rect</button>
+      <button data-tool="circle" title="Circle (C)">Circle</button>
+      <button data-tool="arc" title="Arc: center, start, end (A)">Arc</button>
+      <button data-tool="point" title="Point (P)">Point</button>
+    </div>
+    <div class="grp">
+      <button data-con="coin" title="Coincident: 2 points, or point on line/circle/arc (co)">Coinc</button>
+      <button data-con="hor" title="Horizontal: lines or 2 points (H)">H</button>
+      <button data-con="ver" title="Vertical: lines or 2 points (V)">V</button>
+      <button data-con="par" title="Parallel: 2+ lines (pa)">Par</button>
+      <button data-con="perp" title="Perpendicular: 2 lines (pe)">Perp</button>
+      <button data-con="tan" title="Tangent: line/circle/arc pair (ta)">Tan</button>
+      <button data-con="eq" title="Equal length / radius (eq)">Equal</button>
+      <button data-con="mid" title="Midpoint: point + line (mi)">Mid</button>
+      <button data-con="sym" title="Symmetric: 2 points + line, or 3 points (sy)">Sym</button>
+      <button data-con="lock" title="Fix point coordinates (fx)">Fix</button>
+    </div>
+    <div class="grp">
+      <button data-con="dim" title="Dimension: line, 2 points, point+line, 2 lines (angle), circle/arc (D)">Dim</button>
+      <button data-con="hdist" title="Horizontal distance: line or 2 points (dh)">HDim</button>
+      <button data-con="vdist" title="Vertical distance: line or 2 points (dv)">VDim</button>
+      <button data-con="rad" title="Radius: circle/arc (ra)">Rad</button>
+      <button data-con="dia" title="Diameter: circle/arc (dd)">Dia</button>
+    </div>
+    <div class="grp">
+      <button id="bCons" title="Toggle construction geometry (cn)">Constr</button>
+      <button id="bDel" title="Delete selection (Del)">Delete</button>
+      <button id="bFit" title="Fit view (F)">Fit</button>
+    </div>
+    <div class="grp opts">
+      <label><input type="checkbox" id="optGrid"> Grid snap</label>
+      <label><input type="checkbox" id="optHV"> Auto H/V</label>
+      <label><input type="checkbox" id="optCons"> Show constraints</label>
+    </div>
+  </div>
+  <div id="main">
+    <div id="canvasWrap">
+      <canvas id="cv" tabindex="0"></canvas>
+      <div id="loading">Loading solver...</div>
+    </div>
+    <div id="side">
+      <div class="panel">
+        <div class="ph"><span>Parameters</span> <button id="addParam" title="Add parameter">+ Add</button></div>
+        <table class="ptab"><thead><tr><th>Name</th><th>Expression</th><th>Value</th><th></th></tr></thead><tbody id="params"></tbody></table>
+        <div class="hint">Use names in dimension values, e.g. <code>w/2 + t</code>. Command line: <code>w = 120</code></div>
+      </div>
+      <div class="panel grow">
+        <div class="ph"><span>Constraints (<span id="conCount">0</span>)</span></div>
+        <div id="cons"></div>
+      </div>
+      <div class="panel">
+        <div class="ph">Selection</div>
+        <div id="selinfo"></div>
+      </div>
+    </div>
+  </div>
+  <div id="bottom">
+    <span id="toolname"></span>
+    <input id="cmd" placeholder="Command / coordinate: li, re, ci, ar, di ...  x,y  @dx,dy  @len&lt;angle  name = expr" autocomplete="off" spellcheck="false">
+    <span id="msg" class="msg"></span>
+    <span id="dof" class="dof"></span>
+    <span id="coords"></span>
+  </div>
+</div>
+<!--WASM-->
+<script type="module">
+/*SCRIPT*/
+</script>
+</body>
+</html>

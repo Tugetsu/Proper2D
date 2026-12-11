@@ -1,0 +1,34 @@
+# Third-party components
+
+Project license: GPL-3.0-or-later. Every entry must be GPL-3.0 compatible.
+Versions are the installed versions; `tests/unit/project.test.ts` checks that every
+direct dependency in `package.json` is listed here with its installed version and the
+license field of its package.
+
+## npm packages
+
+| Name | Version | License | URL | Used for |
+|---|---|---|---|---|
+| `@salusoft89/planegcs` | 1.3.0 | LGPL-2.0-or-later | https://github.com/Salusoft89/planegcs | Constraint solver (FreeCAD PlaneGCS, WASM); shipped in the app |
+| `vite` | 8.4.2 | MIT | https://github.com/vitejs/vite | Build and dev server (dev only) |
+| `vitest` | 5.1.2 | MIT | https://github.com/vitest-dev/vitest | Unit tests (dev only) |
+| `typescript` | 6.0.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | Type checking (dev only) |
+| `eslint` | 10.16.0 | MIT | https://github.com/eslint/eslint | Linting (dev only) |
+| `@eslint/js` | 10.0.1 | MIT | https://github.com/eslint/eslint | ESLint recommended rules (dev only) |
+| `typescript-eslint` | 8.75.0 | MIT | https://github.com/typescript-eslint/typescript-eslint | ESLint TypeScript rules (dev only) |
+| `globals` | 17.15.0 | MIT | https://github.com/sindresorhus/globals | ESLint global names (dev only) |
+| `@playwright/test` | 1.66.0 | Apache-2.0 | https://github.com/microsoft/playwright | E2e tests with Chromium (dev only) |
+| `@types/node` | 26.6.12 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | Node type definitions for tests and scripts (dev only) |
+
+Notes:
+
+- LGPL-2.0-or-later and Apache-2.0 are compatible with GPL-3.0-or-later.
+- Dev-only tools are not part of the distributed application.
+
+## Icons
+
+None yet.
+
+## Fonts
+
+None yet.
