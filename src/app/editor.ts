@@ -22,7 +22,14 @@ import {
 } from '../tools/draw';
 import { CopyRefTool, PasteTool, RelZeroTool, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Tool, ToolHost, ToolOption } from '../tools/tool';
+import { isDim, measureDim } from '../core/constraints';
+import { isPlainNumber } from '../core/expr';
+import { annotAt, layoutAnnots, type Annot } from '../render/annot';
+import type { Solver } from '../solver/system';
+import { PickTool, wantMatches, type Pick, type Want } from '../tools/pick';
+import { ConstraintCommands } from './constrainCmds';
 import { parseInput } from './cmdparse';
+import { SolveState } from './solveState';
 import { fmtDeg, fmtNum } from './format';
 import { entityReadout } from './readout';
 
@@ -73,6 +80,7 @@ export class Editor implements ToolHost {
     selection = new Set<Id>();
     hover: Id | null = null;
     hoverNode: Pt | null = null; // Node (point) of a selected entity under the cursor
+    hoverAnnot: Id | null = null; // Constraint whose glyph / label is under the cursor
     tool: Tool | null = null; // null = select mode
     snapMode: SnapMode = 'auto';
     restriction: Restriction = 'none';
@@ -102,6 +110,11 @@ export class Editor implements ToolHost {
     private unsubDrawing: (() => void) | null = null;
     private keyBuffer = '';
     readonly commands = new Map<string, Command>();
+    readonly solve = new SolveState();
+    readonly consCmds: ConstraintCommands = new ConstraintCommands(this);
+    selectedConstraints = new Set<Id>();
+    editingDim: Id | null = null; // Dimension whose value editor is open
+    showGlyphs = true;
     lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
 
     constructor(drawing = new Drawing()) {
@@ -123,11 +136,25 @@ export class Editor implements ToolHost {
 
     private attachDrawing(): void {
         this.unsubDrawing?.();
+        this.drawing.setCommitHook((tx, _label, opts) => { this.solve.hook(tx, opts, Date.now()); });
         this.unsubDrawing = this.drawing.onChange((kind) => {
-            if (kind === 'undo' || kind === 'redo' || kind === 'commit') this.pruneSelection();
+            if (kind === 'undo' || kind === 'redo' || kind === 'commit') {
+                this.pruneSelection();
+                this.solve.refresh(this.drawing);
+            }
             this.changed();
         });
+        this.solve.refresh(this.drawing);
     }
+
+    // Solver ready (loaded asynchronously at start).
+    setSolver(s: Solver): void {
+        this.solve.solver = s;
+        this.solve.refresh(this.drawing);
+        this.changed();
+    }
+
+    paramValues(): ReadonlyMap<string, number> { return this.solve.params(this.drawing).values; }
 
     setDrawing(d: Drawing, fileName: string): void {
         this.tool?.finish();
@@ -144,6 +171,8 @@ export class Editor implements ToolHost {
 
     private pruneSelection(): void {
         for (const id of [...this.selection]) if (!this.drawing.entity(id)) this.selection.delete(id);
+        for (const id of [...this.selectedConstraints]) if (!this.drawing.constraint(id)) this.selectedConstraints.delete(id);
+        if (this.editingDim !== null && !this.drawing.constraint(this.editingDim)) this.editingDim = null;
         if (this.hover !== null && !this.drawing.entity(this.hover)) this.hover = null;
     }
 
@@ -173,7 +202,7 @@ export class Editor implements ToolHost {
     }
 
     evalExpr(src: string): number {
-        return evalExprCore(src, new Map()); // Parameters come in Phase 2
+        return evalExprCore(src, this.paramValues());
     }
 
     formatLength(v: number): string { return fmtNum(v, this.drawing.settings.precision); }
@@ -233,12 +262,15 @@ export class Editor implements ToolHost {
             this.closeContextMenu();
             return;
         }
-        if (this.boxDrag) {
+        if (this.editingDim !== null) {
+            this.editingDim = null;
+        } else if (this.boxDrag) {
             this.boxDrag = null;
         } else if (this.tool) {
             if (!this.tool.escape()) this.exitTool();
         } else {
             this.selection.clear();
+            this.selectedConstraints.clear();
         }
         this.changed();
     }
@@ -358,8 +390,18 @@ export class Editor implements ToolHost {
             this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
         }
         if (this.boxDrag) this.boxDrag.endScreen = s;
-        this.hover = this.tool ? null : this.entityAt(this.cursorWorld);
-        this.hoverNode = this.tool ? null : this.nodeAt(this.cursorWorld)?.p ?? null;
+        const t = this.tool;
+        if (t instanceof PickTool) {
+            t.hover(this.cursorWorld);
+            const hp = t.hoverPick;
+            this.hover = hp?.kind === 'entity' ? hp.id : null;
+            this.hoverNode = hp?.kind === 'point' ? hp.at : null;
+        } else {
+            this.hover = t ? null : this.entityAt(this.cursorWorld);
+            this.hoverNode = t ? null : this.nodeAt(this.cursorWorld)?.p ?? null;
+        }
+        this.hoverAnnot = t ? null : annotAt(this.annots(), s)?.id ?? null;
+        if (this.hoverAnnot !== null) this.hover = null;
         this.updateSnap();
         this.changed();
     }
@@ -416,13 +458,31 @@ export class Editor implements ToolHost {
         }
         this.cursorScreen = s;
         this.cursorWorld = this.view.toWorld(s);
+        if (this.tool instanceof PickTool) {
+            this.tool.pick(this.cursorWorld);
+            this.changed();
+            return;
+        }
         if (this.tool) {
             this.updateSnap();
             if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p);
             return;
         }
+        // Constraint glyph or dimension label: select the constraint.
+        const an = annotAt(this.annots(), s);
+        if (an) {
+            if (!mods.shift && !mods.ctrl) {
+                this.selection.clear();
+                this.selectedConstraints.clear();
+            }
+            if (mods.ctrl && this.selectedConstraints.has(an.id)) this.selectedConstraints.delete(an.id);
+            else this.selectedConstraints.add(an.id);
+            this.changed();
+            return;
+        }
         // Select mode: the click also moves the relative zero (owner decision), snapped.
         this.relZero = this.snapPoint(this.cursorWorld, 'auto');
+        if (!mods.shift && !mods.ctrl) this.selectedConstraints.clear();
         this.clickSelect(this.cursorWorld, mods);
     }
 
@@ -439,6 +499,12 @@ export class Editor implements ToolHost {
     // it through shared or coinciding end points. Shift adds to the selection.
     doubleClick(sx: number, sy: number, mods: Mods): void {
         if (this.tool) return;
+        const an = annotAt(this.annots(), { x: sx, y: sy });
+        if (an) {
+            const c = this.drawing.constraint(an.id);
+            if (c && isDim(c)) this.editDim(c.id);
+            return;
+        }
         const id = this.entityAt(this.view.toWorld({ x: sx, y: sy }));
         if (id === null) return;
         const chain = this.connectedTo(id);
@@ -501,8 +567,36 @@ export class Editor implements ToolHost {
         return out;
     }
 
-    // Constraint commands that apply to the current selection (filled in Phase 2).
-    protected constraintContextItems(): ContextItem[] { return []; }
+    // Constraint commands that apply directly to the selected entities.
+    protected constraintContextItems(): ContextItem[] {
+        const ents = [...this.selection].map((id) => this.drawing.entity(id)).filter((e) => e !== undefined);
+        const lines = ents.filter((e) => e.type === 'line').length;
+        const curves = ents.filter((e) => e.type === 'circle' || e.type === 'arc').length;
+        const n = ents.length;
+        const out: ContextItem[] = [];
+        const it = (label: string, cmd: string): void => { out.push({ label, cmd, enabled: this.solve.solver !== null }); };
+        if (n > 0 && lines === n) {
+            it('Horizontal', 'kh');
+            it('Vertical', 'kv');
+        }
+        if (n >= 2 && lines === n) {
+            it('Parallel', 'kp');
+            it('Equal', 'ke');
+        }
+        if (n === 2 && lines === 2) {
+            it('Perpendicular', 'kn');
+            it('Angle', 'dn');
+        }
+        if (n === 2 && lines < 2 && lines + curves === 2) it('Tangent', 'kt');
+        if (n >= 2 && curves === n) it('Equal', 'ke');
+        if (n === 1 && lines === 1) it('Distance', 'da');
+        if (n === 1 && curves === 1) {
+            it('Radius', 'dr');
+            it('Diameter', 'dd');
+        }
+        it('Fix entity', 'kx');
+        return out;
+    }
 
     // ---- selection info (status bar) ----
 
@@ -538,8 +632,20 @@ export class Editor implements ToolHost {
         return { count: this.selection.size, length: curves ? length : null, angle };
     }
 
-    // Degrees of freedom shown in the status bar (Phase 2 replaces this).
-    dofText(): string { return 'DOF -'; }
+    // Degrees of freedom for the status bar: selection's subsystems / whole drawing.
+    dofText(): string {
+        const a = this.solve.analysis;
+        if (!a) return 'DOF -';
+        if (this.selection.size === 0) return 'DOF ' + a.dof;
+        const comps = new Set<number>();
+        for (const id of this.selection) {
+            const c = a.compOf.get(id);
+            if (c !== undefined) comps.add(c);
+        }
+        let n = 0;
+        for (const c of comps) n += a.components[c]?.dof ?? 0;
+        return 'DOF ' + n + ' / ' + a.dof;
+    }
 
     // ---- settings ----
 
@@ -641,7 +747,7 @@ export class Editor implements ToolHost {
     submit(text: string): void {
         const trimmed = text.trim();
         if (trimmed !== '') this.messages.push({ text: trimmed, level: 'input' });
-        const r = parseInput(text, this.relZero);
+        const r = parseInput(text, this.relZero, this.paramValues());
         switch (r.kind) {
             case 'empty':
                 this.enter();
@@ -738,13 +844,124 @@ export class Editor implements ToolHost {
 
     deleteSelection(): void {
         const ids = [...this.selection];
-        if (ids.length === 0) {
+        const cons = [...this.selectedConstraints].filter((id) => this.drawing.constraint(id));
+        if (ids.length === 0 && cons.length === 0) {
             this.message('Nothing selected', 'error');
             return;
         }
-        this.drawing.transact('Delete', (tx) => { tx.removeEntities(ids); });
+        try {
+            this.drawing.transact('Delete', (tx) => {
+                for (const c of cons) tx.removeConstraint(c);
+                tx.removeEntities(ids);
+            });
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return;
+        }
         this.selection.clear();
-        this.message('Deleted ' + ids.length + ' entities');
+        this.selectedConstraints.clear();
+        const parts = [];
+        if (ids.length) parts.push(ids.length + ' entities');
+        if (cons.length) parts.push(cons.length + ' constraints');
+        this.message('Deleted ' + parts.join(' and '));
+    }
+
+    // ---- constraints ----
+
+    selectConstraints(ids: Iterable<Id>): void {
+        this.selection.clear();
+        this.selectedConstraints = new Set(ids);
+        this.changed();
+    }
+
+    // Open the inline value editor of a dimension (the UI shows it at the label).
+    editDim(id: Id): void {
+        const c = this.drawing.constraint(id);
+        if (!c || !isDim(c)) return;
+        this.editingDim = id;
+        this.changed();
+    }
+
+    // Set a dimension's value expression. Refused (message, false) when it does not
+    // evaluate, is not positive where it must be, or the solver rejects it.
+    setDimExpr(id: Id, raw: string): boolean {
+        const c = this.drawing.constraint(id);
+        if (!c || !isDim(c)) return false;
+        const expr = raw.trim();
+        let v: number;
+        try {
+            v = evalExprCore(expr, this.paramValues());
+        } catch (e) {
+            this.message('Invalid value: ' + (e instanceof Error ? e.message : String(e)), 'error');
+            return false;
+        }
+        if (c.type !== 'hdist' && c.type !== 'vdist' && !(v > 0)) {
+            this.message('The value must be greater than zero', 'error');
+            return false;
+        }
+        if (expr === c.expr) return true;
+        try {
+            this.drawing.transact('Edit dimension', (tx) => {
+                tx.updateConstraint(id, { expr, ...(c.driving ? {} : { driving: true }) });
+            });
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        this.message('Dimension ' + id + ' = ' + (isPlainNumber(expr) ? expr : expr + ' (' + this.formatLength(v) + ')'));
+        return true;
+    }
+
+    // Current value of a dimension for display / editing.
+    dimValue(id: Id): number | null {
+        const c = this.drawing.constraint(id);
+        if (!c || !isDim(c)) return null;
+        try {
+            return measureDim(this.drawing, c);
+        } catch {
+            return null;
+        }
+    }
+
+    // Annotation layout (glyphs and dimension labels) for the current view.
+    annots(): Annot[] {
+        return layoutAnnots(this.drawing, this.view, {
+            values: this.paramValues(), precision: this.drawing.settings.precision, visible: (id) => this.isVisible(id),
+            glyphs: this.showGlyphs,
+        });
+    }
+
+    // Point or entity for a pick tool: a node within the pick radius wins when points
+    // are wanted, else the nearest matching entity.
+    pickAt(world: Pt, wants: readonly Want[]): Pick | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        if (wants.includes('point')) {
+            let best: Pick | null = null;
+            let bd = Infinity;
+            for (const e of this.drawing.entities()) {
+                if (!this.isVisible(e.id)) continue;
+                for (const pid of entityPointIds(e)) {
+                    const p = P(this.drawing, pid);
+                    const dd = dist(p, world);
+                    if (dd <= tol && dd < bd) {
+                        bd = dd;
+                        best = { kind: 'point', id: pid, at: { x: p.x, y: p.y } };
+                    }
+                }
+            }
+            if (best) return best;
+        }
+        let best: Pick | null = null;
+        let bd = Infinity;
+        for (const e of this.drawing.entities()) {
+            if (!this.isVisible(e.id) || !wants.some((w) => wantMatches(w, e.type))) continue;
+            const dd = distToShape(world, entityShape(this.drawing, e));
+            if (dd <= tol && dd < bd) {
+                bd = dd;
+                best = { kind: 'entity', id: e.id, type: e.type, at: { ...world } };
+            }
+        }
+        return best;
     }
 
     // ---- clipboard (internal; owner decision: copy asks for a reference point) ----
@@ -881,6 +1098,7 @@ export class Editor implements ToolHost {
                 for (const id of this.entitiesInBox(box, false)) this.selection.add(id);
             }));
         });
+        this.consCmds.register(add);
         add('za', 'Zoom extents', () => { this.zoomExtents(); });
         add('zs', 'Zoom selection', () => { this.zoomSelection(); });
         add('zv', 'Previous view', () => { this.zoomPrevious(); });

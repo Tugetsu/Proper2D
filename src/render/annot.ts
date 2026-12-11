@@ -1,0 +1,187 @@
+// Layout of constraint annotations on screen: glyphs of geometric constraints next to
+// their geometry and labels of dimensions. Shared by the renderer (drawing) and the
+// editor (hit testing), so what is clickable is what is drawn. No DOM: text widths use
+// a fixed per-character estimate of the monospace annotation font.
+
+import { arcGeom } from '../core/entities';
+import {
+    constraintEntityRefs, constraintPointRefs, dimAnchor, isDim, measureDim, type Constraint, type DimConstraint,
+} from '../core/constraints';
+import type { Drawing } from '../core/drawing';
+import { evalExpr, isPlainNumber, type ParamValues } from '../core/expr';
+import type { Id, Pt } from '../core/types';
+import type { View } from './view';
+
+export const ANNOT_FONT = '11px ui-monospace, Consolas, monospace';
+export const DIM_FONT = '12px ui-monospace, Consolas, monospace';
+const GLYPH_CHAR_PX = 6.7;
+const DIM_CHAR_PX = 7.3;
+const GLYPH_H = 14;
+const DIM_H = 17;
+const GLYPH_STEP_PX = 18; // Spacing of several glyphs on one entity
+const GLYPH_OFF_PX = 12; // Distance of a glyph from its geometry
+
+export interface Annot {
+    id: Id; // Constraint id
+    dim: boolean;
+    text: string;
+    c: Pt; // Box center, screen px
+    w: number;
+    h: number;
+}
+
+export const GLYPH_TEXT: Readonly<Record<string, string>> = {
+    hor: 'H', ver: 'V', horp: 'H', verp: 'V', par: '//', perp: '\u22a5', tan: 'T', eq: '=', on: 'o', mid: 'M',
+    sym: 'S', symp: 'S', fix: 'F', fixent: 'F',
+};
+
+function fmt(v: number, prec: number): string {
+    let s = v.toFixed(prec);
+    if (/^-0\.?0*$/.test(s)) s = s.slice(1);
+    return s;
+}
+
+// Dimension label text: the value; an expression is shown with its value; a reference
+// dimension is shown in parentheses (it only measures).
+export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamValues, prec: number): string {
+    const unit = c.type === 'ang' ? '\u00b0' : '';
+    const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : '';
+    if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDim(d, c)), prec) + unit + ')';
+    if (isPlainNumber(c.expr)) return prefix + fmt(Number(c.expr), prec) + unit;
+    let v = '?';
+    try {
+        v = fmt(evalExpr(c.expr, values), prec);
+    } catch { /* Shown as ? */ }
+    return prefix + c.expr + ' = ' + v + unit;
+}
+
+// World position of a dimension label (anchor + offset).
+export function dimLabelPos(d: Drawing, c: Readonly<DimConstraint>): Pt {
+    const a = dimAnchor(d, c);
+    return { x: a.x + c.label[0], y: a.y + c.label[1] };
+}
+
+// Screen point next to an entity for its n-th glyph.
+function glyphPos(d: Drawing, v: View, eid: Id, n: number): Pt | null {
+    const e = d.entity(eid);
+    if (!e) return null;
+    const P = (id: Id): Pt | undefined => d.point(id);
+    if (e.type === 'line') {
+        const a = P(e.p1), b = P(e.p2);
+        if (!a || !b) return null;
+        const s1 = v.toScreen(a), s2 = v.toScreen(b);
+        const L = Math.hypot(s2.x - s1.x, s2.y - s1.y) || 1;
+        const ux = (s2.x - s1.x) / L, uy = (s2.y - s1.y) / L;
+        let nx = uy, ny = -ux; // Normal towards screen up/left
+        if (ny > 0 || (ny === 0 && nx > 0)) {
+            nx = -nx;
+            ny = -ny;
+        }
+        const k = n; // First glyph at the middle, next ones along the line
+        return { x: (s1.x + s2.x) / 2 + ux * k * GLYPH_STEP_PX + nx * GLYPH_OFF_PX, y: (s1.y + s2.y) / 2 + uy * k * GLYPH_STEP_PX + ny * GLYPH_OFF_PX };
+    }
+    if (e.type === 'point') {
+        const p = P(e.p);
+        if (!p) return null;
+        const s = v.toScreen(p);
+        return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y - GLYPH_OFF_PX };
+    }
+    const c = P(e.c);
+    if (!c) return null;
+    let r: number, ang = Math.PI / 4;
+    if (e.type === 'circle') r = e.r;
+    else {
+        const s = P(e.s), en = P(e.e);
+        if (!s || !en) return null;
+        const g = arcGeom(c, s, en);
+        r = g.r;
+        ang = g.a0 + g.sweep / 2;
+    }
+    const s = v.toScreen({ x: c.x + r * Math.cos(ang), y: c.y + r * Math.sin(ang) });
+    return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y - GLYPH_OFF_PX };
+}
+
+function pointGlyphPos(d: Drawing, v: View, pid: Id, n: number): Pt | null {
+    const p = d.point(pid);
+    if (!p) return null;
+    const s = v.toScreen(p);
+    return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y + GLYPH_OFF_PX };
+}
+
+export interface AnnotOptions {
+    values: ParamValues;
+    precision: number;
+    visible: (entity: Id) => boolean;
+    glyphs: boolean; // Show geometric constraint glyphs
+}
+
+export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
+    const out: Annot[] = [];
+    const perEntity = new Map<Id, number>();
+    const perPoint = new Map<Id, number>();
+    const next = (m: Map<Id, number>, id: Id): number => {
+        const n = m.get(id) ?? 0;
+        m.set(id, n + 1);
+        return n;
+    };
+    // Entities using a point (glyphs on points need a visible owner).
+    const owners = new Map<Id, Id[]>();
+    for (const e of d.entities()) {
+        for (const p of e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.c, e.s, e.e] : e.type === 'circle' ? [e.c] : [e.p]) {
+            const l = owners.get(p);
+            if (l) l.push(e.id); else owners.set(p, [e.id]);
+        }
+    }
+    const visibleC = (c: Readonly<Constraint>): boolean => {
+        const ents = constraintEntityRefs(c);
+        if (ents.length) return ents.every((e) => o.visible(e));
+        return constraintPointRefs(c).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
+    };
+    for (const c of d.constraints()) {
+        if (!visibleC(c)) continue;
+        if (isDim(c)) {
+            let text: string;
+            let pos: Pt;
+            try {
+                text = dimText(d, c, o.values, o.precision);
+                pos = v.toScreen(dimLabelPos(d, c));
+            } catch {
+                continue;
+            }
+            out.push({ id: c.id, dim: true, text, c: pos, w: text.length * DIM_CHAR_PX + 8, h: DIM_H });
+            continue;
+        }
+        if (!o.glyphs) continue;
+        const text = GLYPH_TEXT[c.type] ?? '?';
+        const ents = constraintEntityRefs(c);
+        const w = text.length * GLYPH_CHAR_PX + 6;
+        // Glyph on each referenced entity (both lines of a parallel, ...), else on points.
+        const targets: Pt[] = [];
+        if (c.type === 'on' || c.type === 'mid') {
+            const p = pointGlyphPos(d, v, constraintPointRefs(c)[0] ?? 0, next(perPoint, constraintPointRefs(c)[0] ?? 0));
+            if (p) targets.push(p);
+        } else if (ents.length) {
+            for (const e of ents) {
+                const p = glyphPos(d, v, e, next(perEntity, e));
+                if (p) targets.push(p);
+            }
+        } else {
+            const pid = constraintPointRefs(c)[c.type === 'symp' ? 2 : 0] ?? 0;
+            const p = pointGlyphPos(d, v, pid, next(perPoint, pid));
+            if (p) targets.push(p);
+        }
+        for (const p of targets) out.push({ id: c.id, dim: false, text, c: p, w, h: GLYPH_H });
+    }
+    return out;
+}
+
+// Annotation under a screen point (dimension labels win over glyphs).
+export function annotAt(list: readonly Annot[], s: Pt): Annot | null {
+    let best: Annot | null = null;
+    for (const a of list) {
+        if (Math.abs(s.x - a.c.x) <= a.w / 2 + 1 && Math.abs(s.y - a.c.y) <= a.h / 2 + 1) {
+            if (!best || (a.dim && !best.dim)) best = a;
+        }
+    }
+    return best;
+}

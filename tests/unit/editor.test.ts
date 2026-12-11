@@ -65,7 +65,7 @@ describe('draw tools via command line', () => {
         close(lineEnds((last() as LineEnt))[1], { x: 20 / Math.SQRT2, y: 20 / Math.SQRT2 });
     });
 
-    it('LI with mouse clicks; each line owns its points', () => {
+    it('LI with mouse clicks; a chain shares its corner point (auto coincident, Phase 2)', () => {
         ed.setSnapMode('free');
         cmd('li');
         click(0, 0);
@@ -73,7 +73,11 @@ describe('draw tools via command line', () => {
         click(40, 40);
         expect(ents()).toHaveLength(2);
         const [a, b] = ents() as LineEnt[];
-        expect(a?.p2).not.toBe(b?.p1);
+        expect(a?.p2).toBe(b?.p1);
+        ed.solve.auto.coincident = false;
+        click(80, 40);
+        const c = ents()[2] as LineEnt;
+        expect(c.p1).not.toBe(b?.p2);
     });
 
     it('LH, LV, LA place a line of given length/angle by its snap point', () => {

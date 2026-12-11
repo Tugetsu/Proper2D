@@ -4,6 +4,9 @@
 import { Drawing, type DrawingData } from '../../core/drawing';
 import { isHexColor } from '../../core/colors';
 import { linetypeDef } from '../../core/linetypes';
+import {
+    CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
+} from '../../core/constraints';
 import type { Color, Entity, Layer, Lineweight, Param, SolverPoint } from '../../core/types';
 import { migrate, type RawFile } from './migrations';
 import { P2D_FORMAT, P2D_VERSION } from './writer';
@@ -133,6 +136,33 @@ function readEntity(o: Obj, where: string): Entity {
     }
 }
 
+function readConstraint(o: Obj, where: string): Constraint {
+    const type = str(o, 'type', where);
+    if (!Object.prototype.hasOwnProperty.call(CONSTRAINT_POINT_KEYS, type)) fail(where, `unknown constraint type "${type}"`);
+    const t = type as ConstraintType;
+    const refs = [...CONSTRAINT_POINT_KEYS[t], ...CONSTRAINT_ENTITY_KEYS[t]];
+    const dim = DIM_TYPES.has(t);
+    const extra = t === 'ang' ? ['sgn'] : [];
+    onlyKeys(o, ['id', 'type', ...refs, ...extra, ...(dim ? ['expr', 'driving', 'label'] : [])], where);
+    const c: Record<string, unknown> = { id: id(o, 'id', where), type: t };
+    for (const k of refs) c[k] = id(o, k, where);
+    if (t === 'ang') {
+        const sgn = o['sgn'];
+        if (sgn !== 1 && sgn !== -1) fail(where, '"sgn" must be 1 or -1');
+        c['sgn'] = sgn;
+    }
+    if (dim) {
+        c['expr'] = str(o, 'expr', where);
+        c['driving'] = bool(o, 'driving', where);
+        const lab = o['label'];
+        if (!Array.isArray(lab) || lab.length !== 2 || !lab.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+            fail(where, '"label" must be [dx, dy]');
+        }
+        c['label'] = [lab[0], lab[1]];
+    }
+    return c as unknown as Constraint; // Keys checked against the per-type tables above
+}
+
 export function parseP2d(text: string): Drawing {
     let raw: unknown;
     try {
@@ -186,15 +216,16 @@ export function validate(f: RawFile): DrawingData {
         return { id: id(o, 'id', w), x: num(o, 'x', w), y: num(o, 'y', w) };
     });
     const entities = arr(f, 'entities', 'file').map((o, i) => readEntity(o, `entities[${i}]`));
-    for (const k of ['constraints', 'groups', 'parts', 'images']) {
+    const constraints = arr(f, 'constraints', 'file').map((o, i) => readConstraint(o, `constraints[${i}]`));
+    for (const k of ['groups', 'parts', 'images']) {
         if (arr(f, k, 'file').length > 0) fail('file', `"${k}" is not supported in this version yet`);
     }
     const seen = new Set<number>();
-    for (const r of [...layers, ...points, ...entities]) {
+    for (const r of [...layers, ...points, ...entities, ...constraints]) {
         if (seen.has(r.id)) fail('file', `duplicate id ${r.id}`);
         seen.add(r.id);
     }
-    const data = { settings, layers, params, points, entities };
+    const data = { settings, layers, params, points, entities, constraints };
     try {
         new Drawing(data); // Integrity check (references, layer 0, names)
     } catch (e) {

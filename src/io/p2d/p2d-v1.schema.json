@@ -4,32 +4,76 @@
     "title": "Proper2D drawing, format version 1",
     "type": "object",
     "additionalProperties": false,
-    "required": ["format", "version", "units", "settings", "layers", "params", "points", "entities", "constraints",
-        "groups", "parts", "images"],
+    "required": [
+        "format",
+        "version",
+        "units",
+        "settings",
+        "layers",
+        "params",
+        "points",
+        "entities",
+        "constraints",
+        "groups",
+        "parts",
+        "images"
+    ],
     "properties": {
-        "format": { "const": "proper2d" },
-        "version": { "const": 1 },
-        "units": { "const": "mm" },
+        "format": {
+            "const": "proper2d"
+        },
+        "version": {
+            "const": 1
+        },
+        "units": {
+            "const": "mm"
+        },
         "settings": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["precision", "grid", "currentLayer"],
+            "required": [
+                "precision",
+                "grid",
+                "currentLayer"
+            ],
             "properties": {
-                "precision": { "type": "integer", "minimum": 0, "maximum": 9 },
-                "grid": { "type": "number", "minimum": 0 },
-                "currentLayer": { "$ref": "#/$defs/id" }
+                "precision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                },
+                "grid": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "currentLayer": {
+                    "$ref": "#/$defs/id"
+                }
             }
         },
-        "layers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/layer" } },
+        "layers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "$ref": "#/$defs/layer"
+            }
+        },
         "params": {
             "type": "array",
             "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "expr"],
+                "required": [
+                    "name",
+                    "expr"
+                ],
                 "properties": {
-                    "name": { "type": "string" },
-                    "expr": { "type": "string" }
+                    "name": {
+                        "type": "string"
+                    },
+                    "expr": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -38,106 +82,805 @@
             "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["id", "x", "y"],
+                "required": [
+                    "id",
+                    "x",
+                    "y"
+                ],
                 "properties": {
-                    "id": { "$ref": "#/$defs/id" },
-                    "x": { "type": "number" },
-                    "y": { "type": "number" }
+                    "id": {
+                        "$ref": "#/$defs/id"
+                    },
+                    "x": {
+                        "type": "number"
+                    },
+                    "y": {
+                        "type": "number"
+                    }
                 }
             }
         },
-        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
-        "constraints": { "type": "array", "maxItems": 0 },
-        "groups": { "type": "array", "maxItems": 0 },
-        "parts": { "type": "array", "maxItems": 0 },
-        "images": { "type": "array", "maxItems": 0 }
+        "entities": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/entity"
+            }
+        },
+        "constraints": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/constraint"
+            }
+        },
+        "groups": {
+            "type": "array",
+            "maxItems": 0
+        },
+        "parts": {
+            "type": "array",
+            "maxItems": 0
+        },
+        "images": {
+            "type": "array",
+            "maxItems": 0
+        }
     },
     "$defs": {
-        "id": { "type": "integer", "minimum": 1 },
-        "hex": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+        "id": {
+            "type": "integer",
+            "minimum": 1
+        },
+        "hex": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$"
+        },
         "linetype": {
-            "enum": ["CONTINUOUS", "DASHED", "HIDDEN", "CENTER", "DOT", "DASHDOT", "PHANTOM", "BORDER", "DIVIDE"]
+            "enum": [
+                "CONTINUOUS",
+                "DASHED",
+                "HIDDEN",
+                "CENTER",
+                "DOT",
+                "DASHDOT",
+                "PHANTOM",
+                "BORDER",
+                "DIVIDE"
+            ]
         },
         "layer": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "name", "parent", "color", "linetype", "lineweight", "visible", "frozen", "locked",
-                "export", "construction"],
+            "required": [
+                "id",
+                "name",
+                "parent",
+                "color",
+                "linetype",
+                "lineweight",
+                "visible",
+                "frozen",
+                "locked",
+                "export",
+                "construction"
+            ],
             "properties": {
-                "id": { "$ref": "#/$defs/id" },
-                "name": { "type": "string", "minLength": 1 },
-                "parent": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
-                "color": { "$ref": "#/$defs/hex" },
-                "linetype": { "$ref": "#/$defs/linetype" },
-                "lineweight": { "type": "number", "minimum": 0 },
-                "visible": { "type": "boolean" },
-                "frozen": { "type": "boolean" },
-                "locked": { "type": "boolean" },
-                "export": { "type": "boolean" },
-                "construction": { "type": "boolean" }
+                "id": {
+                    "$ref": "#/$defs/id"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "parent": {
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "$ref": "#/$defs/id"
+                        }
+                    ]
+                },
+                "color": {
+                    "$ref": "#/$defs/hex"
+                },
+                "linetype": {
+                    "$ref": "#/$defs/linetype"
+                },
+                "lineweight": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "visible": {
+                    "type": "boolean"
+                },
+                "frozen": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "type": "boolean"
+                },
+                "export": {
+                    "type": "boolean"
+                },
+                "construction": {
+                    "type": "boolean"
+                }
             }
         },
         "attrs": {
             "properties": {
-                "id": { "$ref": "#/$defs/id" },
-                "layer": { "$ref": "#/$defs/id" },
+                "id": {
+                    "$ref": "#/$defs/id"
+                },
+                "layer": {
+                    "$ref": "#/$defs/id"
+                },
                 "color": {
                     "oneOf": [
-                        { "const": "bylayer" },
-                        { "$ref": "#/$defs/hex" },
-                        { "type": "integer", "minimum": 1, "maximum": 255 }
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "$ref": "#/$defs/hex"
+                        },
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 255
+                        }
                     ]
                 },
-                "linetype": { "oneOf": [{ "const": "bylayer" }, { "$ref": "#/$defs/linetype" }] },
-                "lineweight": { "oneOf": [{ "const": "bylayer" }, { "type": "number", "minimum": 0 }] },
-                "construction": { "type": "boolean" },
-                "locked": { "type": "boolean" }
+                "linetype": {
+                    "oneOf": [
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "$ref": "#/$defs/linetype"
+                        }
+                    ]
+                },
+                "lineweight": {
+                    "oneOf": [
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "construction": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "type": "boolean"
+                }
             }
         },
         "entity": {
             "type": "object",
-            "required": ["id", "type", "layer"],
+            "required": [
+                "id",
+                "type",
+                "layer"
+            ],
             "oneOf": [
                 {
                     "$ref": "#/$defs/attrs",
-                    "required": ["p"],
-                    "properties": { "type": { "const": "point" }, "p": { "$ref": "#/$defs/id" } },
-                    "propertyNames": { "enum": ["id", "type", "layer", "p", "color", "linetype", "lineweight",
-                        "construction", "locked"] }
+                    "required": [
+                        "p"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "point"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "construction",
+                            "locked"
+                        ]
+                    }
                 },
                 {
                     "$ref": "#/$defs/attrs",
-                    "required": ["p1", "p2"],
+                    "required": [
+                        "p1",
+                        "p2"
+                    ],
                     "properties": {
-                        "type": { "const": "line" },
-                        "p1": { "$ref": "#/$defs/id" },
-                        "p2": { "$ref": "#/$defs/id" }
+                        "type": {
+                            "const": "line"
+                        },
+                        "p1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "p2": {
+                            "$ref": "#/$defs/id"
+                        }
                     },
-                    "propertyNames": { "enum": ["id", "type", "layer", "p1", "p2", "color", "linetype", "lineweight",
-                        "construction", "locked"] }
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p1",
+                            "p2",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "construction",
+                            "locked"
+                        ]
+                    }
                 },
                 {
                     "$ref": "#/$defs/attrs",
-                    "required": ["c", "s", "e"],
+                    "required": [
+                        "c",
+                        "s",
+                        "e"
+                    ],
                     "properties": {
-                        "type": { "const": "arc" },
-                        "c": { "$ref": "#/$defs/id" },
-                        "s": { "$ref": "#/$defs/id" },
-                        "e": { "$ref": "#/$defs/id" }
+                        "type": {
+                            "const": "arc"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "s": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
                     },
-                    "propertyNames": { "enum": ["id", "type", "layer", "c", "s", "e", "color", "linetype",
-                        "lineweight", "construction", "locked"] }
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "s",
+                            "e",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "construction",
+                            "locked"
+                        ]
+                    }
                 },
                 {
                     "$ref": "#/$defs/attrs",
-                    "required": ["c", "r"],
+                    "required": [
+                        "c",
+                        "r"
+                    ],
                     "properties": {
-                        "type": { "const": "circle" },
-                        "c": { "$ref": "#/$defs/id" },
-                        "r": { "type": "number", "exclusiveMinimum": 0 }
+                        "type": {
+                            "const": "circle"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "r": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        }
                     },
-                    "propertyNames": { "enum": ["id", "type", "layer", "c", "r", "color", "linetype", "lineweight",
-                        "construction", "locked"] }
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "r",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                }
+            ]
+        },
+        "constraint": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "hor",
+                                "ver"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "horp",
+                                "verp"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "par",
+                                "perp"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e1",
+                        "e2"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "tan",
+                                "eq"
+                            ]
+                        },
+                        "e1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e2": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "e"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "on"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "mid"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "sym"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "p"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "symp"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "fix"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "fixent"
+                            ]
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "dist",
+                                "hdist",
+                                "vdist"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "expr": {
+                            "type": "string"
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "l",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "pldist"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "expr": {
+                            "type": "string"
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "lldist"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "expr": {
+                            "type": "string"
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "rad",
+                                "dia"
+                            ]
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "expr": {
+                            "type": "string"
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2",
+                        "sgn",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "ang"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "sgn": {
+                            "enum": [
+                                1,
+                                -1
+                            ]
+                        },
+                        "expr": {
+                            "type": "string"
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        }
+                    }
                 }
             ]
         }

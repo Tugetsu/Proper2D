@@ -2,7 +2,11 @@
 // records the before/after state of each touched record for undo/redo.
 
 import {
-    DEFAULT_ATTRS, entityPointIds, type Attrs, type Entity, type EntityType, type Id, type Layer, type Param, type Settings, type SolverPoint,
+    constraintEntityRefs, constraintPointRefs, constraintProblem, remapConstraintPoints, type Constraint,
+    type NewConstraint,
+} from './constraints';
+import {
+    DEFAULT_ATTRS, entityPointIds, remapEntityPoints, type Attrs, type Entity, type EntityType, type Id, type Layer, type Param, type Settings, type SolverPoint,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -26,6 +30,7 @@ type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
     | { kind: 'entity'; id: Id; v: Entity | null }
     | { kind: 'layer'; id: Id; v: Layer | null }
+    | { kind: 'constraint'; id: Id; v: Constraint | null }
     | { kind: 'order'; id: 0; v: Id[] }
     | { kind: 'params'; id: 0; v: Param[] }
     | { kind: 'settings'; id: 0; v: Settings };
@@ -45,12 +50,23 @@ export interface HistoryEntry {
 export type ChangeKind = 'commit' | 'undo' | 'redo' | 'load' | 'saved';
 export type Listener = (kind: ChangeKind, label: string) => void;
 
+// Runs at the end of every transaction that changed something (after the integrity
+// check), inside the transaction: it may change more (the solver writes solved
+// positions) or throw to roll everything back.
+export type CommitHook = (tx: Tx, label: string, opts: TransactOptions) => void;
+
+export interface TransactOptions {
+    hook?: boolean; // false: skip the commit hook (interactive drag previews)
+    auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
+}
+
 export interface DrawingData {
     settings: Settings;
     layers: Layer[];
     params: Param[];
     points: SolverPoint[];
     entities: Entity[]; // In draw order
+    constraints: Constraint[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -67,6 +83,7 @@ export class Drawing {
     private ents = new Map<Id, Entity>();
     private order: Id[] = [];
     private lays = new Map<Id, Layer>();
+    private cons = new Map<Id, Constraint>();
     private prms: Param[] = [];
     private sets: Settings;
     private nextIdValue = 1;
@@ -78,6 +95,7 @@ export class Drawing {
     private savedSeq = 0;
     private listeners = new Set<Listener>();
     private active: Map<string, Change> | null = null;
+    private hook: CommitHook | null = null;
 
     constructor(data?: DrawingData) {
         if (data) {
@@ -89,8 +107,9 @@ export class Drawing {
                 this.ents.set(e.id, clone(e));
                 this.order.push(e.id);
             }
+            for (const c of data.constraints) this.cons.set(c.id, clone(c));
             let max = 0;
-            for (const m of [this.pts, this.ents, this.lays]) for (const id of m.keys()) max = Math.max(max, id);
+            for (const m of [this.pts, this.ents, this.lays, this.cons]) for (const id of m.keys()) max = Math.max(max, id);
             this.nextIdValue = max + 1;
             this.checkIntegrity();
         } else {
@@ -111,7 +130,12 @@ export class Drawing {
     entity(id: Id): Readonly<Entity> | undefined { return this.ents.get(id); }
     point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
+    constraint(id: Id): Readonly<Constraint> | undefined { return this.cons.get(id); }
     get entityCount(): number { return this.order.length; }
+    get constraintCount(): number { return this.cons.size; }
+
+    // Constraints in id (creation) order.
+    constraints(): Readonly<Constraint>[] { return [...this.cons.values()].sort((a, b) => a.id - b.id); }
 
     // Entities in draw order.
     *entities(): IterableIterator<Readonly<Entity>> {
@@ -141,6 +165,7 @@ export class Drawing {
             params: this.prms,
             points: [...this.pts.values()].sort((a, b) => a.id - b.id),
             entities: [...this.entities()],
+            constraints: this.constraints(),
         });
     }
 
@@ -168,6 +193,8 @@ export class Drawing {
         this.savedSeq = -1;
         this.emit('saved', '');
     }
+
+    setCommitHook(fn: CommitHook | null): void { this.hook = fn; }
 
     onChange(fn: Listener): () => void {
         this.listeners.add(fn);
@@ -201,7 +228,7 @@ export class Drawing {
 
     // Run fn as one undoable step. If fn throws, every change is rolled back and the
     // error is rethrown. A transaction without changes leaves no history entry.
-    transact<T>(label: string, fn: (tx: Tx) => T): T {
+    transact<T>(label: string, fn: (tx: Tx) => T, opts: TransactOptions = {}): T {
         if (this.active) throw new Error('Nested transaction: ' + label);
         this.active = new Map();
         const tx = new Tx(this);
@@ -209,6 +236,10 @@ export class Drawing {
         try {
             result = fn(tx);
             this.checkIntegrity();
+            if (this.hook && opts.hook !== false && this.active.size > 0) {
+                this.hook(tx, label, opts);
+                this.checkIntegrity();
+            }
         } catch (err) {
             const changes = [...this.active.values()];
             for (let i = changes.length - 1; i >= 0; i--) {
@@ -245,13 +276,29 @@ export class Drawing {
     /** @internal */
     allocId(): Id { return this.nextIdValue++; }
 
+    // Constraints added, changed or removed in the running transaction.
+    changedConstraints(): Id[] {
+        if (!this.active) return [];
+        return [...this.active.keys()].filter((k) => k.startsWith('constraint:')).map((k) => Number(k.slice(11)));
+    }
+
+    // Entities created in the running transaction (that still exist), in draw order.
+    addedEntities(): Id[] {
+        if (!this.active) return [];
+        const act = this.active;
+        return this.order.filter((id) => act.get('entity:' + id)?.before.v === null);
+    }
+
     /** @internal */
     raw(): {
         pts: Map<Id, SolverPoint>; ents: Map<Id, Entity>; order: Id[]; lays: Map<Id, Layer>;
-        prms: Param[]; sets: Settings;
+        cons: Map<Id, Constraint>; prms: Param[]; sets: Settings;
     } {
         if (!this.active) throw new Error('Change outside a transaction');
-        return { pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, prms: this.prms, sets: this.sets };
+        return {
+            pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, cons: this.cons, prms: this.prms,
+            sets: this.sets,
+        };
     }
 
     /** @internal */
@@ -267,6 +314,7 @@ export class Drawing {
             case 'point': return { kind: 'point', id: rec.id, v: clone(this.pts.get(rec.id) ?? null) };
             case 'entity': return { kind: 'entity', id: rec.id, v: clone(this.ents.get(rec.id) ?? null) };
             case 'layer': return { kind: 'layer', id: rec.id, v: clone(this.lays.get(rec.id) ?? null) };
+            case 'constraint': return { kind: 'constraint', id: rec.id, v: clone(this.cons.get(rec.id) ?? null) };
             case 'order': return { kind: 'order', id: 0, v: [...this.order] };
             case 'params': return { kind: 'params', id: 0, v: clone(this.prms) };
             case 'settings': return { kind: 'settings', id: 0, v: clone(this.sets) };
@@ -283,6 +331,9 @@ export class Drawing {
                 break;
             case 'layer':
                 if (rec.v) this.lays.set(rec.id, clone(rec.v)); else this.lays.delete(rec.id);
+                break;
+            case 'constraint':
+                if (rec.v) this.cons.set(rec.id, clone(rec.v)); else this.cons.delete(rec.id);
                 break;
             case 'order': this.order = [...rec.v]; break;
             case 'params': this.prms = clone(rec.v); break;
@@ -309,6 +360,12 @@ export class Drawing {
                 if (!this.pts.has(p)) throw new Error('Entity ' + id + ': point ' + p + ' missing');
             }
             if (e.type === 'circle' && !(e.r > 0)) throw new Error('Circle ' + id + ': radius must be > 0');
+            const ids = entityPointIds(e);
+            if (new Set(ids).size !== ids.length) throw new Error('Entity ' + id + ' uses the same point twice');
+        }
+        for (const c of this.cons.values()) {
+            const err = constraintProblem(this, c);
+            if (err) throw new Error(err);
         }
     }
 }
@@ -318,6 +375,9 @@ export class Tx {
     constructor(private readonly d: Drawing) {}
 
     get drawing(): Drawing { return this.d; }
+
+    addedEntities(): Id[] { return this.d.addedEntities(); }
+    changedConstraints(): Id[] { return this.d.changedConstraints(); }
 
     addPoint(x: number, y: number): Id {
         const id = this.d.allocId();
@@ -353,7 +413,8 @@ export class Tx {
         r.ents.set(id, { ...e, ...patch, id, type: e.type } as Entity);
     }
 
-    // Removes entities and the points no other entity uses.
+    // Removes entities, the points no other entity uses, and the constraints that refer
+    // to any of them.
     removeEntities(ids: Iterable<Id>): void {
         const r = this.d.raw();
         const del = new Set(ids);
@@ -373,6 +434,55 @@ export class Tx {
             this.d.touch({ kind: 'point', id: p, v: null });
             r.pts.delete(p);
         }
+        for (const c of [...r.cons.values()]) {
+            if (constraintEntityRefs(c).some((e) => del.has(e)) || constraintPointRefs(c).some((p) => candidates.has(p))) {
+                this.removeConstraint(c.id);
+            }
+        }
+    }
+
+    addConstraint(c: NewConstraint): Id {
+        const id = this.d.allocId();
+        this.d.touch({ kind: 'constraint', id, v: null });
+        this.d.raw().cons.set(id, { ...structuredClone(c), id });
+        return id;
+    }
+
+    updateConstraint(id: Id, patch: Partial<Constraint>): void {
+        const r = this.d.raw();
+        const c = r.cons.get(id);
+        if (!c) throw new Error('No constraint ' + id);
+        this.d.touch({ kind: 'constraint', id, v: null });
+        r.cons.set(id, { ...c, ...structuredClone(patch), id, type: c.type } as Constraint);
+    }
+
+    removeConstraint(id: Id): void {
+        const r = this.d.raw();
+        if (!r.cons.has(id)) throw new Error('No constraint ' + id);
+        this.d.touch({ kind: 'constraint', id, v: null });
+        r.cons.delete(id);
+    }
+
+    // Coincident (SPEC 4): every reference to `drop` becomes `keep`, then `drop` is
+    // removed. Fails (rolling back the transaction) when an entity or constraint would
+    // use the same point twice.
+    mergePoints(keep: Id, drop: Id): void {
+        if (keep === drop) throw new Error('A point cannot be merged with itself');
+        const r = this.d.raw();
+        if (!r.pts.has(keep) || !r.pts.has(drop)) throw new Error('No point ' + (r.pts.has(keep) ? drop : keep));
+        const map = new Map([[drop, keep]]);
+        for (const e of [...r.ents.values()]) {
+            if (!entityPointIds(e).includes(drop)) continue;
+            this.d.touch({ kind: 'entity', id: e.id, v: null });
+            r.ents.set(e.id, remapEntityPoints(e, map));
+        }
+        for (const c of [...r.cons.values()]) {
+            if (!constraintPointRefs(c).includes(drop)) continue;
+            this.d.touch({ kind: 'constraint', id: c.id, v: null });
+            r.cons.set(c.id, remapConstraintPoints(c, map));
+        }
+        this.d.touch({ kind: 'point', id: drop, v: null });
+        r.pts.delete(drop);
     }
 
     // Move entities to the end of the draw order (keeps their relative order).

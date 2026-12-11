@@ -11,7 +11,7 @@ const DEG = Math.PI / 180;
 // Run a drawing transaction; report errors. Returns true on success.
 function commit(host: ToolHost, label: string, fn: (tx: Parameters<Parameters<ToolHost['drawing']['transact']>[1]>[0]) => void): boolean {
     try {
-        host.drawing.transact(label, fn);
+        host.drawing.transact(label, fn, { auto: true });
         return true;
     } catch (e) {
         host.message(e instanceof Error ? e.message : String(e), 'error');

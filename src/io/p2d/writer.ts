@@ -3,6 +3,7 @@
 
 import type { Drawing } from '../../core/drawing';
 import { FILE_DECIMALS } from '../../core/tolerance';
+import { CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, isDim, type Constraint } from '../../core/constraints';
 import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../../core/types';
 
 export const P2D_FORMAT = 'proper2d';
@@ -54,6 +55,20 @@ function entityRec(e: Readonly<Entity>): Val {
     return r;
 }
 
+// Key order: id, type, point refs, entity refs, then (dimensions) sgn, expr, driving, label.
+function constraintRec(c: Readonly<Constraint>): Val {
+    const r: Record<string, Val> = { id: c.id, type: c.type };
+    const f = c as unknown as Record<string, number>; // Ref keys are numeric ids by type definition
+    for (const k of [...CONSTRAINT_POINT_KEYS[c.type], ...CONSTRAINT_ENTITY_KEYS[c.type]]) r[k] = f[k] ?? null;
+    if (isDim(c)) {
+        if (c.type === 'ang') r['sgn'] = c.sgn;
+        r['expr'] = c.expr;
+        r['driving'] = c.driving;
+        r['label'] = [c.label[0], c.label[1]];
+    }
+    return r;
+}
+
 function arrayBlock(key: string, recs: readonly Val[]): string {
     if (recs.length === 0) return fmtString(key) + ': []';
     return fmtString(key) + ': [\n' + recs.map(fmtInline).join(',\n') + '\n]';
@@ -70,7 +85,7 @@ export function writeP2d(d: Drawing): string {
         arrayBlock('params', d.params.map((p) => ({ name: p.name, expr: p.expr }))),
         arrayBlock('points', [...d.points.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),
         arrayBlock('entities', [...d.entities()].map(entityRec)),
-        arrayBlock('constraints', []),
+        arrayBlock('constraints', d.constraints().map(constraintRec)),
         arrayBlock('groups', []),
         arrayBlock('parts', []),
         arrayBlock('images', []),

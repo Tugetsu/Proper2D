@@ -1,0 +1,374 @@
+// Constraint and dimension commands (SPEC 7.1, roadmap Phase 2). A command applies at
+// once when the selection fits; otherwise it starts a pick tool. Codes: K* geometric
+// constraints, D* dimensions (QCAD dimension codes where they exist). No DOM.
+
+import {
+    CONSTRAINT_LABEL, measureDim, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
+} from '../core/constraints';
+import type { Tx } from '../core/drawing';
+import { angleTo, dist } from '../core/geom';
+import { LLDIST_PARALLEL_ANGLE, MIN_LENGTH } from '../core/tolerance';
+import type { Entity, Id, Pt } from '../core/types';
+import { PickTool, type Pick, type PickFlow, type Want } from '../tools/pick';
+import type { Editor } from './editor';
+import { fmtNum } from './format';
+
+// Default label distance from the measured geometry, in screen pixels.
+const LABEL_OFFSET_PX = 28;
+
+type Add = (id: string, label: string, run: () => void, enabled?: () => boolean) => void;
+
+export interface ConstraintCommand {
+    code: string;
+    label: string;
+    dim: boolean;
+}
+
+export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
+    { code: 'kc', label: 'Coincident', dim: false },
+    { code: 'ko', label: 'Point on object', dim: false },
+    { code: 'kh', label: 'Horizontal', dim: false },
+    { code: 'kv', label: 'Vertical', dim: false },
+    { code: 'kp', label: 'Parallel', dim: false },
+    { code: 'kn', label: 'Perpendicular', dim: false },
+    { code: 'kt', label: 'Tangent', dim: false },
+    { code: 'ke', label: 'Equal', dim: false },
+    { code: 'km', label: 'Midpoint', dim: false },
+    { code: 'ks', label: 'Symmetric', dim: false },
+    { code: 'kf', label: 'Fix point', dim: false },
+    { code: 'kx', label: 'Fix entity', dim: false },
+    { code: 'da', label: 'Distance', dim: true },
+    { code: 'dh', label: 'Horizontal distance', dim: true },
+    { code: 'dv', label: 'Vertical distance', dim: true },
+    { code: 'dp', label: 'Point-line distance', dim: true },
+    { code: 'dl', label: 'Line-line distance', dim: true },
+    { code: 'dr', label: 'Radius', dim: true },
+    { code: 'dd', label: 'Diameter', dim: true },
+    { code: 'dn', label: 'Angle', dim: true },
+];
+
+const pointOf = (p: Pick): Id => p.id;
+
+export class ConstraintCommands {
+    constructor(private readonly ed: Editor) {}
+
+    register(add: Add): void {
+        for (const c of CONSTRAINT_COMMANDS) {
+            add(c.code, c.label, () => { this.run(c.code); }, () => this.ed.solve.solver !== null);
+        }
+        add('kd', 'Toggle driving / reference', () => { this.toggleDriving(); });
+    }
+
+    // ---- helpers ----
+
+    private sel(): Readonly<Entity>[] {
+        return [...this.ed.selection].map((id) => this.ed.drawing.entity(id)).filter((e): e is Readonly<Entity> => !!e);
+    }
+
+    private P(id: Id): Pt {
+        const p = this.ed.drawing.point(id);
+        if (!p) throw new Error('No point ' + id);
+        return p;
+    }
+
+    // Add constraints in one transaction. Returns their ids, or null when refused.
+    commit(label: string, fn: (tx: Tx) => Id[]): Id[] | null {
+        try {
+            const ids = this.ed.drawing.transact(label, fn);
+            this.ed.message(label + ' added');
+            return ids;
+        } catch (e) {
+            this.ed.message(e instanceof Error ? e.message : String(e), 'error');
+            return null;
+        }
+    }
+
+    private addAll(label: string, list: NewConstraint[]): Id[] | null {
+        return this.commit(label, (tx) => list.map((c) => tx.addConstraint(c)));
+    }
+
+    private tool(code: string, label: string, flow: PickFlow): void {
+        this.ed.startTool(new PickTool(this.ed, code, label, flow));
+    }
+
+    // Flow from a list of steps; `make` builds the result from all picks.
+    private steps(steps: (picks: readonly Pick[]) => { prompt: string; wants: Want[] } | null,
+        done: (picks: readonly Pick[]) => boolean, repeat = true): PickFlow {
+        return { step: steps, done, repeat };
+    }
+
+    // ---- dispatch ----
+
+    run(code: string): void {
+        const lines = this.sel().filter((e) => e.type === 'line');
+        const curves = this.sel().filter((e) => e.type === 'circle' || e.type === 'arc');
+        const all = this.sel();
+        const n = all.length;
+        const L = CONSTRAINT_COMMANDS.find((c) => c.code === code)?.label ?? code;
+        switch (code) {
+            case 'kc':
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select the point to move', wants: ['point'] }
+                    : p.length === 1 ? { prompt: 'Select the target point or a line, circle or arc', wants: ['point', 'lcc'] } : null),
+                (p) => this.coincident(p)));
+                return;
+            case 'ko':
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a point', wants: ['point'] }
+                    : p.length === 1 ? { prompt: 'Select a line, circle or arc', wants: ['lcc'] } : null),
+                (p) => !!this.addAll(L, [{ type: 'on', p: pointOf(p[0] as Pick), e: (p[1] as Pick).id }])));
+                return;
+            case 'kh':
+            case 'kv': {
+                const t = code === 'kh' ? 'hor' : 'ver';
+                if (n > 0 && lines.length === n) {
+                    this.addAll(L, lines.map((l) => ({ type: t, l: l.id })));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => {
+                    if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'] };
+                    if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'] };
+                    return null;
+                }, (p) => {
+                    const [a, b] = p;
+                    if (a?.kind === 'entity') return !!this.addAll(L, [{ type: t, l: a.id }]);
+                    return !!this.addAll(L, [{ type: t === 'hor' ? 'horp' : 'verp', a: a?.id ?? 0, b: b?.id ?? 0 }]);
+                }));
+                return;
+            }
+            case 'kp':
+            case 'kn': {
+                const t = code === 'kp' ? 'par' : 'perp';
+                const first = lines[0];
+                if (first && lines.length === n && (t === 'par' ? n >= 2 : n === 2)) {
+                    this.addAll(L, lines.slice(1).map((l) => ({ type: t, l1: first.id, l2: l.id })));
+                    return;
+                }
+                this.tool(code, L, this.two('line', 'line', (a, b) => !!this.addAll(L, [{ type: t, l1: a.id, l2: b.id }])));
+                return;
+            }
+            case 'kt': {
+                if (n === 2 && lines.length < 2 && lines.length + curves.length === 2) {
+                    this.addAll(L, [{ type: 'tan', e1: all[0]?.id ?? 0, e2: all[1]?.id ?? 0 }]);
+                    return;
+                }
+                this.tool(code, L, this.two('lcc', 'lcc', (a, b) => !!this.addAll(L, [{ type: 'tan', e1: a.id, e2: b.id }])));
+                return;
+            }
+            case 'ke': {
+                const list = lines.length === n ? lines : curves.length === n ? curves : [];
+                const first = list[0];
+                if (first && n >= 2) {
+                    this.addAll(L, list.slice(1).map((e) => ({ type: 'eq', e1: first.id, e2: e.id })));
+                    return;
+                }
+                this.tool(code, L, this.two('lcc', 'lcc', (a, b) => !!this.addAll(L, [{ type: 'eq', e1: a.id, e2: b.id }])));
+                return;
+            }
+            case 'km':
+                this.tool(code, L, this.two('point', 'line', (a, b) => !!this.addAll(L, [{ type: 'mid', p: a.id, l: b.id }])));
+                return;
+            case 'ks':
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select the first point', wants: ['point'] }
+                    : p.length === 1 ? { prompt: 'Select the second point', wants: ['point'] }
+                        : p.length === 2 ? { prompt: 'Select the symmetry line or center point', wants: ['point', 'line'] } : null),
+                (p) => {
+                    const [a, b, c] = p;
+                    if (!a || !b || !c) return false;
+                    return !!this.addAll(L, [c.kind === 'entity' ? { type: 'sym', a: a.id, b: b.id, l: c.id }
+                        : { type: 'symp', a: a.id, b: b.id, p: c.id }]);
+                }));
+                return;
+            case 'kf':
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a point to fix', wants: ['point'] } : null),
+                    (p) => !!this.addAll(L, [{ type: 'fix', p: p[0]?.id ?? 0 }])));
+                return;
+            case 'kx':
+                if (n > 0) {
+                    this.addAll(L, all.map((e) => ({ type: 'fixent', e: e.id })));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select an entity to fix', wants: ['any'] } : null),
+                    (p) => !!this.addAll(L, [{ type: 'fixent', e: p[0]?.id ?? 0 }])));
+                return;
+            default:
+                this.runDim(code, L);
+        }
+    }
+
+    private two(w1: Want, w2: Want, done: (a: Pick, b: Pick) => boolean): PickFlow {
+        const names: Record<Want, string> = { point: 'point', line: 'line', curve: 'circle or arc', lcc: 'line, circle or arc', any: 'entity' };
+        return this.steps((p) => (p.length === 0 ? { prompt: 'Select the first ' + names[w1], wants: [w1] }
+            : p.length === 1 ? { prompt: 'Select the ' + (w1 === w2 ? 'second ' : '') + names[w2], wants: [w2] } : null),
+        (p) => (p[0] && p[1] ? done(p[0], p[1]) : false));
+    }
+
+    // Coincident: point onto point (merge; the first point moves) or onto an entity.
+    private coincident(p: readonly Pick[]): boolean {
+        const [a, b] = p;
+        if (!a || !b) return false;
+        if (b.kind === 'entity') return !!this.addAll('Point on object', [{ type: 'on', p: a.id, e: b.id }]);
+        return !!this.commit('Coincident', (tx) => {
+            tx.mergePoints(b.id, a.id);
+            return [];
+        });
+    }
+
+    // ---- dimensions ----
+
+    private runDim(code: string, L: string): void {
+        const lines = this.sel().filter((e) => e.type === 'line');
+        const curves = this.sel().filter((e) => e.type === 'circle' || e.type === 'arc');
+        const n = this.ed.selection.size;
+        const twoPts = (t: 'dist' | 'hdist' | 'vdist'): void => {
+            const l = lines[0];
+            if (n === 1 && l?.type === 'line') {
+                this.addDim(L, this.pointDim(t, l.p1, l.p2));
+                return;
+            }
+            this.tool(code, L, this.steps((p) => {
+                if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'] };
+                if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'] };
+                return null;
+            }, (p) => {
+                const [a, b] = p;
+                const e = a?.kind === 'entity' ? this.ed.drawing.entity(a.id) : undefined;
+                if (e?.type === 'line') return this.addDim(L, this.pointDim(t, e.p1, e.p2));
+                return this.addDim(L, this.pointDim(t, a?.id ?? 0, b?.id ?? 0));
+            }, false));
+        };
+        switch (code) {
+            case 'da': twoPts('dist'); return;
+            case 'dh': twoPts('hdist'); return;
+            case 'dv': twoPts('vdist'); return;
+            case 'dp':
+                this.tool(code, L, this.two('point', 'line', (a, b) => this.addDim(L, this.dimRec({ type: 'pldist', p: a.id, l: b.id }))));
+                return;
+            case 'dl':
+                this.tool(code, L, this.two('line', 'line', (a, b) => {
+                    const ang = this.lineAngleBetween(a.id, b.id);
+                    if (Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE) {
+                        this.ed.message('Line-line distance needs (nearly) parallel lines', 'error');
+                        return false;
+                    }
+                    return this.addDim(L, this.dimRec({ type: 'lldist', l1: a.id, l2: b.id }));
+                }));
+                return;
+            case 'dr':
+            case 'dd': {
+                const t = code === 'dr' ? 'rad' : 'dia';
+                const c = curves[0];
+                if (n === 1 && c) {
+                    this.addDim(L, this.dimRec({ type: t, e: c.id }));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a circle or arc', wants: ['curve'] } : null),
+                    (p) => this.addDim(L, this.dimRec({ type: t, e: p[0]?.id ?? 0 })), false));
+                return;
+            }
+            case 'dn': {
+                const [l1, l2] = lines;
+                if (n === 2 && l1 && l2) {
+                    this.addDim(L, this.angleRec(l1.id, l2.id));
+                    return;
+                }
+                this.tool(code, L, this.two('line', 'line', (a, b) => this.addDim(L, this.angleRec(a.id, b.id))));
+                return;
+            }
+        }
+    }
+
+    private lineAngleBetween(l1: Id, l2: Id): number {
+        const a = this.ed.drawing.entity(l1), b = this.ed.drawing.entity(l2);
+        if (a?.type !== 'line' || b?.type !== 'line') return 0;
+        return Math.abs(signedAngle(angleTo(this.P(a.p1), this.P(a.p2)), angleTo(this.P(b.p1), this.P(b.p2)))) % Math.PI;
+    }
+
+    // Point-point dimension; horizontal/vertical ones are ordered so the value is >= 0.
+    private pointDim(t: 'dist' | 'hdist' | 'vdist', a: Id, b: Id): NewConstraint {
+        const pa = this.P(a), pb = this.P(b);
+        if ((t === 'hdist' && pb.x < pa.x) || (t === 'vdist' && pb.y < pa.y)) [a, b] = [b, a];
+        return this.dimRec({ type: t, a, b });
+    }
+
+    private angleRec(l1: Id, l2: Id): NewConstraint {
+        const rec = this.dimRec({ type: 'ang', l1, l2, sgn: 1 });
+        const d = this.ed.drawing;
+        const a = d.entity(l1), b = d.entity(l2);
+        if (a?.type === 'line' && b?.type === 'line') {
+            const s = signedAngle(angleTo(this.P(a.p1), this.P(a.p2)), angleTo(this.P(b.p1), this.P(b.p2)));
+            if (s < 0 && rec.type === 'ang') rec.sgn = -1;
+        }
+        return rec;
+    }
+
+    // Dimension record with a default label offset (expression filled in by addDim).
+    private dimRec(geo: DimGeo): NewConstraint {
+        const off = this.ed.view.px(LABEL_OFFSET_PX);
+        let label: [number, number] = [off * 0.7, off * 0.7];
+        const g = geo as unknown as Record<string, Id>;
+        if (geo.type === 'dist' || geo.type === 'hdist' || geo.type === 'vdist') {
+            const a = this.P(g['a'] ?? 0), b = this.P(g['b'] ?? 0);
+            const L = dist(a, b);
+            if (geo.type === 'hdist') label = [0, off];
+            else if (geo.type === 'vdist') label = [off, 0];
+            else if (L > MIN_LENGTH) label = [-(b.y - a.y) / L * off, (b.x - a.x) / L * off];
+        }
+        return { ...geo, expr: '0', driving: true, label };
+    }
+
+    // Create a dimension with its measured value; if the geometry is already determined
+    // it becomes a reference dimension. Opens the value editor.
+    private addDim(label: string, rec: NewConstraint): boolean {
+        const d = this.ed.drawing;
+        let v: number;
+        try {
+            v = measureDim(d, { ...rec, id: 0 } as DimConstraint);
+        } catch (e) {
+            this.ed.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        if (rec.type !== 'hdist' && rec.type !== 'vdist' && rec.type !== 'ang' && v < MIN_LENGTH) {
+            this.ed.message(label + ': the measured value is zero', 'error');
+            return false;
+        }
+        const expr = fmtNum(v, d.settings.precision);
+        let id: Id;
+        try {
+            id = d.transact(label, (tx) => tx.addConstraint({ ...rec, expr } as NewConstraint));
+            this.ed.message(label + ' added');
+        } catch {
+            try {
+                id = d.transact(label + ' (reference)', (tx) => tx.addConstraint({ ...rec, expr, driving: false } as NewConstraint));
+                this.ed.message(label + ': the geometry is already determined, added as a reference dimension');
+            } catch (e) {
+                this.ed.message(e instanceof Error ? e.message : String(e), 'error');
+                return false;
+            }
+        }
+        this.ed.selectConstraints([id]);
+        this.ed.editDim(id);
+        return true;
+    }
+
+    toggleDriving(): void {
+        const ids = [...this.ed.selectedConstraints].filter((id) => {
+            const c = this.ed.drawing.constraint(id);
+            return c && 'driving' in c;
+        });
+        if (ids.length === 0) {
+            this.ed.message('Select a dimension first', 'error');
+            return;
+        }
+        this.commit('Driving / reference', (tx) => {
+            for (const id of ids) {
+                const c = this.ed.drawing.constraint(id);
+                if (c && 'driving' in c) {
+                    const expr = c.driving ? c.expr : fmtNum(measureDim(this.ed.drawing, c), this.ed.drawing.settings.precision);
+                    tx.updateConstraint(id, { driving: !c.driving, expr });
+                }
+            }
+            return ids;
+        });
+    }
+}
+
+export const constraintName = (t: keyof typeof CONSTRAINT_LABEL): string => CONSTRAINT_LABEL[t];

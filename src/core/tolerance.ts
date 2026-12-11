@@ -43,3 +43,18 @@ export const PRECISION_MAX = 8;
 
 // Mouse movement in screen pixels below which a press-release counts as a click.
 export const CLICK_SLOP_PX = 3;
+
+// Auto-constraints while drawing: a new line within this angle of horizontal/vertical
+// gets a horizontal/vertical constraint (SPEC 7.3: 3 deg).
+export const AUTO_HV_ANGLE = 3 * Math.PI / 180;
+
+// Auto-constraints: a new end point this close to an existing point is merged with it,
+// this close to an entity is put on it (snapped points are exact; typed ones may round).
+export const AUTO_COINCIDENT_EQ = 1e-6;
+
+// Line-line distance needs lines this close to parallel when it is created.
+export const LLDIST_PARALLEL_ANGLE = 1 * Math.PI / 180;
+
+// Solved values closer than this to the stored ones are not written back (keeps undo
+// entries small and avoids float noise churn).
+export const SOLVE_WRITE_EQ = 1e-12;

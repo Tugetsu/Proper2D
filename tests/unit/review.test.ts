@@ -74,7 +74,8 @@ describe('context menu', () => {
         click(10, 0, 2); // On the circle: selects it, menu has selection actions
         expect(ed.selection.size).toBe(1);
         labels = ed.contextItems().map((i) => i.label);
-        expect(labels.slice(0, 2)).toEqual(['Delete', 'Copy']);
+        expect(labels).toContain('Delete');
+        expect(labels).toContain('Radius'); // Constraint items for a circle (Phase 2)
         expect(ed.contextItems().find((i) => i.label === 'Paste')?.enabled).toBe(false);
     });
 
