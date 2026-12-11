@@ -139,3 +139,58 @@ describe('.p2d reader', () => {
         expect(migrate({ a: 1 }, 1, 1)).toEqual({ a: 1 });
     });
 });
+
+describe('.p2d constraints (Phase 2)', () => {
+    function withConstraints(): Drawing {
+        const d = new Drawing();
+        d.transact('build', (tx) => {
+            const a = tx.addPoint(0, 0), b = tx.addPoint(40, 0), c = tx.addPoint(40, 30);
+            const l1 = tx.addEntity({ type: 'line', p1: a, p2: b });
+            const l2 = tx.addEntity({ type: 'line', p1: b, p2: c });
+            const ci = tx.addEntity({ type: 'circle', c: tx.addPoint(80, 0), r: 5 });
+            const l3 = tx.addEntity({ type: 'line', p1: tx.addPoint(0, 50), p2: tx.addPoint(30, 70) });
+            tx.addConstraint({ type: 'hor', l: l1 });
+            tx.addConstraint({ type: 'perp', l1, l2 });
+            tx.addConstraint({ type: 'fix', p: a });
+            tx.addConstraint({ type: 'on', p: c, e: l3 });
+            tx.addConstraint({ type: 'sym', a, b, l: l3 });
+            tx.addConstraint({ type: 'dist', a, b, expr: 'w', driving: true, label: [0, -5] });
+            tx.addConstraint({ type: 'rad', e: ci, expr: '5', driving: false, label: [3.5, 3.5] });
+            tx.addConstraint({ type: 'ang', l1, l2: l3, sgn: -1, expr: '33.69', driving: true, label: [1, 2] });
+            tx.setParams([{ name: 'w', expr: '40' }]);
+        });
+        return d;
+    }
+
+    it('constraints are written in id order with canonical keys, validate, and round-trip', () => {
+        const d = withConstraints();
+        const t = writeP2d(d);
+        expect(t).toContain('{"id": 12, "type": "hor", "l": 5}');
+        expect(t).toContain('{"id": 17, "type": "dist", "a": 2, "b": 3, "expr": "w", "driving": true, "label": [0, -5]}');
+        expect(t).toContain('{"id": 19, "type": "ang", "l1": 5, "l2": 11, "sgn": -1, "expr": "33.69", "driving": true, "label": [1, 2]}');
+        expect(validateSchema(JSON.parse(t))).toBe(true);
+        expect(validateSchema.errors ?? []).toEqual([]);
+        const r = parseP2d(t);
+        expect(writeP2d(r)).toBe(t);
+        expect(r.constraintCount).toBe(8);
+    });
+
+    it('bad constraint records are rejected by the reader and the schema', () => {
+        const t = writeP2d(withConstraints());
+        const bad = [
+            t.replace('"type": "hor", "l": 5', '"type": "hor", "l": 99'),
+            t.replace('"type": "hor", "l": 5', '"type": "hor", "l": 8'), // A circle
+            t.replace('"sgn": -1', '"sgn": 2'),
+            t.replace('"expr": "w"', '"expr": ""'),
+            t.replace('"type": "hor"', '"type": "glue"'),
+        ];
+        bad.forEach((b, i) => {
+            let msg = 'no error';
+            try { parseP2d(b); } catch (e) { msg = e instanceof P2dError ? 'P2dError' : 'other: ' + String(e); }
+            expect([i, msg]).toEqual([i, 'P2dError']);
+        });
+        expect(validateSchema(JSON.parse(bad[2] ?? ''))).toBe(false);
+        expect(validateSchema(JSON.parse(bad[3] ?? ''))).toBe(false);
+        expect(validateSchema(JSON.parse(bad[4] ?? ''))).toBe(false);
+    });
+});

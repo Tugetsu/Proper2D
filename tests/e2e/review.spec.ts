@@ -105,18 +105,18 @@ test('click moves relative zero; double click selects connected; context menu; s
 test('right dock: drag to reorder, collapse, hide, minimize; remembered after reload', async ({ page }) => {
     const errors = await boot(page);
     const titles = page.locator('.dock.right .panel-title');
-    await expect(titles).toHaveText(['Properties', 'Layers']);
+    await expect(titles).toHaveText(['Properties', 'Constraints', 'Parameters', 'Layers']);
     await page.locator('[data-panel-title=layers]').dragTo(page.locator('[data-panel=props]'));
-    await expect(titles).toHaveText(['Layers', 'Properties']);
+    await expect(titles).toHaveText(['Layers', 'Properties', 'Constraints', 'Parameters']);
     await page.getByRole('button', { name: 'Collapse Layers' }).click();
     await expect(page.locator('[data-panel=layers] table')).toHaveCount(0);
     await page.getByRole('button', { name: 'Expand Layers' }).click();
     await expect(page.locator('[data-panel=layers] table')).toHaveCount(1);
     await page.getByRole('button', { name: 'Hide Properties' }).click();
-    await expect(titles).toHaveText(['Layers']);
+    await expect(titles).toHaveText(['Layers', 'Constraints', 'Parameters']);
     await page.locator('.menu-title', { hasText: 'View' }).click();
     await page.getByRole('menuitem', { name: /Property editor/ }).click();
-    await expect(titles).toHaveText(['Layers', 'Properties']);
+    await expect(titles).toHaveText(['Layers', 'Properties', 'Constraints', 'Parameters']);
     const canvasBefore = (await page.getByTestId('canvas').boundingBox())?.width ?? 0;
     await page.getByRole('button', { name: 'Minimize panels' }).click();
     await expect(titles).toHaveCount(0);
@@ -126,7 +126,7 @@ test('right dock: drag to reorder, collapse, hide, minimize; remembered after re
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
     await expect(titles).toHaveCount(0);
     await page.getByRole('button', { name: 'Restore panels' }).click();
-    await expect(titles).toHaveText(['Layers', 'Properties']);
+    await expect(titles).toHaveText(['Layers', 'Properties', 'Constraints', 'Parameters']);
     expect(errors).toEqual([]);
 });
 

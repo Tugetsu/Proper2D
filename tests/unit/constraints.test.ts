@@ -1,0 +1,356 @@
+// Constraint and dimension commands, parameters, constraint selection (Phase 2).
+
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Editor, type Mods } from '../../src/app/editor';
+import type { DimConstraint } from '../../src/core/constraints';
+import { evalParams, renameInExpr } from '../../src/core/params';
+import type { Id, LineEnt, Pt } from '../../src/core/types';
+import { loadPlaneGcs } from '../../src/solver/planegcs';
+import { Solver } from '../../src/solver/system';
+
+let solver: Solver;
+beforeAll(async () => { solver = new Solver(await loadPlaneGcs()); });
+
+const NO: Mods = { shift: false, ctrl: false, alt: false };
+let ed: Editor;
+
+beforeEach(() => {
+    ed = new Editor();
+    ed.setSolver(solver);
+    ed.view.setSize(1000, 800);
+    ed.view.scale = 1;
+    ed.view.cx = 0;
+    ed.view.cy = 0;
+    ed.solve.auto = { coincident: false, on: false, mid: false, hv: false };
+});
+
+const cmd = (...lines: string[]): void => { for (const l of lines) ed.submit(l); };
+function click(x: number, y: number, mods: Mods = NO): void {
+    const s = ed.view.toScreen({ x, y });
+    ed.pointerMove(s.x, s.y);
+    ed.pointerDown(s.x, s.y, 0, mods);
+    ed.pointerUp(s.x, s.y, 0, mods);
+}
+const ents = (): Id[] => [...ed.drawing.entityIds()];
+const line = (id: Id): { a: Pt; b: Pt; e: LineEnt } => {
+    const e = ed.drawing.entity(id);
+    if (e?.type !== 'line') throw new Error('not a line');
+    const a = ed.drawing.point(e.p1), b = ed.drawing.point(e.p2);
+    if (!a || !b) throw new Error('points');
+    return { a, b, e };
+};
+const types = (): string[] => ed.drawing.constraints().map((c) => c.type);
+const lastError = (): string => [...ed.messages].reverse().find((m) => m.level === 'error')?.text ?? '';
+
+describe('geometric constraint commands', () => {
+    it('apply to a fitting selection at once (H, parallel, perpendicular, equal, fix entity)', () => {
+        cmd('li', '0,0', '50,3', '', '');
+        cmd('li', '0,20', '40,30', '', '');
+        cmd('li', '60,0', '65,40', '', '');
+        const [l1, l2, l3] = ents();
+        ed.setSelection([l1 ?? 0]);
+        cmd('kh');
+        expect(line(l1 ?? 0).b.y).toBeCloseTo(line(l1 ?? 0).a.y, 9);
+        ed.setSelection([l1 ?? 0, l2 ?? 0]);
+        cmd('kp');
+        ed.setSelection([l1 ?? 0, l3 ?? 0]);
+        cmd('kn');
+        ed.setSelection([l2 ?? 0, l3 ?? 0]);
+        cmd('ke');
+        expect(types()).toEqual(['hor', 'par', 'perp', 'eq']);
+        const L2 = line(l2 ?? 0), L3 = line(l3 ?? 0);
+        expect(L2.b.y - L2.a.y).toBeCloseTo(0, 9);
+        expect(L3.b.x - L3.a.x).toBeCloseTo(0, 9);
+        expect(Math.hypot(L2.b.x - L2.a.x, L2.b.y - L2.a.y)).toBeCloseTo(Math.hypot(L3.b.x - L3.a.x, L3.b.y - L3.a.y), 9);
+        // Fixing an entity whose constraints already fix some of its freedom is redundant.
+        ed.setSelection([l1 ?? 0]);
+        cmd('kx');
+        expect(lastError()).toMatch(/redundant/);
+        cmd('li', '100,0', '120,5', '', '');
+        ed.setSelection([ents()[3] ?? 0]);
+        cmd('kx');
+        expect(types()).toContain('fixent');
+    });
+
+    it('pick tools: coincident merges points (the first one moves), point on object, midpoint, symmetric, fix', () => {
+        cmd('li', '0,0', '50,0', '', '');
+        cmd('li', '52,3', '80,30', '', '');
+        cmd('li', '0,40', '30,40', '', '');
+        const [l1, l2, l3] = ents();
+        cmd('kc');
+        click(52, 3); // Start of l2 ...
+        click(50, 0); // ... onto the end of l1
+        expect(line(l2 ?? 0).e.p1).toBe(line(l1 ?? 0).e.p2);
+        expect(line(l2 ?? 0).a).toMatchObject({ x: 50, y: 0 });
+        ed.escape();
+        cmd('km');
+        click(80, 30); // End of l2 ...
+        click(15, 40); // ... at the middle of l3
+        const L3 = line(l3 ?? 0);
+        expect(line(l2 ?? 0).b.x).toBeCloseTo((L3.a.x + L3.b.x) / 2, 9);
+        expect(line(l2 ?? 0).b.y).toBeCloseTo((L3.a.y + L3.b.y) / 2, 9);
+        ed.escape();
+        cmd('kf');
+        click(0, 0);
+        expect(types()).toEqual(['mid', 'fix']);
+        ed.escape();
+        // Wrong pick: message, nothing added.
+        cmd('ko');
+        click(500, 500);
+        expect(lastError()).toMatch(/Select a point/);
+        ed.escape();
+    });
+
+    it('coincident of two points of one line is refused with a message', () => {
+        cmd('li', '0,0', '50,0', '', '');
+        cmd('kc');
+        click(0, 0);
+        click(50, 0);
+        expect(lastError()).toMatch(/same point twice/);
+        expect(ed.drawing.points.size).toBe(2);
+    });
+
+    it('conflict is refused and the involved constraints flash', () => {
+        cmd('li', '0,0', '50,0', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('kh');
+        cmd('kv');
+        expect(lastError()).toMatch(/refused/);
+        expect(types()).toEqual(['hor']);
+    });
+});
+
+describe('dimensions', () => {
+    it('distance of a selected line: measured value, label offset, value editor opens; editing drives the geometry', () => {
+        cmd('li', '0,0', '30,40', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        const c = ed.drawing.constraints()[0] as DimConstraint;
+        expect(c).toMatchObject({ type: 'dist', expr: '50', driving: true });
+        expect(ed.editingDim).toBe(c.id);
+        expect(ed.selectedConstraints.has(c.id)).toBe(true);
+        expect(ed.setDimExpr(c.id, '100')).toBe(true);
+        const L = line(l ?? 0);
+        expect(Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y)).toBeCloseTo(100, 9);
+        expect(ed.setDimExpr(c.id, '0')).toBe(false);
+        expect(ed.setDimExpr(c.id, 'w')).toBe(false);
+        expect(lastError()).toMatch(/Unknown parameter "w"/);
+    });
+
+    it('a dimension on determined geometry becomes a reference dimension', () => {
+        cmd('li', '0,0', '30,0', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        const [a, b] = ed.drawing.constraints() as DimConstraint[];
+        expect(a?.driving).toBe(true);
+        expect(b?.driving).toBe(false);
+        // Toggle the first to reference, then the second can drive.
+        ed.selectConstraints([a?.id ?? 0]);
+        cmd('kd');
+        ed.selectConstraints([b?.id ?? 0]);
+        cmd('kd');
+        expect((ed.drawing.constraints() as DimConstraint[]).map((c) => c.driving)).toEqual([false, true]);
+    });
+
+    it('horizontal / vertical / point-line / radius / diameter / angle dimensions via picks', () => {
+        cmd('li', '0,0', '40,10', '', '');
+        cmd('li', '0,30', '40,60', '', '');
+        cmd('ci', '100,0', '7');
+        ed.escape();
+        const [l1, l2, c] = ents();
+        cmd('dh');
+        click(40, 10);
+        click(0, 0);
+        ed.escape();
+        cmd('dv');
+        click(20, 5); // Pick the line (not near an end): its ends' vertical distance
+        ed.escape();
+        cmd('dp');
+        click(0, 30);
+        click(20, 5);
+        ed.escape();
+        ed.setSelection([c ?? 0]);
+        cmd('dr');
+        ed.setSelection([c ?? 0]);
+        cmd('dd');
+        ed.setSelection([l1 ?? 0, l2 ?? 0]);
+        cmd('dn');
+        ed.escape();
+        const dims = ed.drawing.constraints() as DimConstraint[];
+        expect(dims.map((d) => d.type)).toEqual(['hdist', 'vdist', 'pldist', 'rad', 'dia', 'ang']);
+        expect(dims.map((d) => d.driving)).toEqual([true, true, true, true, false, true]);
+        expect(dims[0]?.expr).toBe('40');
+        expect(dims[1]?.expr).toBe('10');
+        expect(Number(dims[2]?.expr)).toBeCloseTo(30 * 40 / Math.hypot(40, 10), 3);
+        expect(dims[3]?.expr).toBe('7');
+        expect(Number(dims[5]?.expr)).toBeCloseTo((Math.atan2(30, 40) - Math.atan2(10, 40)) * 180 / Math.PI, 3);
+        expect(ed.setDimExpr(dims[5]?.id ?? 0, '45')).toBe(true);
+        const A = line(l1 ?? 0), B = line(l2 ?? 0);
+        const ang = Math.atan2(B.b.y - B.a.y, B.b.x - B.a.x) - Math.atan2(A.b.y - A.a.y, A.b.x - A.a.x);
+        expect(ang * 180 / Math.PI).toBeCloseTo(45, 6);
+    });
+
+    it('line-line distance needs parallel lines and implies parallel', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        cmd('li', '0,10', '40,10.1', '', '');
+        cmd('li', '0,50', '40,90', '', '');
+        cmd('dl');
+        click(20, 0);
+        click(20, 70);
+        expect(lastError()).toMatch(/parallel/);
+        ed.escape();
+        cmd('dl');
+        click(20, 0);
+        click(20, 10.05);
+        const d = ed.drawing.constraints()[0] as DimConstraint;
+        expect(d.type).toBe('lldist');
+        expect(ed.setDimExpr(d.id, '20')).toBe(true);
+        const A = line(ents()[0] ?? 0), B = line(ents()[1] ?? 0);
+        const L = Math.hypot(A.b.x - A.a.x, A.b.y - A.a.y);
+        const off = (p: Pt): number => ((A.b.x - A.a.x) * (p.y - A.a.y) - (A.b.y - A.a.y) * (p.x - A.a.x)) / L;
+        expect(off(B.a)).toBeCloseTo(20, 6);
+        expect(off(B.b)).toBeCloseTo(20, 6);
+    });
+
+    it('clicking a dimension label selects it; double click opens the editor; Delete removes it', () => {
+        cmd('li', '0,0', '30,0', '', '');
+        ed.setSelection(ents());
+        cmd('da');
+        ed.escape();
+        ed.escape();
+        const c = ed.drawing.constraints()[0] as DimConstraint;
+        expect(ed.selectedConstraints.size).toBe(0);
+        const an = ed.annots().find((a) => a.id === c.id && a.dim);
+        if (!an) throw new Error('label not laid out');
+        expect(an.text).toBe('30.000');
+        ed.pointerMove(an.c.x, an.c.y);
+        expect(ed.hoverAnnot).toBe(c.id);
+        ed.pointerDown(an.c.x, an.c.y, 0, NO);
+        ed.pointerUp(an.c.x, an.c.y, 0, NO);
+        expect([...ed.selectedConstraints]).toEqual([c.id]);
+        ed.doubleClick(an.c.x, an.c.y, NO);
+        expect(ed.editingDim).toBe(c.id);
+        cmd('er');
+        expect(ed.drawing.constraintCount).toBe(0);
+        expect(ed.drawing.entityCount).toBe(1);
+    });
+});
+
+describe('parameters', () => {
+    it('evaluates in dependency order; reports cycles, unknown names and duplicates', () => {
+        const r = evalParams([{ name: 'h', expr: 'w/2' }, { name: 'w', expr: '10*2' }, { name: 'a', expr: 'b' },
+            { name: 'b', expr: 'a+1' }, { name: 'u', expr: 'zz' }, { name: 'v', expr: 'u+1' }]);
+        expect(r.values.get('h')).toBe(10);
+        expect(r.errors.get('a')).toMatch(/Cycle/);
+        expect(r.errors.get('b')).toMatch(/Cycle/);
+        expect(r.errors.get('u')).toMatch(/Unknown parameter "zz"/);
+        expect(r.errors.get('v')).toMatch(/Depends on "u"/);
+    });
+
+    it('rename replaces whole names only and leaves function calls', () => {
+        expect(renameInExpr('w + w2*w - max(w, 1e5) + sin(w)', 'w', 'width')).toBe('width + w2*width - max(width, 1e5) + sin(width)');
+        expect(renameInExpr('min(min, 2)', 'min', 'x')).toBe('min(x, 2)');
+    });
+
+    it('command line name = expr creates and changes parameters; dimensions follow; rename updates references', () => {
+        cmd('w = 40');
+        cmd('h = w / 2');
+        expect(ed.drawing.params).toEqual([{ name: 'w', expr: '40' }, { name: 'h', expr: 'w / 2' }]);
+        cmd('li', '0,0', '30,0', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        const c = ed.drawing.constraints()[0] as DimConstraint;
+        ed.setDimExpr(c.id, 'h + 5');
+        const len = (): number => {
+            const L = line(l ?? 0);
+            return Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y);
+        };
+        expect(len()).toBeCloseTo(25, 9);
+        cmd('w = 60');
+        expect(len()).toBeCloseTo(35, 9);
+        expect(ed.renameParam('h', 'half')).toBe(true);
+        expect((ed.drawing.constraint(c.id) as DimConstraint).expr).toBe('half + 5');
+        expect(ed.drawing.params[1]).toEqual({ name: 'half', expr: 'w / 2' });
+        expect(ed.renameParam('half', 'sin')).toBe(false);
+        expect(ed.deleteParam('w')).toBe(false);
+        expect(lastError()).toMatch(/used by parameter half/);
+        cmd('w = 1 +');
+        expect(lastError()).toMatch(/Parameter w/);
+        // Parameters in coordinates and tool values.
+        cmd('li', 'w,0', '@half,0', '', '');
+        const L = line(ents()[1] ?? 0);
+        expect(L.a.x).toBe(60);
+        expect(L.b.x).toBe(90);
+    });
+
+    it('a parameter change that breaks the constraints is refused', () => {
+        cmd('li', '0,0', '30,0', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        cmd('d = 20');
+        ed.setDimExpr((ed.drawing.constraints()[0] as DimConstraint).id, 'd');
+        cmd('d = -5');
+        expect(lastError()).toMatch(/refused|zero/);
+        expect(ed.drawing.params[0]?.expr).toBe('20');
+    });
+});
+
+describe('status bar DOF and context menu', () => {
+    it('DOF of the selection subsystem and of the drawing', () => {
+        cmd('li', '0,0', '30,0', '', '');
+        cmd('ci', '100,0', '5');
+        ed.escape();
+        expect(ed.dofText()).toBe('DOF 7');
+        ed.setSelection([ents()[0] ?? 0]);
+        cmd('kh');
+        expect(ed.dofText()).toBe('DOF 3 / 6');
+    });
+
+    it('context menu lists constraint commands for the selection', () => {
+        cmd('li', '0,0', '30,0', '', '');
+        cmd('li', '0,10', '30,20', '', '');
+        ed.setSelection(ents());
+        const labels = ed.contextItems().map((i) => i.label);
+        expect(labels).toEqual(expect.arrayContaining(['Parallel', 'Perpendicular', 'Angle', 'Equal', 'Horizontal']));
+        expect(labels).not.toContain('Radius');
+    });
+});
+
+describe('auto-constraints while drawing', () => {
+    it('near-horizontal and near-vertical lines (within 3 degrees) get H / V; steeper ones do not', () => {
+        ed.solve.auto = { coincident: true, on: true, mid: true, hv: true };
+        cmd('li', '0,0', '@50<2', '', '');
+        cmd('li', '0,20', '@50<88', '', '');
+        cmd('li', '100,0', '@50<5', '', '');
+        expect(types()).toEqual(['hor', 'ver']);
+        const L1 = line(ents()[0] ?? 0);
+        expect(L1.b.y).toBeCloseTo(L1.a.y, 9);
+    });
+
+    it('end points on the middle or on an entity get midpoint / point on object', () => {
+        ed.solve.auto = { coincident: true, on: true, mid: true, hv: false };
+        cmd('li', '0,0', '40,0', '', '');
+        cmd('li', '20,0', '30,30', '', ''); // Starts at the middle of the first
+        cmd('li', '10,0', '0,30', '', ''); // Starts on the first
+        expect(types()).toEqual(['mid', 'on']);
+        ed.solve.auto = { coincident: true, on: false, mid: false, hv: false };
+        cmd('li', '35,0', '35,-20', '', '');
+        expect(types()).toEqual(['mid', 'on']);
+    });
+
+    it('auto-constraint toggles are commands with messages', () => {
+        expect(ed.solve.auto.hv).toBe(false); // Set off in beforeEach
+        cmd('xah');
+        expect(ed.solve.auto.hv).toBe(true);
+        expect(ed.messages.at(-1)?.text).toBe('Auto horizontal / vertical on');
+        cmd('xah');
+        expect(ed.solve.auto.hv).toBe(false);
+    });
+});

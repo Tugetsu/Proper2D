@@ -1,11 +1,47 @@
 // Drawing area: canvas sized to its box (device pixels), pointer and wheel input, and
 // the cursor readout overlay (SPEC 3.1: offset 16 px right/down, kept inside the view).
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor, Mods } from '../app/editor';
+import { isDim } from '../core/constraints';
 import { render } from '../render/renderer';
 
 const READOUT_OFFSET = 16;
+
+// Inline value editor at a dimension label (SPEC 7.2): Enter applies, Escape closes;
+// a refused value keeps the editor open with the text.
+function DimEditor({ ed, id }: { ed: Editor; id: number }) {
+    const c = ed.drawing.constraint(id);
+    const [text, setText] = useState(c && isDim(c) ? c.expr : '');
+    const input = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        input.current?.focus();
+        input.current?.select();
+    }, []);
+    if (!c || !isDim(c)) return null;
+    const an = ed.annots().find((a) => a.id === id && a.dim);
+    const pos = an ? an.c : { x: ed.view.width / 2, y: ed.view.height / 2 };
+    const close = (): void => {
+        ed.editingDim = null;
+        ed.changed();
+    };
+    return (
+        <input ref={input} class="dim-editor" data-testid="dim-editor" aria-label="Dimension value" value={text}
+            style={{ left: pos.x + 'px', top: pos.y + 'px' }}
+            onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
+            onBlur={close}
+            onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (ed.setDimExpr(id, text)) close(); else ed.changed();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    close();
+                }
+            }} />
+    );
+}
 
 const mods = (e: MouseEvent): Mods => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 
@@ -121,6 +157,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         <div class="drawing" ref={host}>
             <canvas ref={canvas} data-testid="canvas" />
             <div class="readout" ref={readout} data-testid="readout" />
+            {ed.editingDim !== null && <DimEditor key={ed.editingDim} ed={ed} id={ed.editingDim} />}
         </div>
     );
 }

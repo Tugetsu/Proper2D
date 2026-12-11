@@ -11,7 +11,7 @@ import {
 import {
     CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
-import { entityPointIds, type Id, type Layer, type Pt } from '../core/types';
+import { entityPointIds, type Id, type Layer, type Param, type Pt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -23,11 +23,13 @@ import {
 import { CopyRefTool, PasteTool, RelZeroTool, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Tool, ToolHost, ToolOption } from '../tools/tool';
 import { isDim, measureDim } from '../core/constraints';
-import { isPlainNumber } from '../core/expr';
+import { isPlainNumber, varsOf } from '../core/expr';
+import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
 import { annotAt, layoutAnnots, type Annot } from '../render/annot';
 import type { Solver } from '../solver/system';
 import { PickTool, wantMatches, type Pick, type Want } from '../tools/pick';
 import { ConstraintCommands } from './constrainCmds';
+import { Drag, pointsOf, type DragKind } from './drag';
 import { parseInput } from './cmdparse';
 import { SolveState } from './solveState';
 import { fmtDeg, fmtNum } from './format';
@@ -54,7 +56,8 @@ export interface Command {
 export const ZOOM_STEP = 1.25;
 const WHEEL_STEP = 1.15;
 
-export type PanelId = 'props' | 'layers';
+export type PanelId = 'props' | 'layers' | 'constraints' | 'params';
+export const ALL_PANELS: readonly PanelId[] = ['props', 'constraints', 'params', 'layers'];
 
 export interface ContextItem {
     label: string;
@@ -88,9 +91,9 @@ export class Editor implements ToolHost {
     relZero: Pt = { x: 0, y: 0 };
     readoutOn = true;
     gridOn = true;
-    docks = { layers: true, props: true, cmdline: true, status: true };
+    docks = { layers: true, props: true, constraints: true, params: true, cmdline: true, status: true };
     // Right dock: panel order (top to bottom), collapsed panels, dock minimized.
-    panelOrder: PanelId[] = ['props', 'layers'];
+    panelOrder: PanelId[] = [...ALL_PANELS];
     panelCollapsed = new Set<PanelId>();
     rightDockMin = false;
     contextMenu: Pt | null = null; // Screen position of the open context menu
@@ -102,6 +105,7 @@ export class Editor implements ToolHost {
     cursorWorld: Pt | null = null; // Raw (unsnapped)
     snapped: SnapResult | null = null; // Snapped + restricted while a tool wants a point
     boxDrag: BoxDrag | null = null;
+    drag: Drag | null = null; // Dragging geometry or a dimension label
 
     private downAt: { s: Pt; button: number; mods: Mods } | null = null;
     private panLast: Pt | null = null;
@@ -115,6 +119,7 @@ export class Editor implements ToolHost {
     selectedConstraints = new Set<Id>();
     editingDim: Id | null = null; // Dimension whose value editor is open
     showGlyphs = true;
+    stateColors = true; // Draw entities in constraint state colors (fully constrained green, ...)
     lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
 
     constructor(drawing = new Drawing()) {
@@ -138,6 +143,7 @@ export class Editor implements ToolHost {
         this.unsubDrawing?.();
         this.drawing.setCommitHook((tx, _label, opts) => { this.solve.hook(tx, opts, Date.now()); });
         this.unsubDrawing = this.drawing.onChange((kind) => {
+            if (this.drag) return; // Drag previews: the drag refreshes at its end
             if (kind === 'undo' || kind === 'redo' || kind === 'commit') {
                 this.pruneSelection();
                 this.solve.refresh(this.drawing);
@@ -258,6 +264,11 @@ export class Editor implements ToolHost {
     // Escape: tool step back, then leave tool, then clear selection.
     escape(): void {
         this.keyBuffer = '';
+        if (this.drag) {
+            this.downAt = null;
+            this.endDrag(true);
+            return;
+        }
         if (this.contextMenu) {
             this.closeContextMenu();
             return;
@@ -385,9 +396,18 @@ export class Editor implements ToolHost {
         }
         this.cursorScreen = s;
         this.cursorWorld = this.view.toWorld(s);
-        if (this.downAt && this.downAt.button === 0 && !this.tool && !this.panLast && !this.boxDrag &&
+        if (this.downAt && this.downAt.button === 0 && !this.tool && !this.panLast && !this.boxDrag && !this.drag &&
             dist(this.downAt.s, s) > CLICK_SLOP_PX) {
-            this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
+            const what = this.dragAt(this.downAt.s);
+            if (what) this.drag = new Drag(this.drawing, this.solve, what, this.view.toWorld(this.downAt.s));
+            else this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
+        }
+        if (this.drag) {
+            this.cursorScreen = s;
+            this.cursorWorld = this.view.toWorld(s);
+            this.drag.move(this.cursorWorld);
+            this.changed();
+            return;
         }
         if (this.boxDrag) this.boxDrag.endScreen = s;
         const t = this.tool;
@@ -429,6 +449,10 @@ export class Editor implements ToolHost {
         }
         const down = this.downAt;
         this.downAt = null;
+        if (this.drag) {
+            this.endDrag(false);
+            return;
+        }
         if (!down || down.button !== button) return;
         if (button === 2) {
             // Right click: in a tool finish like Enter (owner decision); otherwise open the
@@ -437,8 +461,16 @@ export class Editor implements ToolHost {
                 this.enter();
                 return;
             }
-            const id = this.entityAt(this.view.toWorld(s));
-            if (id !== null && !this.selection.has(id)) this.selection = new Set([id]);
+            const an = annotAt(this.annots(), s);
+            if (an) {
+                if (!this.selectedConstraints.has(an.id)) this.selectConstraints([an.id]);
+            } else {
+                const id = this.entityAt(this.view.toWorld(s));
+                if (id !== null && !this.selection.has(id)) {
+                    this.selection = new Set([id]);
+                    this.selectedConstraints.clear();
+                }
+            }
             this.contextMenu = s;
             this.changed();
             return;
@@ -484,6 +516,41 @@ export class Editor implements ToolHost {
         this.relZero = this.snapPoint(this.cursorWorld, 'auto');
         if (!mods.shift && !mods.ctrl) this.selectedConstraints.clear();
         this.clickSelect(this.cursorWorld, mods);
+    }
+
+    // What a drag starting at screen point s moves: a dimension label, a node of a
+    // selected entity, the radius of a lone selected circle, or the selected entities.
+    dragAt(s: Pt): DragKind | null {
+        const an = annotAt(this.annots(), s);
+        if (an) {
+            const c = this.drawing.constraint(an.id);
+            return c && isDim(c) ? { kind: 'label', c: c.id } : null;
+        }
+        const w = this.view.toWorld(s);
+        const node = this.nodeAt(w);
+        if (node) return { kind: 'node', point: node.id };
+        const id = this.entityAt(w);
+        if (id === null || !this.selection.has(id)) return null;
+        const e = this.drawing.entity(id);
+        if (this.selection.size === 1 && e?.type === 'circle') return { kind: 'radius', e: id };
+        return { kind: 'entities', points: pointsOf(this.drawing, this.selection) };
+    }
+
+    // End a drag: commit (validated by the solver hook) or cancel.
+    endDrag(cancel: boolean): void {
+        const dr = this.drag;
+        if (!dr) return;
+        try {
+            if (cancel) dr.cancel();
+            else dr.finish();
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+        } finally {
+            this.drag = null;
+        }
+        this.pruneSelection();
+        this.solve.refresh(this.drawing);
+        this.changed();
     }
 
     // Snap a world point with the given mode (no tool base, no restriction).
@@ -557,6 +624,13 @@ export class Editor implements ToolHost {
         const item = (label: string, cmd: string, enabled = true): ContextItem => ({ label, cmd, enabled: enabled && has(cmd) });
         const n = this.selection.size;
         const out: ContextItem[] = [];
+        const cons = [...this.selectedConstraints].map((id) => this.drawing.constraint(id)).filter((c) => c !== undefined);
+        if (cons.length > 0) {
+            const dims = cons.filter((c) => isDim(c));
+            if (dims.length === 1 && cons.length === 1) out.push(item('Edit value', 'de'));
+            if (dims.length > 0) out.push(item('Driving / reference', 'kd'), item('Reset label position', 'dz'));
+            out.push({ label: cons.length === 1 ? 'Delete constraint' : 'Delete constraints', cmd: 'er', enabled: has('er') });
+        }
         if (n > 0) {
             out.push(...this.constraintContextItems());
             out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
@@ -761,7 +835,7 @@ export class Editor implements ToolHost {
                     if (this.setToolOption(r.name, r.expr)) this.message(r.name + ' = ' + r.expr);
                     return;
                 }
-                this.message('Parameters are not available yet (Phase 2): ' + r.name, 'error');
+                this.setParam(r.name, r.expr);
                 return;
             }
             case 'point':
@@ -866,6 +940,93 @@ export class Editor implements ToolHost {
         this.message('Deleted ' + parts.join(' and '));
     }
 
+    // ---- parameters (SPEC 7.2) ----
+
+    // Create or change a parameter. Refused when the name is not usable, the expression
+    // has an error, or the solver rejects the result.
+    setParam(name: string, expr: string): boolean {
+        const params = [...this.drawing.params];
+        const i = params.findIndex((p) => p.name === name);
+        if (i < 0) {
+            const prob = paramNameProblem(name, params);
+            if (prob) {
+                this.message(prob, 'error');
+                return false;
+            }
+        }
+        const next = i < 0 ? [...params, { name, expr: expr.trim() }] : params.map((p, k) => (k === i ? { name, expr: expr.trim() } : p));
+        const err = evalParams(next).errors.get(name);
+        if (err) {
+            this.message('Parameter ' + name + ': ' + err, 'error');
+            return false;
+        }
+        return this.commitParams(i < 0 ? 'Add parameter' : 'Set parameter', next,
+            name + ' = ' + expr.trim() + ' (' + this.formatLength(evalParams(next).values.get(name) ?? NaN) + ')');
+    }
+
+    // Rename a parameter and every reference to it in parameters and dimensions.
+    renameParam(from: string, to: string): boolean {
+        const params = this.drawing.params;
+        if (!params.some((p) => p.name === from)) return false;
+        if (from === to) return true;
+        const prob = paramNameProblem(to, params, from);
+        if (prob) {
+            this.message(prob, 'error');
+            return false;
+        }
+        const next = params.map((p) => ({ name: p.name === from ? to : p.name, expr: renameInExpr(p.expr, from, to) }));
+        try {
+            this.drawing.transact('Rename parameter', (tx) => {
+                tx.setParams(next);
+                for (const c of this.drawing.constraints()) {
+                    if (!isDim(c)) continue;
+                    const e = renameInExpr(c.expr, from, to);
+                    if (e !== c.expr) tx.updateConstraint(c.id, { expr: e });
+                }
+            });
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        this.message('Renamed parameter ' + from + ' to ' + to);
+        return true;
+    }
+
+    // Delete a parameter; refused while dimensions or parameters use it.
+    deleteParam(name: string): boolean {
+        const users = [
+            ...this.drawing.params.filter((p) => p.name !== name && safeVars(p.expr).has(name)).map((p) => 'parameter ' + p.name),
+            ...this.drawing.constraints().filter((c) => isDim(c) && safeVars(c.expr).has(name)).map((c) => 'dimension ' + c.id),
+        ];
+        if (users.length) {
+            this.message('Parameter ' + name + ' is used by ' + users.join(', '), 'error');
+            return false;
+        }
+        return this.commitParams('Delete parameter', this.drawing.params.filter((p) => p.name !== name), 'Deleted parameter ' + name);
+    }
+
+    // Move a parameter up or down in the list (display order only).
+    moveParam(name: string, delta: number): void {
+        const list = [...this.drawing.params];
+        const i = list.findIndex((p) => p.name === name);
+        const j = i + delta;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        const [p] = list.splice(i, 1);
+        if (p) list.splice(j, 0, p);
+        this.commitParams('Move parameter', list, null);
+    }
+
+    private commitParams(label: string, next: Param[], done: string | null): boolean {
+        try {
+            this.drawing.transact(label, (tx) => { tx.setParams(next); });
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        if (done) this.message(done);
+        return true;
+    }
+
     // ---- constraints ----
 
     selectConstraints(ids: Iterable<Id>): void {
@@ -910,6 +1071,27 @@ export class Editor implements ToolHost {
         }
         this.message('Dimension ' + id + ' = ' + (isPlainNumber(expr) ? expr : expr + ' (' + this.formatLength(v) + ')'));
         return true;
+    }
+
+    // Put the labels of the selected dimensions back to their default place.
+    resetLabels(): void {
+        const ids = [...this.selectedConstraints].filter((id) => {
+            const c = this.drawing.constraint(id);
+            return c && isDim(c);
+        });
+        if (ids.length === 0) {
+            this.message('Select dimensions first', 'error');
+            return;
+        }
+        const off = this.view.px(28);
+        this.drawing.transact('Reset label position', (tx) => {
+            for (const id of ids) tx.updateConstraint(id, { label: [off * 0.7, off * 0.7] });
+        });
+    }
+
+    // Move a dimension label (offset from its anchor, world mm).
+    setLabel(id: Id, label: [number, number], opts: { hook?: boolean } = {}): void {
+        this.drawing.transact('Move label', (tx) => { tx.updateConstraint(id, { label }); }, opts);
     }
 
     // Current value of a dimension for display / editing.
@@ -1113,6 +1295,35 @@ export class Editor implements ToolHost {
         add('gp', 'Toggle property editor', () => { this.docks.props = !this.docks.props; });
         add('gm', 'Toggle command line', () => { this.docks.cmdline = !this.docks.cmdline; });
         add('gs', 'Toggle status bar', () => { this.docks.status = !this.docks.status; });
+        add('gc', 'Toggle constraints panel', () => { this.docks.constraints = !this.docks.constraints; });
+        add('gv', 'Toggle parameters panel', () => { this.docks.params = !this.docks.params; });
+        add('gg', 'Toggle constraint glyphs', () => {
+            this.showGlyphs = !this.showGlyphs;
+            this.message('Constraint glyphs ' + (this.showGlyphs ? 'on' : 'off'));
+        });
+        add('gd', 'Toggle constraint state colors', () => {
+            this.stateColors = !this.stateColors;
+            this.message('Constraint state colors ' + (this.stateColors ? 'on' : 'off'));
+        });
+        const auto = (code: string, key: keyof SolveState['auto'], label: string): void => {
+            add(code, 'Toggle auto ' + label, () => {
+                this.solve.auto[key] = !this.solve.auto[key];
+                this.message('Auto ' + label + ' ' + (this.solve.auto[key] ? 'on' : 'off'));
+            });
+        };
+        auto('xac', 'coincident', 'coincident');
+        auto('xao', 'on', 'point on object');
+        auto('xam', 'mid', 'midpoint');
+        auto('xah', 'hv', 'horizontal / vertical');
+        add('dz', 'Reset label position', () => { this.resetLabels(); });
+        add('de', 'Edit dimension value', () => {
+            const dims = [...this.selectedConstraints].filter((id) => {
+                const c = this.drawing.constraint(id);
+                return c && isDim(c);
+            });
+            if (dims.length === 1 && dims[0] !== undefined) this.editDim(dims[0]);
+            else this.message('Select one dimension first', 'error');
+        });
         add('ya', 'Add layer', () => { this.addLayer(); });
         const cur = (): Readonly<Layer> | undefined => this.drawing.layer(this.drawing.settings.currentLayer);
         add('yv', 'Toggle current layer visibility', () => {
@@ -1142,5 +1353,14 @@ export class Editor implements ToolHost {
         const id = this.hover ?? (this.selection.size === 1 ? [...this.selection][0] ?? null : null);
         const e = id !== null ? this.drawing.entity(id) : undefined;
         return e ? entityReadout(this.drawing, e, prec) : [];
+    }
+}
+
+// Names used by an expression (empty when it does not parse).
+function safeVars(src: string): Set<string> {
+    try {
+        return varsOf(src);
+    } catch {
+        return new Set();
     }
 }

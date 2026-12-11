@@ -5,6 +5,7 @@ import type { GcsWrapper } from '@salusoft89/planegcs';
 import wasmUrl from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
 import { h, render } from 'preact';
 import { loadPlaneGcs } from '../solver/planegcs';
+import { Solver } from '../solver/system';
 import { App } from '../ui/app';
 import { S } from '../ui/strings';
 import { Actions } from './actions';
@@ -47,6 +48,7 @@ async function start(): Promise<void> {
     try {
         state.gcs = await loadPlaneGcs({ wasmUrl });
         state.solverText = S.solverReady;
+        ed.setSolver(new Solver(state.gcs));
     } catch (e) {
         state.error = e instanceof Error ? e.message : String(e);
         state.solverText = S.solverFailed + state.error;
@@ -54,6 +56,7 @@ async function start(): Promise<void> {
     document.body.dataset['solver'] = state.gcs ? 'ready' : 'failed';
     ed.changed();
 
+    startIdleWork(ed);
     autosave.start();
     try {
         await actions.offerRecovery();
@@ -62,6 +65,27 @@ async function start(): Promise<void> {
     }
     document.body.dataset['ready'] = '1';
     ed.changed();
+}
+
+// Background work: per-entity DOF analysis in small slices, and the end of a refusal
+// flash (both need a redraw).
+const IDLE_SLICE_MS = 8;
+const IDLE_PERIOD_MS = 40;
+function startIdleWork(ed: Editor): void {
+    let flashSeen = 0;
+    setInterval(() => {
+        let redraw = false;
+        if (ed.solve.pending()) {
+            ed.solve.work(ed.drawing, IDLE_SLICE_MS);
+            redraw = true;
+        }
+        const until = ed.solve.flashUntil();
+        if (until !== flashSeen && Date.now() > until) {
+            flashSeen = until;
+            redraw = true;
+        }
+        if (redraw) ed.changed();
+    }, IDLE_PERIOD_MS);
 }
 
 void start();

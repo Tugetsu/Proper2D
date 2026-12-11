@@ -691,7 +691,8 @@
                             "$ref": "#/$defs/id"
                         },
                         "expr": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                         },
                         "driving": {
                             "type": "boolean"
@@ -734,7 +735,8 @@
                             "$ref": "#/$defs/id"
                         },
                         "expr": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                         },
                         "driving": {
                             "type": "boolean"
@@ -777,7 +779,8 @@
                             "$ref": "#/$defs/id"
                         },
                         "expr": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                         },
                         "driving": {
                             "type": "boolean"
@@ -817,7 +820,8 @@
                             "$ref": "#/$defs/id"
                         },
                         "expr": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                         },
                         "driving": {
                             "type": "boolean"
@@ -867,7 +871,8 @@
                             ]
                         },
                         "expr": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                         },
                         "driving": {
                             "type": "boolean"

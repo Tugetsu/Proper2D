@@ -152,7 +152,9 @@ function readConstraint(o: Obj, where: string): Constraint {
         c['sgn'] = sgn;
     }
     if (dim) {
-        c['expr'] = str(o, 'expr', where);
+        const expr = str(o, 'expr', where);
+        if (expr.trim() === '') fail(where, '"expr" must not be empty');
+        c['expr'] = expr;
         c['driving'] = bool(o, 'driving', where);
         const lab = o['label'];
         if (!Array.isArray(lab) || lab.length !== 2 || !lab.every((v) => typeof v === 'number' && Number.isFinite(v))) {

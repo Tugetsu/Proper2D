@@ -67,6 +67,16 @@ export class SolveState {
         return more;
     }
 
+    // Per-entity analysis still to do.
+    pending(): boolean {
+        const a = this.analysis;
+        if (!a || !this.solver) return false;
+        return a.components.some(({ result }) => result !== null && result.ok && !result.entityFree);
+    }
+
+    // End time of the current flash (0: none).
+    flashUntil(): number { return this.flash?.until ?? 0; }
+
     // Run all pending analysis now (tests, small drawings).
     finishWork(d: Drawing): void {
         while (this.work(d, 1000)) { /* Keep going */ }

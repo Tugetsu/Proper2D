@@ -153,8 +153,8 @@ describe('draw tools via command line', () => {
         expect(errors().at(-1)).toBe('Unknown command "qq"');
         cmd('li', '1,2,3');
         expect(errors().at(-1)).toContain('Too many values');
-        cmd('w = 5');
-        expect(errors().at(-1)).toContain('Phase 2');
+        cmd('w = 5 +');
+        expect(errors().at(-1)).toContain('Parameter w');
     });
 
     it('command line history keeps the input lines', () => {

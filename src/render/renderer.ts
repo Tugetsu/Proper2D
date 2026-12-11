@@ -1,6 +1,9 @@
 // Canvas 2D renderer. Reads the editor state; owns no state.
 
 import type { Editor } from '../app/editor';
+import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
+import { PickTool } from '../tools/pick';
+import { drawAnnots } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
 import type { Shape } from '../core/geom';
 import { linetypeDef, patternLength } from '../core/linetypes';
@@ -25,6 +28,10 @@ export const COLORS = {
     relZero: '#ff4040',
     windowBox: '#4080ff',
     crossingBox: '#40c040',
+    full: '#5fd35f', // Fully constrained (SPEC 7.3)
+    conflict: '#ff4b4b',
+    redundant: '#ffa040',
+    pick: 'rgba(255,176,0,0.6)', // Picked by a constraint tool
 } as const;
 
 const CONSTRUCTION_DASH = [6, 4];
@@ -183,9 +190,20 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
     ctx.stroke();
 }
 
-export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): void {
+export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, now = Date.now()): void {
     const v = ed.view;
     const d = ed.drawing;
+    // Entities of flashing (refused) constraints are drawn red for a moment.
+    const flashEnts = new Set<number>();
+    const flashPts = new Set<number>();
+    for (const cid of ed.solve.flashing(now)) {
+        const c = d.constraint(cid);
+        if (!c) continue;
+        for (const e of constraintEntityRefs(c)) flashEnts.add(e);
+        for (const p of constraintPointRefs(c)) flashPts.add(p);
+    }
+    const picked = ed.tool instanceof PickTool ? ed.tool.pickedIds() : { entities: [], points: [] };
+    const pickedEnts = new Set(picked.entities);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, v.width, v.height);
@@ -202,6 +220,14 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): 
         const sel = ed.selection.has(e.id);
         const hov = ed.hover === e.id;
         const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
+        if (pickedEnts.has(e.id)) {
+            ctx.beginPath();
+            tracePath(ctx, v, s);
+            ctx.strokeStyle = COLORS.pick;
+            ctx.lineWidth = w + 5;
+            ctx.setLineDash([]);
+            ctx.stroke();
+        }
         if (sel) {
             ctx.beginPath();
             tracePath(ctx, v, s);
@@ -213,15 +239,24 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): 
         }
         ctx.beginPath();
         tracePath(ctx, v, s);
-        ctx.strokeStyle = effectiveColor(e, layer);
+        const state = ed.stateColors ? ed.solve.entityState(e.id) : 'free';
+        const flashing = flashEnts.has(e.id) || entityPointIds(e).some((p) => flashPts.has(p));
+        ctx.strokeStyle = flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
+            : state === 'full' ? COLORS.full : effectiveColor(e, layer);
         ctx.lineWidth = hov ? w + 1.5 : w;
         ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer), v.scale));
         ctx.stroke();
     }
+    for (const pid of picked.points) {
+        const p = d.point(pid);
+        if (p) nodes.push(p);
+    }
     drawNodes(ctx, v, nodes, ed.hoverNode);
+    drawAnnots(ctx, ed, ed.annots(), now);
 
     const tool = ed.tool;
-    if (tool) {
+    if (tool instanceof PickTool && ed.hoverNode) drawNodes(ctx, v, [ed.hoverNode], ed.hoverNode);
+    if (tool && !(tool instanceof PickTool)) {
         ctx.strokeStyle = COLORS.preview;
         ctx.lineWidth = 1;
         ctx.setLineDash([]);

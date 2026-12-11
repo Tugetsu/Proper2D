@@ -178,6 +178,9 @@ export class Drawing {
     get undoDepth(): number { return this.undoStack.length; }
     get redoDepth(): number { return this.redoStack.length; }
 
+    // Changes with every committed transaction, undo and redo (also at the undo limit).
+    get revision(): number { return this.currentSeq; }
+
     private get currentSeq(): number { return this.undoStack.at(-1)?.seq ?? this.baseSeq; }
     get dirty(): boolean { return this.currentSeq !== this.savedSeq; }
     // Identity of the current state: changes on commit, undo and redo.

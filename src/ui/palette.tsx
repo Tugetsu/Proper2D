@@ -1,4 +1,4 @@
-// Tool palette (right dock, SPEC 3): 16 category buttons; a category button shows the
+// Tool palette (left dock, SPEC 3): 16 category buttons; a category button shows the
 // last used tool of that category; clicking opens the category's sub-palette.
 
 import { useState } from 'preact/hooks';
@@ -22,8 +22,8 @@ export const CATEGORIES: Category[] = [
     { id: 'shape', label: 'Shape', tools: ['re'] },
     { id: 'text', label: 'Text', tools: [] },
     { id: 'image', label: 'Image', tools: [] },
-    { id: 'dimension', label: 'Dimension', tools: [] },
-    { id: 'constrain', label: 'Constrain', tools: [] },
+    { id: 'dimension', label: 'Dimension', tools: ['da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
+    { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx'] },
     { id: 'modify', label: 'Modify', tools: [] },
     { id: 'info', label: 'Info', tools: [] },
     { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },

@@ -120,10 +120,11 @@ describe('decimals and dock panels', () => {
     });
 
     it('panels reorder, collapse, and the layout is remembered', () => {
+        expect(ed.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
         ed.movePanel('layers', 'props');
-        expect(ed.panelOrder).toEqual(['layers', 'props']);
+        expect(ed.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
         ed.movePanel('layers', null);
-        expect(ed.panelOrder).toEqual(['props', 'layers']);
+        expect(ed.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
         const mem = new Map<string, string>();
         const store: KeyValueStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); } };
         keepLayout(ed, store);
@@ -134,14 +135,27 @@ describe('decimals and dock panels', () => {
         ed.changed();
         const ed2 = new Editor();
         loadLayout(ed2, store);
-        expect(ed2.panelOrder).toEqual(['layers', 'props']);
+        expect(ed2.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
         expect([...ed2.panelCollapsed]).toEqual(['props']);
         expect(ed2.docks.layers).toBe(false);
         expect(ed2.rightDockMin).toBe(true);
+        expect(ed2.solve.auto.hv).toBe(true);
+        ed.solve.auto.hv = false;
+        ed.showGlyphs = false;
+        ed.changed();
+        const ed2b = new Editor();
+        loadLayout(ed2b, store);
+        expect(ed2b.solve.auto.hv).toBe(false);
+        expect(ed2b.showGlyphs).toBe(false);
         mem.set(LAYOUT_KEY, '{broken');
         const ed3 = new Editor();
         loadLayout(ed3, store);
-        expect(ed3.panelOrder).toEqual(['props', 'layers']);
+        expect(ed3.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
+        // A layout saved before Phase 2 (two panels) gets the new panels at the end.
+        mem.set(LAYOUT_KEY, JSON.stringify({ order: ['layers', 'props'] }));
+        const ed4 = new Editor();
+        loadLayout(ed4, store);
+        expect(ed4.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
     });
 });
 
