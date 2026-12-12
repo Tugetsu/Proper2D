@@ -3,7 +3,11 @@
 // ("*varies*"). Geometry fields appear when all selected entities have the same type.
 
 import type { Drawing, Tx } from '../core/drawing';
-import { arcGeom, ENTITY_LABEL, lineAngle, P } from '../core/entities';
+import { arcGeom, ellShape, ENTITY_LABEL, lineAngle, P, splineNurbs } from '../core/entities';
+import { curveLength } from '../core/curve';
+import { ellSpecOf, setEllipse } from '../core/ellipse';
+import { nurbsLength } from '../core/nurbs';
+import { validFit } from '../core/spline';
 import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
@@ -36,6 +40,14 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
         { key: 'arclength', label: 'Length', readonly: true }],
     circle: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'radius', label: 'Radius' },
         { key: 'diameter', label: 'Diameter' }],
+    ellipse: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'ra', label: 'Major radius' },
+        { key: 'rb', label: 'Minor radius' }, { key: 'rot', label: 'Rotation' },
+        { key: 'arclength', label: 'Length', readonly: true }],
+    ellipseArc: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'ra', label: 'Major radius' },
+        { key: 'rb', label: 'Minor radius' }, { key: 'rot', label: 'Rotation' }, { key: 't0', label: 'Start parameter' },
+        { key: 't1', label: 'End parameter' }, { key: 'arclength', label: 'Length', readonly: true }],
+    spline: [{ key: 'degree', label: 'Degree', readonly: true }, { key: 'poles', label: 'Control points', readonly: true },
+        { key: 'fit', label: 'Fit points', readonly: true }, { key: 'length', label: 'Length', readonly: true }],
 };
 
 function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): string {
@@ -77,6 +89,27 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 default: return L(2 * e.r);
             }
         }
+        case 'ellipse':
+        case 'ellipseArc': {
+            const g = ellShape(d, e);
+            switch (key) {
+                case 'cx': return L(g.c.x);
+                case 'cy': return L(g.c.y);
+                case 'ra': return L(g.a);
+                case 'rb': return L(g.b);
+                case 'rot': return fmtDegPlain(norm(g.rot), prec);
+                case 't0': return fmtDegPlain(norm(g.t0), prec);
+                case 't1': return fmtDegPlain(norm(g.t0 + g.sweep), prec);
+                default: return L(curveLength(g));
+            }
+        }
+        case 'spline':
+            switch (key) {
+                case 'degree': return String(e.degree);
+                case 'poles': return String(e.poles.length);
+                case 'fit': return String(validFit(d, e)?.length ?? '-');
+                default: return L(nurbsLength(splineNurbs(d, e)));
+            }
         case 'polyline': {
             const m = /^v(\d+)([xy])$/.exec(key);
             if (m) {
@@ -87,7 +120,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
             if (sm) {
                 const i = Number(sm[1]) - 1;
                 const part = segPart(d, e, i);
-                return (part.k === 'seg' ? 'Line ' : 'Arc R' + L(part.r) + ' ') + L(partLength(part));
+                return (part.k === 'seg' ? 'Line ' : part.k === 'cubic' ? 'Bezier ' : 'Arc R' + L(part.r) + ' ') + L(partLength(part));
             }
             switch (key) {
                 case 'vertices': return String(e.v.length);
@@ -302,6 +335,21 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             if (m[2] === 'x') mv(pid, v, p.y); else mv(pid, p.x, v);
             return; // Arc segments next to it follow through the solver (the vertex is pinned)
         }
+        case 'ellipse':
+        case 'ellipseArc': {
+            const s = ellSpecOf(tx, e);
+            switch (key) {
+                case 'cx': setEllipse(tx, e, { ...s, c: { x: v, y: s.c.y } }); return;
+                case 'cy': setEllipse(tx, e, { ...s, c: { x: s.c.x, y: v } }); return;
+                case 'ra': setEllipse(tx, e, { ...s, a: v }); return;
+                case 'rb': setEllipse(tx, e, { ...s, b: v }); return;
+                case 'rot': setEllipse(tx, e, { ...s, rot: v * DEG }); return;
+                case 't0': if (e.type === 'ellipseArc') setEllipse(tx, e, { ...s, t0: v * DEG }); return;
+                case 't1': if (e.type === 'ellipseArc') setEllipse(tx, e, { ...s, t1: v * DEG }); return;
+            }
+            break;
+        }
+        case 'spline': break;
         case 'circle': {
             const c = P(d, e.c);
             switch (key) {

@@ -178,7 +178,7 @@ describe('constraints under transforms (SPEC 6)', () => {
         expect(planTransform(d, ids, scale(0.5)).exprDims).toEqual([]);
     });
 
-    it('mirror flips arcs and angle signs; circles refuse non-uniform scale; skew drops perpendicular', () => {
+    it('mirror flips arcs and angle signs; stretched arcs become ellipse arcs; skew drops perpendicular', () => {
         const d = editor().drawing;
         const [arc, l1, l2, ang] = d.transact('x', (tx) => {
             const c = tx.addPoint(0, 0);
@@ -194,7 +194,9 @@ describe('constraints under transforms (SPEC 6)', () => {
         if (after?.type === 'arc') expect(P(d, after.e).x).toBeCloseTo(-10, 12); // Old start (10,0) mirrored, now the end
         const ac = d.constraint(ang);
         expect(ac?.type === 'ang' && ac.sgn).toBe(-1);
-        expect(planTransform(d, [arc], scale(2, 1)).refused).toMatch(/uniformly/);
+        // Phase 7: a stretch turns the arc into an ellipse arc (keepCircles keeps it round).
+        expect(planTransform(d, [arc], scale(2, 1)).toEll).toEqual([arc]);
+        expect(planTransform(d, [arc], scale(2, 1), { keepCircles: true }).round).toEqual([arc]);
         const d2 = editor().drawing;
         const [p1, p2] = d2.transact('x', (tx) => {
             const a = line(tx, 0, 0, 10, 0), b = line(tx, 0, 5, 0, 15);

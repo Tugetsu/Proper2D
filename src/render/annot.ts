@@ -3,7 +3,8 @@
 // editor (hit testing), so what is clickable is what is drawn. No DOM: text widths use
 // a fixed per-character estimate of the monospace annotation font.
 
-import { arcGeom } from '../core/entities';
+import { arcGeom, entityShape } from '../core/entities';
+import { curveAt, type Cubic } from '../core/curve';
 import {
     constraintEntityRefs, constraintPointRefs, dimAnchor, isDim, measureDim, type Constraint, type DimConstraint,
 } from '../core/constraints';
@@ -31,7 +32,7 @@ export interface Annot {
 }
 
 export const GLYPH_TEXT: Readonly<Record<string, string>> = {
-    hor: 'H', ver: 'V', horp: 'H', verp: 'V', par: '//', perp: '\u22a5', tan: 'T', eq: '=', on: 'o', mid: 'M',
+    hor: 'H', ver: 'V', horp: 'H', verp: 'V', par: '//', perp: '\u22a5', tan: 'T', smooth: 'G1', eq: '=', on: 'o', mid: 'M',
     sym: 'S', symp: 'S', fix: 'F', fixent: 'F',
 };
 
@@ -86,6 +87,16 @@ function glyphPos(d: Drawing, v: View, eid: Id, n: number): Pt | null {
         const p = P(e.p);
         if (!p) return null;
         const s = v.toScreen(p);
+        return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y - GLYPH_OFF_PX };
+    }
+    if (e.type === 'ellipse' || e.type === 'ellipseArc' || e.type === 'spline') {
+        // At the middle of the curve (an ellipse: at 45 degrees).
+        const sh = entityShape(d, e);
+        const parts = sh.k === 'path' ? sh.parts : [];
+        const q = sh.k === 'ell' ? curveAt(sh, sh.t0 + (sh.sweep >= 2 * Math.PI - 1e-9 ? Math.PI / 4 : sh.sweep / 2))
+            : parts.length ? curveAt(parts[Math.floor(parts.length / 2)] as Cubic, parts.length % 2 ? 0.5 : 0) : null;
+        if (!q) return null;
+        const s = v.toScreen(q);
         return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y - GLYPH_OFF_PX };
     }
     const c = P(e.c);

@@ -5,13 +5,14 @@
 
 import type { GcsWrapper, SketchPrimitive } from '@salusoft89/planegcs';
 import {
-    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, type Constraint,
+    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, isDim, type Constraint,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
-import { arcGeom } from '../core/entities';
+import { arcGeom, ellShape, splineNurbs } from '../core/entities';
+import { domain, nurbsAt, type Nurbs } from '../core/nurbs';
 import { evalExpr, type ParamValues } from '../core/expr';
 import { MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
+import { entityPointIds, type EllipseArcEnt, type EllipseEnt, type Entity, type Id, type Pt } from '../core/types';
 
 const DEG = Math.PI / 180;
 
@@ -167,10 +168,25 @@ export function freeDof(d: Drawing, comp: Component): number {
     let n = 2 * comp.points.length;
     for (const id of comp.entities) {
         const e = d.geo(id);
-        if (e?.type === 'circle') n += 1;
+        if (e?.type === 'circle' || e?.type === 'ellipse') n += 1; // Radius / ratio
         else if (e?.type === 'arc') n -= 1;
+        else if (e?.type === 'ellipseArc') n -= 1; // Ratio, minus both ends on the ellipse
     }
     return n;
+}
+
+// Entity with a solved size: circle radius or ellipse ratio (CompResult.radii).
+export function withSize<E extends Readonly<Entity>>(e: E, v: number): E {
+    if (e.type === 'circle') return { ...e, r: v };
+    if (e.type === 'ellipse' || e.type === 'ellipseArc') return { ...e, ratio: v };
+    return e;
+}
+
+// Patch that writes a solved size (CompResult.radii value) to its entity.
+export function sizePatch(e: Readonly<Entity>, v: number): { r: number } | { ratio: number } | null {
+    if (e.type === 'circle') return { r: v };
+    if (e.type === 'ellipse' || e.type === 'ellipseArc') return { ratio: v };
+    return null;
 }
 
 // ---- primitives ----
@@ -179,10 +195,67 @@ const PID = (id: Id): string => 'p' + id;
 const EID = (id: Id): string => 'e' + id;
 
 function sharedEnd(a: Readonly<Entity>, b: Readonly<Entity>): Id | null {
-    const ends = (e: Readonly<Entity>): Id[] => (e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.s, e.e] : []);
-    const eb = ends(b);
-    for (const p of ends(a)) if (eb.includes(p)) return p;
+    const eb = curveEnds(b);
+    for (const p of curveEnds(a)) if (eb.includes(p)) return p;
     return null;
+}
+
+// Point that gives the tangent direction of a line or spline at its end v (the other
+// line end, the neighbouring pole).
+function handleAt(e: Readonly<Entity>, v: Id): Id | null {
+    if (e.type === 'line') return e.p1 === v ? e.p2 : e.p1;
+    if (e.type === 'spline') return e.poles[0] === v ? e.poles[1] ?? null : e.poles[e.poles.length - 2] ?? null;
+    return null;
+}
+
+// G1 joint at the shared end v: the tangent directions are parallel.
+//   line/spline + line/spline: v lies on the line through both handles
+//   line/spline + arc:         the handle direction is perpendicular to the radius at v
+//   arc + arc:                 both centers and v are collinear
+function smoothPrims(id: string, a: Readonly<Entity>, b: Readonly<Entity>, v: Id): SketchPrimitive[] {
+    const ha = handleAt(a, v), hb = handleAt(b, v);
+    if (ha !== null && hb !== null) return [{ id, type: 'point_on_line_ppp', p_id: PID(v), lp1_id: PID(ha), lp2_id: PID(hb) }];
+    const arcOf = (e: Readonly<Entity>): Id | null => (e.type === 'arc' ? e.c : null);
+    const ca = arcOf(a), cb = arcOf(b);
+    const h = ha ?? hb, c = ca ?? cb;
+    if (h !== null && c !== null) {
+        return [{ id, type: 'perpendicular_pppp', l1p1_id: PID(c), l1p2_id: PID(v), l2p1_id: PID(v), l2p2_id: PID(h) }];
+    }
+    if (ca !== null && cb !== null) return [{ id, type: 'point_on_line_ppp', p_id: PID(v), lp1_id: PID(ca), lp2_id: PID(cb) }];
+    return [];
+}
+
+// Free solver parameter (name prefix): pushed unfixed before the primitives (runOnce).
+const FREE = 'free:';
+
+// Parameter of the point on a NURBS nearest to q (sampled), as the start value of a point
+// on spline constraint.
+function nurbsParamNear(n: Nurbs, q: Pt): number {
+    const [u0, u1] = domain(n);
+    let best = u0, bd = Infinity;
+    for (let i = 0; i <= 400; i++) {
+        const u = u0 + (u1 - u0) * i / 400;
+        const p = nurbsAt(n, u);
+        const dd = Math.hypot(p.x - q.x, p.y - q.y);
+        if (dd < bd) {
+            bd = dd;
+            best = u;
+        }
+    }
+    return best;
+}
+
+// Knot vector as PlaneGCS wants it: distinct values with multiplicities.
+function knotMult(knots: readonly number[]): { knots: number[]; mult: number[] } {
+    const k: number[] = [], m: number[] = [];
+    for (const x of knots) {
+        if (k.length && Math.abs((k[k.length - 1] ?? 0) - x) < 1e-12) m[m.length - 1] = (m[m.length - 1] ?? 0) + 1;
+        else {
+            k.push(x);
+            m.push(1);
+        }
+    }
+    return { knots: k, mult: m };
 }
 
 function value(c: Readonly<Constraint>, values: ParamValues): number {
@@ -233,6 +306,9 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (shared !== null && a.type === 'arc' && b.type === 'arc') {
                 return [{ id, type: 'point_on_line_ppp', p_id: PID(b.c), lp1_id: PID(a.c), lp2_id: PID(shared) }];
             }
+            if (a.type === 'line' && (b.type === 'ellipse' || b.type === 'ellipseArc')) {
+                return [{ id, type: 'tangent_le', l_id: EID(a.id), e_id: EID(b.id) }];
+            }
             if (a.type === 'line' && b.type === 'circle') return [{ id, type: 'tangent_lc', l_id: EID(a.id), c_id: EID(b.id) }];
             if (a.type === 'line' && b.type === 'arc') return [{ id, type: 'tangent_la', l_id: EID(a.id), a_id: EID(b.id) }];
             if (a.type === 'circle' && b.type === 'circle') return [{ id, type: 'tangent_cc', c1_id: EID(a.id), c2_id: EID(b.id) }];
@@ -246,6 +322,23 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (e.type === 'line') return [{ id, type: 'point_on_line_pl', p_id: PID(c.p), l_id: EID(e.id) }];
             if (e.type === 'circle') return [{ id, type: 'point_on_circle', p_id: PID(c.p), c_id: EID(e.id) }];
             if (e.type === 'arc') return [{ id, type: 'point_on_arc', p_id: PID(c.p), a_id: EID(e.id) }];
+            if (e.type === 'ellipse' || e.type === 'ellipseArc') return [{ id, type: 'point_on_ellipse', p_id: PID(c.p), e_id: EID(e.id) }];
+            if (e.type === 'spline') {
+                const u = nurbsParamNear(splineNurbs(d, e), P(d, c.p));
+                return [
+                    { id: FREE + 'u' + c.id, type: 'param', value: u } as unknown as SketchPrimitive,
+                    { id, type: 'point_on_bspline', p_id: PID(c.p), b_id: EID(e.id), pointparam: FREE + 'u' + c.id },
+                ];
+            }
+            break;
+        }
+        case 'smooth': {
+            const a = ent(d, c.e1), b = ent(d, c.e2);
+            const v = sharedEnd(a, b);
+            if (v !== null) {
+                const out = smoothPrims(id, a, b, v);
+                if (out.length) return out;
+            }
             break;
         }
         case 'mid': {
@@ -258,8 +351,9 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
         case 'fix': return [];
         case 'fixent': {
             const e = ent(d, c.e);
-            // Points are fixed parameters; a circle also keeps its radius.
+            // Points are fixed parameters; a circle also keeps its radius, an ellipse its minor radius.
             if (e.type === 'circle') return [{ id, type: 'circle_radius', c_id: EID(e.id), radius: e.r }];
+            if (e.type === 'ellipse' || e.type === 'ellipseArc') return [radminFix(id, d, e)];
             return [];
         }
         case 'dist': return [{ id, type: 'p2p_distance', p1_id: PID(c.a), p2_id: PID(c.b), distance: value(c, values) }];
@@ -306,8 +400,21 @@ export interface BuildOptions {
     fixEntity?: Id; // Per-entity DOF test: fix this entity's points (and radius)
 }
 
+// Minor radius of an ellipse held at its current value.
+function radminFix(id: string, d: Drawing, e: Readonly<EllipseEnt | EllipseArcEnt>): SketchPrimitive {
+    const g = ellShape(d, e);
+    return { id, type: 'equal', param1: { o_id: EID(e.id), prop: 'radmin' }, param2: g.b };
+}
+
 export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opts: BuildOptions = {}): SketchPrimitive[] {
     const prims: SketchPrimitive[] = [];
+    // Splines are solver curves only when a point lies on them; otherwise their poles are
+    // plain points.
+    const onSplines = new Set<Id>();
+    for (const cid of comp.constraints) {
+        const c = d.constraint(cid);
+        if (c?.type === 'on' && d.geo(c.e)?.type === 'spline') onSplines.add(c.e);
+    }
     const fixed = new Set(comp.fixedPoints);
     const testEnt = opts.fixEntity !== undefined ? d.geo(opts.fixEntity) : undefined;
     if (testEnt) for (const p of entityPointIds(testEnt)) fixed.add(p);
@@ -329,6 +436,30 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
                 start_angle: g.a0, end_angle: g.a0 + g.sweep,
             });
             prims.push({ id: 'r' + id, type: 'arc_rules', a_id: EID(id) });
+        } else if (e.type === 'ellipse' || e.type === 'ellipseArc') {
+            // PlaneGCS ellipse: center, focus and minor radius. The stored major axis end m
+            // and an opposite end (auxiliary) are aligned to the major diameter.
+            const g = ellShape(d, e);
+            const u = { x: Math.cos(g.rot), y: Math.sin(g.rot) };
+            const fd = Math.sqrt(Math.max(0, g.a * g.a - g.b * g.b));
+            prims.push({ id: 'f' + id, type: 'point', x: g.c.x + u.x * fd, y: g.c.y + u.y * fd, fixed: false });
+            prims.push({ id: 'n' + id, type: 'point', x: g.c.x - u.x * g.a, y: g.c.y - u.y * g.a, fixed: false });
+            if (e.type === 'ellipse') {
+                prims.push({ id: EID(id), type: 'ellipse', c_id: PID(e.c), focus1_id: 'f' + id, radmin: g.b });
+            } else {
+                prims.push({
+                    id: EID(id), type: 'arc_of_ellipse', c_id: PID(e.c), focus1_id: 'f' + id, start_id: PID(e.s), end_id: PID(e.e),
+                    start_angle: g.t0, end_angle: g.t0 + g.sweep, radmin: g.b,
+                });
+                prims.push({ id: 'r' + id, type: 'arc_of_ellipse_rules', a_id: EID(id) });
+            }
+            prims.push({ id: 'm' + id, type: 'internal_alignment_ellipse_major_diameter', e_id: EID(id), p1_id: PID(e.m), p2_id: 'n' + id });
+        } else if (e.type === 'spline' && onSplines.has(id)) {
+            const km = knotMult(e.knots);
+            prims.push({
+                id: EID(id), type: 'bspline', pole_ids: e.poles.map(PID), weights: [...e.weights], knots: km.knots, mult: km.mult,
+                degree: e.degree, periodic: false,
+            });
         }
     }
     const all = d.constraints();
@@ -337,6 +468,7 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
         if (c) prims.push(...constraintPrims(d, c, values, all));
     }
     if (testEnt?.type === 'circle') prims.push({ id: 'tr', type: 'circle_radius', c_id: EID(testEnt.id), radius: testEnt.r });
+    if (testEnt && (testEnt.type === 'ellipse' || testEnt.type === 'ellipseArc')) prims.push(radminFix('tr', d, testEnt));
     (opts.drag ?? []).forEach((t, i) => {
         if (t.kind === 'point') {
             prims.push({ id: 't' + i + 'x', type: 'coordinate_x', p_id: PID(t.id), x: t.x, temporary: true });
@@ -368,13 +500,19 @@ interface Pass {
 
 function runOnce(gcs: GcsWrapper, prims: SketchPrimitive[]): Pass {
     gcs.clear_data();
-    gcs.push_primitives_and_params(prims);
+    // Free parameters (point on spline) first: constraints refer to them by name.
+    const free = prims.filter((p) => (p as { type: string }).type === 'param' && p.id.startsWith(FREE));
+    for (const p of free) gcs.push_sketch_param(p.id, (p as unknown as { value: number }).value, false);
+    gcs.push_primitives_and_params(prims.filter((p) => !free.includes(p)));
     const status = gcs.solve();
     gcs.apply_solution();
+    // The wrapper gives each B-spline separate, unconstrained start and end point
+    // parameters (4 values) that the drawing does not have.
+    const splineDof = 4 * prims.filter((p) => p.type === 'bspline').length;
     return {
         status,
-        out: gcs.sketch_index.get_primitives().map((p) => ({ ...p })),
-        dof: gcs.gcs.dof(),
+        out: [...free, ...gcs.sketch_index.get_primitives().map((p) => ({ ...p }))],
+        dof: gcs.gcs.dof() - splineDof,
         conflicting: gcs.get_gcs_conflicting_constraints(),
         redundant: gcs.get_gcs_redundant_constraints(),
     };
@@ -394,17 +532,29 @@ function degenerate(d: Drawing, comp: Component, points: Map<Id, Pt>, radii: Map
         if (e?.type === 'line' && len(e.p1, e.p2) < MIN_LENGTH) return 'line ' + id + ' would get zero length';
         if (e?.type === 'arc' && (len(e.c, e.s) < MIN_LENGTH || len(e.s, e.e) < MIN_LENGTH)) return 'arc ' + id + ' would collapse';
         if (e?.type === 'circle' && (radii.get(id) ?? e.r) < MIN_LENGTH) return 'circle ' + id + ' would get zero radius';
+        if (e && (e.type === 'ellipse' || e.type === 'ellipseArc')) {
+            if (len(e.c, e.m) * (radii.get(id) ?? e.ratio) < MIN_LENGTH) return 'ellipse ' + id + ' would collapse';
+            if (e.type === 'ellipseArc' && len(e.s, e.e) < MIN_LENGTH) return 'ellipse arc ' + id + ' would collapse';
+        }
     }
     return null;
 }
 
-function extract(out: SketchPrimitive[], comp: Component): { points: Map<Id, Pt>; radii: Map<Id, number>; finite: boolean } {
+// Solved free points and per-entity sizes: circle radius, ellipse ratio (minor radius over
+// the solved major radius |m - c|).
+function extract(d: Drawing, out: SketchPrimitive[], comp: Component): { points: Map<Id, Pt>; radii: Map<Id, number>; finite: boolean } {
     const free = new Set(comp.points);
     const points = new Map<Id, Pt>();
     const radii = new Map<Id, number>();
+    const radmin = new Map<Id, number>();
     let finite = true;
     for (const p of out) {
-        if (p.type === 'point') {
+        if (p.type === 'ellipse' || p.type === 'arc_of_ellipse') {
+            if (!(Number.isFinite(p.radmin) && p.radmin > 0)) finite = false;
+            radmin.set(Number(p.id.slice(1)), p.radmin);
+        } else if (p.type === 'point' && !p.id.startsWith('p')) {
+            continue; // Auxiliary point (ellipse focus, opposite axis end)
+        } else if (p.type === 'point') {
             const id = Number(p.id.slice(1));
             if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) finite = false;
             if (free.has(id)) points.set(id, { x: p.x, y: p.y });
@@ -414,6 +564,14 @@ function extract(out: SketchPrimitive[], comp: Component): { points: Map<Id, Pt>
         } else if (p.type === 'arc') {
             if (!(Number.isFinite(p.radius) && p.radius > 0)) finite = false;
         }
+    }
+    for (const [id, b] of radmin) {
+        const e = d.geo(id);
+        if (!e || (e.type !== 'ellipse' && e.type !== 'ellipseArc')) continue;
+        const c = points.get(e.c) ?? d.point(e.c), m = points.get(e.m) ?? d.point(e.m);
+        const a = c && m ? Math.hypot(m.x - c.x, m.y - c.y) : 0;
+        if (!(a > 0)) finite = false;
+        else radii.set(id, Math.min(1, b / a));
     }
     return { points, radii, finite };
 }
@@ -483,7 +641,7 @@ export class Solver {
         const conflicting = toConIds(r2.conflicting.length ? r2.conflicting : r1.conflicting);
         for (const id of this.frozenBroken(d, comp, values)) if (!conflicting.includes(id)) conflicting.push(id);
         const redundant = toConIds(r2.redundant).filter((id) => !conflicting.includes(id));
-        const ex = extract(r2.out, comp);
+        const ex = extract(d, r2.out, comp);
         const degen = ex.finite ? degenerate(d, comp, ex.points, ex.radii) : null;
         const ok = OK_STATUS(r2.status) && conflicting.length === 0 && ex.finite && degen === null;
         let error: string | null = null;
@@ -526,7 +684,7 @@ export class Solver {
                 out.push(cid);
                 continue;
             }
-            const ex = extract(r.out, mini);
+            const ex = extract(d, r.out, mini);
             const moved = [...ex.points].some(([id, q]) => {
                 const p0 = d.point(id);
                 return !p0 || Math.hypot(q.x - p0.x, q.y - p0.y) > FROZEN_EQ;
@@ -625,7 +783,7 @@ export class Solver {
                 return null;
             }
             const r = runOnce(this.gcs, prims);
-            const ex = extract(r.out, comp);
+            const ex = extract(d, r.out, comp);
             if (!OK_STATUS(r.status) || !ex.finite || degenerate(d, comp, ex.points, ex.radii)) return null;
             for (const [k, v] of ex.points) points.set(k, v);
             for (const [k, v] of ex.radii) radii.set(k, v);
@@ -648,7 +806,7 @@ class SolvedView {
                 if (prop === 'geo') return (id: Id) => {
                     const e = target.geo(id);
                     const rr = r.radii.get(id);
-                    return e?.type === 'circle' && rr !== undefined ? { ...e, r: rr } : e;
+                    return e && rr !== undefined ? withSize(e, rr) : e;
                 };
                 const v: unknown = Reflect.get(target, prop, recv);
                 return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;

@@ -46,9 +46,18 @@ function entityRec(e: Readonly<Entity>): Val {
     const geo = e as unknown as Record<string, number>; // Point keys are numeric ids by type definition
     for (const k of ENTITY_POINT_KEYS[e.type]) r[k] = geo[k] ?? null;
     if (e.type === 'circle') r['r'] = e.r;
+    if (e.type === 'ellipse' || e.type === 'ellipseArc') r['ratio'] = e.ratio;
+    if (e.type === 'spline') {
+        r['degree'] = e.degree;
+        r['poles'] = [...e.poles];
+        r['knots'] = [...e.knots];
+        r['weights'] = [...e.weights];
+        r['fit'] = e.fit ? e.fit.map((p): Val => [p.x, p.y]) : null;
+    }
     if (e.type === 'polyline') {
         r['v'] = [...e.v];
-        r['segs'] = e.segs.map((g): Val => (g.k === 'line' ? { id: g.id, k: 'line' } : { id: g.id, k: 'arc', c: g.c, ccw: g.ccw }));
+        r['segs'] = e.segs.map((g): Val => (g.k === 'line' ? { id: g.id, k: 'line' }
+            : g.k === 'arc' ? { id: g.id, k: 'arc', c: g.c, ccw: g.ccw } : { id: g.id, k: 'cubic', h1: g.h1, h2: g.h2 }));
         r['closed'] = e.closed;
     }
     // Attributes only when not default (diff-friendly, matches the SPEC example).

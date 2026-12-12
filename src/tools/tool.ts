@@ -50,6 +50,13 @@ export abstract class Tool {
     // Cursor moved (already snapped and restricted).
     move(p: Pt): void { this.cursor = p; }
 
+    // Press and drag (Bezier pen): press() at the snapped point returns true to take the
+    // drag; dragTo() follows the raw cursor; release() ends it (dragged: moved beyond the
+    // click slop). A tool that takes the press gets no point() for that click.
+    press(_p: Pt): boolean { return false; }
+    dragTo(_p: Pt): void { /* Default: no drag */ }
+    release(_p: Pt, _dragged: boolean): void { /* Default: no drag */ }
+
     // A plain number was typed. Return false when the tool has no use for it.
     value(_v: number): boolean { return false; }
 

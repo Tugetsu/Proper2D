@@ -496,6 +496,30 @@
                                                 "type": "boolean"
                                             }
                                         }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "id",
+                                            "k",
+                                            "h1",
+                                            "h2"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "k": {
+                                                "const": "cubic"
+                                            },
+                                            "h1": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "h2": {
+                                                "$ref": "#/$defs/id"
+                                            }
+                                        }
                                     }
                                 ]
                             }
@@ -512,6 +536,174 @@
                             "v",
                             "segs",
                             "closed",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "m",
+                        "ratio"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "ellipse"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "m": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "ratio": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "m",
+                            "ratio",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "m",
+                        "ratio",
+                        "s",
+                        "e"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "ellipseArc"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "m": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "ratio": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                        },
+                        "s": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "m",
+                            "ratio",
+                            "s",
+                            "e",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "degree",
+                        "poles",
+                        "knots",
+                        "weights",
+                        "fit"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "spline"
+                        },
+                        "degree": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "poles": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": {
+                                "$ref": "#/$defs/id"
+                            }
+                        },
+                        "knots": {
+                            "type": "array",
+                            "minItems": 4,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "weights": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                            }
+                        },
+                        "fit": {
+                            "oneOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "type": "array",
+                                    "minItems": 2,
+                                    "items": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": 2,
+                                        "items": {
+                                            "type": "number"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "degree",
+                            "poles",
+                            "knots",
+                            "weights",
+                            "fit",
                             "color",
                             "linetype",
                             "lineweight",
@@ -627,6 +819,7 @@
                         "type": {
                             "enum": [
                                 "tan",
+                                "smooth",
                                 "eq"
                             ]
                         },

@@ -7,6 +7,7 @@
 //   segments) gets its equal-length and midpoint constraints disabled.
 // No DOM.
 
+import { closestParam, splitCubic, type Cubic } from './curve';
 import { arcGeom, P } from './entities';
 import type { NewSeg, Tx } from './drawing';
 import { add, angleTo, circleCircle, cross, dist, lineCircle, lineLine, mul, polar, sub } from './geom';
@@ -22,7 +23,7 @@ export function polyOf(tx: Tx, id: Id): Readonly<PolylineEnt> {
 }
 
 const keepSeg = (g: PolySeg): NewSeg => ({ ...g });
-const flipSeg = (g: PolySeg): NewSeg => (g.k === 'arc' ? { ...g, ccw: !g.ccw } : { ...g });
+const flipSeg = (g: PolySeg): NewSeg => (g.k === 'arc' ? { ...g, ccw: !g.ccw } : g.k === 'cubic' ? { ...g, h1: g.h2, h2: g.h1 } : { ...g });
 
 function rebuild(tx: Tx, e: Readonly<PolylineEnt>, v: Id[], segs: NewSeg[], closed: boolean): void {
     if (v.length < 2) throw new Error('A polyline needs at least 2 vertices');
@@ -130,7 +131,12 @@ export function explodePolylines(tx: Tx, ids: Iterable<Id>): Id[] {
         const made: Id[] = [];
         for (const { g, a, b } of parts) {
             if (g.k === 'line') made.push(tx.addEntity({ ...attrs, type: 'line', p1: a, p2: b }, g.id));
-            else made.push(tx.addEntity({ ...attrs, type: 'arc', c: g.c, s: g.ccw ? a : b, e: g.ccw ? b : a }, g.id));
+            else if (g.k === 'cubic') {
+                made.push(tx.addEntity({
+                    ...attrs, type: 'spline', degree: 3, poles: [a, g.h1, g.h2, b], knots: [0, 0, 0, 0, 1, 1, 1, 1],
+                    weights: [1, 1, 1, 1], fit: null,
+                }, g.id));
+            } else made.push(tx.addEntity({ ...attrs, type: 'arc', c: g.c, s: g.ccw ? a : b, e: g.ccw ? b : a }, g.id));
         }
         // Fix entity on the polyline: each new entity is fixed.
         for (const f of fixes) {
@@ -292,11 +298,15 @@ export function insertNode(tx: Tx, id: Id, i: number, p: Pt): Id {
     if (!g) throw new Error('Polyline ' + id + ' has no segment ' + (i + 1));
     const part = segPart(d, e, i);
     let q: Pt;
+    let halves: [Cubic, Cubic] | null = null;
     if (part.k === 'seg') {
         const ab = sub(part.b, part.a);
         const l2 = ab.x * ab.x + ab.y * ab.y;
         const t = l2 > 0 ? ((p.x - part.a.x) * ab.x + (p.y - part.a.y) * ab.y) / l2 : 0;
         q = add(part.a, mul(ab, Math.min(1, Math.max(0, t))));
+    } else if (part.k === 'cubic') {
+        halves = splitCubic(part, closestParam(part, p)); // Same curve, two Bezier pieces
+        q = halves[0].p3;
     } else {
         const ang = angleTo(part.c, p);
         q = polar(part.c, part.r, ang);
@@ -306,12 +316,19 @@ export function insertNode(tx: Tx, id: Id, i: number, p: Pt): Id {
         b)) <= MIN_LENGTH) throw new Error('The new node is on a vertex');
     const nv = tx.addPoint(q.x, q.y);
     let second: NewSeg = { k: 'line' };
+    let first: NewSeg = keepSeg(g);
     if (g.k === 'arc') {
         const c = P(d, g.c);
         second = { k: 'arc', c: tx.addPoint(c.x, c.y), ccw: g.ccw };
+    } else if (g.k === 'cubic' && halves) {
+        const [h, k] = halves;
+        tx.movePoint(g.h1, h.p1.x, h.p1.y);
+        tx.movePoint(g.h2, h.p2.x, h.p2.y);
+        first = { ...g };
+        second = { k: 'cubic', h1: tx.addPoint(k.p1.x, k.p1.y), h2: tx.addPoint(k.p2.x, k.p2.y) };
     }
     const v = [...e.v.slice(0, i + 1), nv, ...e.v.slice(i + 1)];
-    const segs = [...e.segs.slice(0, i + 1).map(keepSeg), second, ...e.segs.slice(i + 1).map(keepSeg)];
+    const segs = [...e.segs.slice(0, i).map(keepSeg), first, second, ...e.segs.slice(i + 1).map(keepSeg)];
     rebuild(tx, e, v, segs, e.closed);
     if (g.k === 'line') disableLengthCons(tx, [g.id]);
     return nv;

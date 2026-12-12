@@ -4,7 +4,7 @@
 
 import { arcGeom } from './entities';
 import { angleTo, dist, projectOnLine } from './geom';
-import type { Entity, Id, Pt } from './types';
+import { entityPointIds, type Entity, type Id, type Pt } from './types';
 
 export interface DimFields {
     expr: string; // Value expression: mm, or degrees for 'ang'
@@ -16,9 +16,10 @@ export type GeoConstraint =
     | { id: Id; disabled?: boolean; type: 'hor' | 'ver'; l: Id } // Line horizontal / vertical
     | { id: Id; disabled?: boolean; type: 'horp' | 'verp'; a: Id; b: Id } // Two points level / plumb
     | { id: Id; disabled?: boolean; type: 'par' | 'perp'; l1: Id; l2: Id }
-    | { id: Id; disabled?: boolean; type: 'tan'; e1: Id; e2: Id } // Line/circle/arc pairs (not two lines)
+    | { id: Id; disabled?: boolean; type: 'tan'; e1: Id; e2: Id } // Line/circle/arc pairs (not two lines), line-ellipse
+    | { id: Id; disabled?: boolean; type: 'smooth'; e1: Id; e2: Id } // G1 joint of two curves sharing an end point
     | { id: Id; disabled?: boolean; type: 'eq'; e1: Id; e2: Id } // Equal length (lines) or radius (circles/arcs)
-    | { id: Id; disabled?: boolean; type: 'on'; p: Id; e: Id } // Point on line/circle/arc
+    | { id: Id; disabled?: boolean; type: 'on'; p: Id; e: Id } // Point on line/circle/arc/ellipse/spline
     | { id: Id; disabled?: boolean; type: 'mid'; p: Id; l: Id } // Point at the middle of a line
     | { id: Id; disabled?: boolean; type: 'sym'; a: Id; b: Id; l: Id } // a, b symmetric about line l
     | { id: Id; disabled?: boolean; type: 'symp'; a: Id; b: Id; p: Id } // a, b symmetric about point p
@@ -50,21 +51,21 @@ export const isDim = (c: Readonly<Constraint>): c is DimConstraint => DIM_TYPES.
 
 export const CONSTRAINT_LABEL: Readonly<Record<ConstraintType, string>> = {
     hor: 'Horizontal', ver: 'Vertical', horp: 'Horizontal', verp: 'Vertical', par: 'Parallel', perp: 'Perpendicular',
-    tan: 'Tangent', eq: 'Equal', on: 'Point on object', mid: 'Midpoint', sym: 'Symmetric', symp: 'Symmetric',
+    tan: 'Tangent', smooth: 'Smooth joint', eq: 'Equal', on: 'Point on object', mid: 'Midpoint', sym: 'Symmetric', symp: 'Symmetric',
     fix: 'Fix', fixent: 'Fix entity', dist: 'Distance', hdist: 'Horizontal distance', vdist: 'Vertical distance',
     pldist: 'Point-line distance', lldist: 'Line-line distance', rad: 'Radius', dia: 'Diameter', ang: 'Angle',
 };
 
 // Field names in file key order: point refs, then entity refs (per type).
 export const CONSTRAINT_POINT_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
-    hor: [], ver: [], horp: ['a', 'b'], verp: ['a', 'b'], par: [], perp: [], tan: [], eq: [], on: ['p'], mid: ['p'],
+    hor: [], ver: [], horp: ['a', 'b'], verp: ['a', 'b'], par: [], perp: [], tan: [], smooth: [], eq: [], on: ['p'], mid: ['p'],
     sym: ['a', 'b'], symp: ['a', 'b', 'p'], fix: ['p'], fixent: [], dist: ['a', 'b'], hdist: ['a', 'b'],
     vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [],
 };
 
 export const CONSTRAINT_ENTITY_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: ['l'], ver: ['l'], horp: [], verp: [], par: ['l1', 'l2'], perp: ['l1', 'l2'], tan: ['e1', 'e2'],
-    eq: ['e1', 'e2'], on: ['e'], mid: ['l'], sym: ['l'], symp: [], fix: [], fixent: ['e'], dist: [], hdist: [],
+    smooth: ['e1', 'e2'], eq: ['e1', 'e2'], on: ['e'], mid: ['l'], sym: ['l'], symp: [], fix: [], fixent: ['e'], dist: [], hdist: [],
     vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'],
 };
 
@@ -94,7 +95,18 @@ export interface GeoSource {
     geo(id: Id): Readonly<Entity> | undefined; // Entity or polyline segment view
 }
 
-type Kind = 'line' | 'curve' | 'lcc' | 'any'; // lcc = line, circle or arc
+// lcc = line, circle or arc; tan = lcc or ellipse (arc); on = tan or spline; joint = line, arc or spline
+type Kind = 'line' | 'curve' | 'lcc' | 'tan' | 'on' | 'joint' | 'any';
+
+const isEll = (e: Readonly<Entity>): boolean => e.type === 'ellipse' || e.type === 'ellipseArc';
+
+// End points of an open curve (line, arc, spline), for joints.
+export function curveEnds(e: Readonly<Entity>): Id[] {
+    if (e.type === 'line') return [e.p1, e.p2];
+    if (e.type === 'arc' || e.type === 'ellipseArc') return [e.s, e.e];
+    if (e.type === 'spline') return [e.poles[0] ?? 0, e.poles[e.poles.length - 1] ?? 0];
+    return [];
+}
 
 function kindOk(e: Readonly<Entity> | undefined, k: Kind): boolean {
     if (!e) return false;
@@ -102,6 +114,9 @@ function kindOk(e: Readonly<Entity> | undefined, k: Kind): boolean {
         case 'line': return e.type === 'line';
         case 'curve': return e.type === 'circle' || e.type === 'arc';
         case 'lcc': return e.type === 'line' || e.type === 'circle' || e.type === 'arc';
+        case 'tan': return kindOk(e, 'lcc') || isEll(e);
+        case 'on': return kindOk(e, 'tan') || e.type === 'spline';
+        case 'joint': return e.type === 'line' || e.type === 'arc' || e.type === 'spline';
         case 'any': return true;
     }
 }
@@ -109,7 +124,7 @@ function kindOk(e: Readonly<Entity> | undefined, k: Kind): boolean {
 // Entity kinds each constraint type accepts, per entity key.
 const ENTITY_KINDS: Readonly<Record<ConstraintType, readonly Kind[]>> = {
     hor: ['line'], ver: ['line'], horp: [], verp: [], par: ['line', 'line'], perp: ['line', 'line'],
-    tan: ['lcc', 'lcc'], eq: ['lcc', 'lcc'], on: ['lcc'], mid: ['line'], sym: ['line'], symp: [], fix: [],
+    tan: ['tan', 'tan'], smooth: ['joint', 'joint'], eq: ['lcc', 'lcc'], on: ['on'], mid: ['line'], sym: ['line'], symp: [], fix: [],
     fixent: ['any'], dist: [], hdist: [], vdist: [], pldist: ['line'], lldist: ['line', 'line'], rad: ['curve'],
     dia: ['curve'], ang: ['line', 'line'],
 };
@@ -131,12 +146,19 @@ export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string
     if (ents.length === 2 && ents[0] === ents[1]) return name + ': uses the same entity twice';
     const e1 = d.geo(ents[0] ?? 0), e2 = d.geo(ents[1] ?? 0);
     if (c.type === 'tan' && e1?.type === 'line' && e2?.type === 'line') return name + ': two lines cannot be tangent';
+    if (c.type === 'tan' && e1 && e2 && (isEll(e1) || isEll(e2)) && e1.type !== 'line' && e2.type !== 'line') {
+        return name + ': an ellipse can be tangent to a line only';
+    }
+    if (c.type === 'smooth' && e1 && e2) {
+        const b = curveEnds(e2);
+        if (!curveEnds(e1).some((p) => b.includes(p))) return name + ': the two curves must share an end point';
+    }
     if (c.type === 'eq' && e1 && e2 && (e1.type === 'line') !== (e2.type === 'line')) {
         return name + ': equal needs two lines or two circles/arcs';
     }
     if ((c.type === 'on' || c.type === 'mid' || c.type === 'pldist') && e1) {
         // A point of the entity itself cannot be on it / its own midpoint.
-        const own = e1.type === 'line' ? [e1.p1, e1.p2] : e1.type === 'arc' ? [e1.s, e1.e, e1.c] : e1.type === 'circle' ? [e1.c] : [];
+        const own = entityPointIds(e1);
         if (own.includes(field(c, 'p'))) return name + ': point belongs to entity ' + e1.id;
     }
     if (isDim(c)) {

@@ -371,6 +371,41 @@ Append-only. Format: date - question - decision - reason.
   disabled the new dimension or an older H/V as "conflicting" - the new-wins rule now never
   treats constraints of the same transaction as older, and ignores redundancy that only
   pinned points cause (judged again after the solve, as before) - Claude (bug fix).
+- 2026-12-13 - Phase 7: which key keeps circles circles while stretching (Shift, Alt and
+  Ctrl are taken)? - hold Shift+Alt while dragging; without it a stretch turns circles and
+  arcs into ellipses and ellipse arcs. Typed W / H values always make ellipses - owner.
+- 2026-12-13 - Phase 7 fonts - install opentype.js and bundle Liberation Sans / Serif /
+  Mono, DejaVu Sans and the Hershey .jhf set from their official sources, each with its
+  license file, listed in THIRD_PARTY.md - owner.
+- 2026-12-13 - Ellipse storage and solving - center and major axis end are solver points,
+  plus the ratio minor / major (<= 1; a larger second radius swaps the axes). PlaneGCS
+  sees an ellipse with an auxiliary focus and an auxiliary opposite axis end aligned to
+  the major diameter (the point-alignment pair gave one equation only) - Claude, Phase 7.
+- 2026-12-13 - Spline storage - clamped NURBS (degree, knots, weights fixed; poles are
+  solver points) plus optional fit points as plain coordinates. Fit points count only
+  while they still produce the poles: once a pole is moved on its own (drag, solver) the
+  spline is a control-point spline and NI / NA / NR refuse it - Claude, Phase 7.
+- 2026-12-13 - Splines in the solver - sent as PlaneGCS B-splines only when a point lies
+  on them; otherwise their poles are plain points. The wrapper adds 4 unconstrained
+  end-point values per B-spline, which are taken off the DOF count - Claude, Phase 7.
+- 2026-12-13 - Smooth joint (G1, KG) - a constraint on two curves (lines, arcs, splines,
+  Bezier segments) sharing an end point: handle - node - handle collinear, handle
+  perpendicular to the radius, or both centers and the node collinear. Like tangency it
+  does not choose the side (a cusp also fits); the Bezier pen adds it at smooth nodes
+  (option) - Claude, Phase 7.
+- 2026-12-13 - Tangent with an ellipse - line and ellipse (arc) only (PlaneGCS tangent_le);
+  circle-ellipse and ellipse-ellipse tangency are refused with a message - Claude, Phase 7.
+- 2026-12-13 - Stretch details - polylines with arc segments are still refused (there is
+  no elliptic polyline segment). Constraints on a circle turned ellipse that no longer
+  fit (radius, diameter, equal, tangent to a non-line, smooth) are deleted after the
+  constraints question; with Shift+Alt the radius takes the mean scale sqrt(|det|), the
+  center follows and arc ends move onto the new circle - Claude, Phase 7.
+- 2026-12-13 - Trim, extend, offset, fillet and chamfer on ellipses, splines and Bezier
+  segments - not in Phase 7 (they report the entity cannot be cut); clip to rectangle
+  keeps or removes such curves whole - Claude, Phase 7 (later phase if wanted).
+- 2026-12-13 - Tool codes without a QCAD equivalent - BP Bezier pen, KG smooth joint. EP
+  takes a typed number at the third step as the ratio (QCAD); a point gives the other
+  radius - Claude, Phase 7.
 
 ## To verify before use
 

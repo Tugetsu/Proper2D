@@ -5,9 +5,11 @@ import {
     constraintEntityRefs, constraintPointRefs, isDim, type Constraint, type NewConstraint,
 } from './constraints';
 import type { Drawing, Tx } from './drawing';
+import { affineEll, curveAt, type Ell } from './curve';
+import { arcGeom, ellShape, P } from './entities';
 import type { Shape } from './geom';
 import { TRANSFORM_EPS } from './tolerance';
-import { entityPointIds, type Id, type Pt } from './types';
+import { entityPointIds, type Entity, type Id, type Pt } from './types';
 
 export interface Affine {
     a: number;
@@ -140,13 +142,21 @@ export interface TransformPlan {
     refused: string | null; // The transform cannot be done at all (reason)
     flipArcs: boolean; // Mirror: arcs swap start and end
     k: number; // Uniform scale factor (radii)
+    similarity: boolean;
+    toEll: Id[]; // Stretch: circles and arcs that become ellipses and ellipse arcs
+    round: Id[]; // Stretch with "keep circles": circles and arcs that stay round
+    removed: Id[]; // Constraints that no longer fit a circle turned ellipse (radius, equal, ...)
+}
+
+export interface PlanOptions {
+    keepCircles?: boolean; // Stretch / skew keeps circles and arcs round (Shift+Alt, owner 2026-12-13)
 }
 
 const PLAIN = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
 const fmt = (v: number): string => String(Number(v.toPrecision(12)));
 
 // Plan the transform of these entities: which constraints stay, change or must go.
-export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<Affine>): TransformPlan {
+export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<Affine>, opts: PlanOptions = {}): TransformPlan {
     const kind = classify(m);
     const ents = new Set<Id>();
     for (const id of entityIds) if (d.entity(id)) ents.add(id);
@@ -160,17 +170,41 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
     }
     const plan: TransformPlan = {
         entities: [...ents], points: [...pts], replace: [], scaled: [], exprDims: [], dropOrient: [], dropOther: [],
-        linking: [], refused: null, flipArcs: kind.mirrored, k: kind.k,
+        linking: [], refused: null, flipArcs: kind.mirrored, k: kind.k, similarity: kind.similarity, toEll: [], round: [],
+        removed: [],
     };
     if (!kind.similarity) {
         for (const id of ents) {
             const e = d.entity(id);
-            if (e?.type === 'circle' || e?.type === 'arc' || (e?.type === 'polyline' && e.segs.some((g) => g.k === 'arc'))) {
-                plan.refused = 'Circles and arcs can only be scaled uniformly (no stretch or skew)';
+            if (e?.type === 'polyline' && e.segs.some((g) => g.k === 'arc')) {
+                plan.refused = 'Polylines with arc segments can only be scaled uniformly (no stretch or skew)';
                 return plan;
             }
+            if (e?.type === 'circle' || e?.type === 'arc') (opts.keepCircles ? plan.round : plan.toEll).push(id);
         }
     }
+    const toEll = new Set(plan.toEll);
+    // Kinds after the transform: an ellipse (arc) for converted circles and arcs.
+    const kindOf = (id: Id): string | undefined => (toEll.has(id) ? 'ellipse' : d.geo(id)?.type);
+    const ellLike = (id: Id): boolean => ['ellipse', 'ellipseArc'].includes(kindOf(id) ?? '');
+    // Constraints on a converted circle that do not fit an ellipse are removed.
+    for (const c of d.constraints()) {
+        const ce = constraintEntityRefs(c);
+        if (!ce.some((e) => toEll.has(e))) continue;
+        const fits = c.type === 'on' || c.type === 'fixent'
+            || (c.type === 'tan' && ce.every((e) => kindOf(e) === 'line' || ellLike(e)));
+        if (!fits) plan.removed.push(c.id);
+    }
+    // Affine maps keep these when no circle has to stay round: a point on a curve, line
+    // tangent to an ellipse, smooth joint of lines and splines.
+    const affineKeeps = (c: Readonly<Constraint>): boolean => {
+        const ce = constraintEntityRefs(c);
+        const kinds = ce.map(kindOf);
+        if (c.type === 'on') return ['line', 'ellipse', 'ellipseArc', 'spline'].includes(kinds[0] ?? '');
+        if (c.type === 'tan') return ce.every((e) => kindOf(e) === 'line' || ellLike(e));
+        if (c.type === 'smooth') return kinds.every((k) => k === 'line' || k === 'spline');
+        return false;
+    };
     const scaleDim = (c: Readonly<Constraint>, f: number, replaceWith?: NewConstraint): void => {
         if (!isDim(c) || !c.driving || Math.abs(f - 1) < TRANSFORM_EPS) {
             if (replaceWith) plan.replace.push({ id: c.id, c: replaceWith });
@@ -185,7 +219,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         else plan.scaled.push({ id: c.id, expr });
     };
     for (const c of d.constraints()) {
-        if (c.disabled) continue;
+        if (c.disabled || plan.removed.includes(c.id)) continue;
         const cp = constraintPointRefs(c);
         const ce = constraintEntityRefs(c);
         const involved = new Set(cp);
@@ -209,7 +243,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             continue;
         }
         if (kind.similarity ? !SIMILAR_OK.has(c.type) : !AFFINE_OK.has(c.type)) {
-            if (c.type === 'on' && d.geo(c.e)?.type === 'line') continue; // Point on a line: affine invariant
+            if (!kind.similarity && affineKeeps(c)) continue;
             if (!ref) plan.dropOther.push(c.id);
             continue;
         }
@@ -261,7 +295,7 @@ export interface TransformChoices {
 // What the plan needs the user to accept (empty: nothing to ask).
 export function planQuestions(p: TransformPlan): { scaleDims: number; drop: number } {
     return { scaleDims: p.scaled.length + p.replace.filter((r) => isDimNew(r.c)).length, drop: p.dropOrient.length
-        + p.dropOther.length };
+        + p.dropOther.length + p.removed.length };
 }
 
 // Apply a plan in a transaction. Constraints that cannot follow are disabled (kept in
@@ -276,6 +310,16 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
     if (q.scaleDims && !ch.scaleDims) throw new Error('Scaling changes ' + q.scaleDims + ' driving dimension value(s)');
     if (q.drop && !ch.drop) throw new Error(q.drop + ' constraint(s) cannot follow this transform');
     const d = tx.drawing;
+    // Curve geometry before the points move (ellipses, converted and round circles / arcs).
+    const before = new Map<Id, Ell>();
+    for (const id of [...plan.entities]) {
+        const e = d.entity(id);
+        if (e) {
+            const g = ellOf(d, e);
+            if (g) before.set(id, g);
+        }
+    }
+    for (const id of plan.removed) tx.removeConstraint(id);
     const off = [...plan.dropOrient, ...plan.dropOther, ...(ch.dropLinking ? plan.linking : [])];
     for (const id of off) tx.updateConstraint(id, { disabled: true });
     for (const r of plan.replace) tx.replaceConstraint(r.id, r.c);
@@ -286,8 +330,52 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
         const q2 = apply(m, p);
         tx.movePoint(id, q2.x, q2.y);
     }
+    const f = (p: Pt): Pt => apply(m, p);
+    const toEll = new Set(plan.toEll), round = new Set(plan.round);
     for (const id of plan.entities) {
         const e = d.entity(id);
+        const g0 = before.get(id);
+        if (e && g0 && (toEll.has(id) || ((e.type === 'ellipse' || e.type === 'ellipseArc') && !plan.similarity))) {
+            // The image of an ellipse (or circle) is an ellipse: new major axis end and ratio.
+            const g = affineEll(g0, f);
+            const me = { x: g.c.x + g.a * Math.cos(g.rot), y: g.c.y + g.a * Math.sin(g.rot) };
+            const ratio = g.b / g.a;
+            const swap = plan.flipArcs;
+            if (e.type === 'circle') {
+                tx.replaceEntity(id, { type: 'ellipse', c: e.c, m: tx.addPoint(me.x, me.y), ratio });
+            } else if (e.type === 'arc') {
+                tx.replaceEntity(id, { type: 'ellipseArc', c: e.c, m: tx.addPoint(me.x, me.y), ratio, s: swap ? e.e : e.s,
+                    e: swap ? e.s : e.e });
+            } else if (e.type === 'ellipse' || e.type === 'ellipseArc') {
+                tx.movePoint(e.m, me.x, me.y);
+                tx.updateEntity(id, swap && e.type === 'ellipseArc' ? { ratio, s: e.e, e: e.s } : { ratio });
+            }
+            if (e.type === 'arc' || e.type === 'ellipseArc') {
+                // The ends are the images of the old ends (on the new ellipse).
+                const ps = curveAt(g, g.t0), pe = curveAt(g, g.t0 + g.sweep);
+                tx.movePoint(swap ? e.e : e.s, ps.x, ps.y);
+                tx.movePoint(swap ? e.s : e.e, pe.x, pe.y);
+            }
+            continue;
+        }
+        if (e && g0 && round.has(id)) {
+            // Kept round: the center follows, the radius takes the mean scale sqrt(|det|).
+            const c = f(g0.c), r = g0.a * plan.k;
+            if (e.type === 'circle') tx.updateEntity(id, { r });
+            if (e.type === 'arc') {
+                const at = (q: Pt): Pt => {
+                    const v = f(q), l = Math.hypot(v.x - c.x, v.y - c.y) || 1;
+                    return { x: c.x + (v.x - c.x) * r / l, y: c.y + (v.y - c.y) * r / l };
+                };
+                const ps = at(curveAt(g0, g0.t0)), pe = at(curveAt(g0, g0.t0 + g0.sweep));
+                tx.movePoint(plan.flipArcs ? e.e : e.s, ps.x, ps.y);
+                tx.movePoint(plan.flipArcs ? e.s : e.e, pe.x, pe.y);
+                if (plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
+            }
+            continue;
+        }
+        if (e?.type === 'spline' && e.fit) tx.updateEntity(id, { fit: e.fit.map(f) });
+        if (e?.type === 'ellipseArc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
         if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
         if (e?.type === 'arc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
         if (e?.type === 'polyline' && plan.flipArcs && e.segs.some((g) => g.k === 'arc')) {
@@ -306,6 +394,17 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
     return off;
 }
 
+// Circle, arc or ellipse geometry as an ellipse (null for other entities).
+function ellOf(d: Drawing, e: Readonly<Entity>): Ell | null {
+    if (e.type === 'circle') return { k: 'ell', c: P(d, e.c), a: e.r, b: e.r, rot: 0, t0: 0, sweep: 2 * Math.PI };
+    if (e.type === 'arc') {
+        const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+        return { k: 'ell', c: g.c, a: g.r, b: g.r, rot: 0, t0: g.a0, sweep: g.sweep };
+    }
+    if (e.type === 'ellipse' || e.type === 'ellipseArc') return ellShape(d, e);
+    return null;
+}
+
 // Shape under a transform (previews). Circles and arcs use the uniform factor sqrt(|det|).
 export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>): Shape {
     switch (s.k) {
@@ -319,9 +418,12 @@ export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>): Shape {
             const start = det(m) < 0 ? p1 : p0;
             return { k: 'arc', c, r: s.r * Math.sqrt(Math.abs(det(m))), a0: Math.atan2(start.y - c.y, start.x - c.x), sweep: s.sweep };
         }
+        case 'ell': return affineEll(s, (p) => apply(m, p));
+        case 'cubic': return { k: 'cubic', p0: apply(m, s.p0), p1: apply(m, s.p1), p2: apply(m, s.p2), p3: apply(m, s.p3) };
         case 'path': return {
             k: 'path', closed: s.closed, parts: s.parts.map((q) => {
                 if (q.k === 'seg') return { k: 'seg', a: apply(m, q.a), b: apply(m, q.b) };
+                if (q.k === 'cubic') return { k: 'cubic', p0: apply(m, q.p0), p1: apply(m, q.p1), p2: apply(m, q.p2), p3: apply(m, q.p3) };
                 const t = transformShape({ k: 'arc', c: q.c, r: q.r, a0: q.a0, sweep: q.sweep }, m);
                 return t.k === 'arc' ? { ...t, rev: det(m) < 0 ? !q.rev : q.rev } : t as never;
             }),

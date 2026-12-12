@@ -6,6 +6,7 @@ import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
+import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
 import { linetypeDef } from '../core/linetypes';
 import { entityPointIds, segView, type Pt } from '../core/types';
@@ -73,6 +74,20 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
             ctx.arc(c.x, c.y, r, -s.a0, -(s.a0 + s.sweep), true);
             break;
         }
+        case 'ell': {
+            // Canvas ellipse with rotation -rot and angles -t (screen Y is flipped).
+            const c = v.toScreen(s.c);
+            const st = v.toScreen(curveStart(s));
+            ctx.moveTo(st.x, st.y);
+            ctx.ellipse(c.x, c.y, s.a * v.scale, s.b * v.scale, -s.rot, -s.t0, -(s.t0 + s.sweep), true);
+            break;
+        }
+        case 'cubic': {
+            const a = v.toScreen(s.p0);
+            ctx.moveTo(a.x, a.y);
+            traceCubic(ctx, v, s);
+            break;
+        }
         case 'path': {
             // One continuous path, so dash patterns run on across the vertices.
             s.parts.forEach((q, i) => {
@@ -85,6 +100,10 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
                     ctx.lineTo(b.x, b.y);
                     return;
                 }
+                if (q.k === 'cubic') {
+                    traceCubic(ctx, v, q);
+                    return;
+                }
                 const c = v.toScreen(q.c);
                 const r = q.r * v.scale;
                 if (q.rev) ctx.arc(c.x, c.y, r, -(q.a0 + q.sweep), -q.a0, false);
@@ -94,6 +113,11 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
             break;
         }
     }
+}
+
+function traceCubic(ctx: CanvasRenderingContext2D, v: View, q: Cubic): void {
+    const b = v.toScreen(q.p1), c = v.toScreen(q.p2), d = v.toScreen(q.p3);
+    ctx.bezierCurveTo(b.x, b.y, c.x, c.y, d.x, d.y);
 }
 
 // Canvas dash list for a linetype; `scale` is px per pattern mm (view scale x drawing
@@ -140,6 +164,7 @@ function directedParts(s: Shape): PathPart[] {
     if (s.k === 'path') return s.parts;
     if (s.k === 'seg') return [s];
     if (s.k === 'arc') return [{ ...s, rev: false }];
+    if (s.k === 'cubic') return [s];
     return [];
 }
 
@@ -168,6 +193,10 @@ function drawOverlays(ctx: CanvasRenderingContext2D, ed: Editor): void {
                 if (q.k === 'seg') {
                     m = { x: (q.a.x + q.b.x) / 2, y: (q.a.y + q.b.y) / 2 };
                     ang = Math.atan2(q.b.y - q.a.y, q.b.x - q.a.x);
+                } else if (q.k === 'cubic') {
+                    m = curveAt(q, 0.5);
+                    const dv = curveDeriv(q, 0.5);
+                    ang = Math.atan2(dv.y, dv.x);
                 } else {
                     const am = q.a0 + q.sweep / 2;
                     m = { x: q.c.x + q.r * Math.cos(am), y: q.c.y + q.r * Math.sin(am) };
@@ -358,6 +387,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     // Selected entities: a halo underneath, then the entity in its own style (so layer
     // color, linetype and lineweight stay visible), then its nodes.
     const nodes: Pt[] = [];
+    const handles: [Pt, Pt][] = []; // Control polygon / Bezier handle lines of selected curves
     for (const e of d.entities()) {
         if (!ed.isVisible(e.id)) continue;
         const layer = d.layer(e.layer);
@@ -385,6 +415,14 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             ctx.setLineDash([]);
             ctx.stroke();
             for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
+            if (e.type === 'spline') for (let i = 0; i + 1 < e.poles.length; i++) handles.push([P(d, e.poles[i] ?? 0), P(d, e.poles[i + 1] ?? 0)]);
+            if (e.type === 'polyline') {
+                e.segs.forEach((g, i) => {
+                    if (g.k !== 'cubic') return;
+                    const a = e.v[i] ?? 0, b = e.v[(i + 1) % e.v.length] ?? 0;
+                    handles.push([P(d, a), P(d, g.h1)], [P(d, b), P(d, g.h2)]);
+                });
+            }
         }
         const colorOf = (id: number, pts: readonly number[]): string => {
             const state = ed.stateColors ? ed.solve.entityState(id) : 'free';
@@ -416,6 +454,19 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     for (const pid of picked.points) {
         const p = d.point(pid);
         if (p) nodes.push(p);
+    }
+    if (handles.length) {
+        ctx.beginPath();
+        for (const [a, b] of handles) {
+            const sa = v.toScreen(a), sb = v.toScreen(b);
+            ctx.moveTo(sa.x, sa.y);
+            ctx.lineTo(sb.x, sb.y);
+        }
+        ctx.strokeStyle = COLORS.node;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
     }
     drawNodes(ctx, v, nodes, ed.hoverNode);
     // Selected nodes: filled in the selection color.

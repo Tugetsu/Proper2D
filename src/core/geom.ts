@@ -1,5 +1,9 @@
 // Pure 2D geometry. No DOM. Angles in radians, CCW positive, 0 = +X.
 
+import {
+    closestOnCurve, closestParam, curveAt, curveBox, curveCurveParams, curveDeriv, curveEnd, curveHitsParams,
+    curveLength, curveStart, isFullEll, paramAtLength, type Cubic, type Curve, type Ell,
+} from './curve';
 import { ANGLE_EQ, PARALLEL_EQ, POINT_EQ } from './tolerance';
 import type { Pt } from './types';
 
@@ -39,13 +43,16 @@ export type Shape =
     | { k: 'seg'; a: Pt; b: Pt }
     | { k: 'arc'; c: Pt; r: number; a0: number; sweep: number } // CCW from a0 by sweep (0, 2pi]
     | { k: 'circle'; c: Pt; r: number }
-    | { k: 'path'; parts: PathPart[]; closed: boolean }; // Polyline
+    | Ell // Ellipse or elliptic arc (curve.ts)
+    | Cubic // Cubic Bezier piece
+    | { k: 'path'; parts: PathPart[]; closed: boolean }; // Polyline, spline (cubic pieces)
 
 // Part of a path in path order. An arc part is stored CCW; rev = it is run from its end
 // back to its start (a clockwise polyline segment).
 export type PathPart =
     | { k: 'seg'; a: Pt; b: Pt }
-    | { k: 'arc'; c: Pt; r: number; a0: number; sweep: number; rev: boolean };
+    | { k: 'arc'; c: Pt; r: number; a0: number; sweep: number; rev: boolean }
+    | Cubic; // In path order
 
 // Plain shapes of a shape (the parts of a path, else the shape itself).
 export function shapeParts(s: Shape): Shape[] {
@@ -54,14 +61,27 @@ export function shapeParts(s: Shape): Shape[] {
 
 // Start and end of a path part in path order.
 export function partStart(p: PathPart): Pt {
-    return p.k === 'seg' ? p.a : p.rev ? arcEnd(p) : arcStart(p);
+    return p.k === 'seg' ? p.a : p.k === 'cubic' ? p.p0 : p.rev ? arcEnd(p) : arcStart(p);
 }
 export function partEnd(p: PathPart): Pt {
-    return p.k === 'seg' ? p.b : p.rev ? arcStart(p) : arcEnd(p);
+    return p.k === 'seg' ? p.b : p.k === 'cubic' ? p.p3 : p.rev ? arcStart(p) : arcEnd(p);
 }
 
 export function partLength(p: PathPart): number {
-    return p.k === 'seg' ? dist(p.a, p.b) : p.r * p.sweep;
+    return p.k === 'seg' ? dist(p.a, p.b) : p.k === 'cubic' ? curveLength(p) : p.r * p.sweep;
+}
+
+// Integral of (x dy - y dx) / 2 along a cubic (5-point Gauss is exact for its degree 5).
+function cubicAreaTerm(c: Cubic): number {
+    const X = [0.0469100770306680, 0.2307653449471585, 0.5, 0.7692346550528415, 0.9530899229693320];
+    const W = [0.1184634425280945, 0.2393143352496832, 0.2844444444444444, 0.2393143352496832, 0.1184634425280945];
+    let a = 0;
+    for (let i = 0; i < 5; i++) {
+        const t = X[i] ?? 0;
+        const p = curveAt(c, t), d = curveDeriv(c, t);
+        a += (W[i] ?? 0) * (p.x * d.y - p.y * d.x) / 2;
+    }
+    return a;
 }
 
 // Signed area enclosed by a closed path (CCW positive): shoelace over the chords plus
@@ -69,6 +89,10 @@ export function partLength(p: PathPart): number {
 export function pathArea(parts: readonly PathPart[]): number {
     let a = 0;
     for (const p of parts) {
+        if (p.k === 'cubic') {
+            a += cubicAreaTerm(p);
+            continue;
+        }
         const s = partStart(p), e = partEnd(p);
         a += (s.x * e.y - e.x * s.y) / 2;
         if (p.k === 'arc') {
@@ -151,6 +175,8 @@ export function closestOnShape(p: Pt, s: Shape): Pt {
             return best;
         }
         case 'point': return s.p;
+        case 'ell':
+        case 'cubic': return closestOnCurve(p, s);
         case 'seg': return closestOnSegment(p, s.a, s.b);
         case 'circle': return closestOnCircle(p, s.c, s.r);
         case 'arc': {
@@ -228,6 +254,8 @@ function onExtent(q: Pt, s: Shape, t?: number): boolean {
         case 'arc': return angleOnArc(angleTo(s.c, q), s.a0, s.sweep, POINT_EQ / Math.max(s.r, POINT_EQ));
         case 'circle': return true;
         case 'point': return false;
+        case 'ell':
+        case 'cubic': return dist(closestOnCurve(q, s), q) <= POINT_EQ;
         case 'path': return s.parts.some((p) => onExtent(q, p));
     }
 }
@@ -242,6 +270,12 @@ export function intersect(s1: Shape, s2: Shape): Pt[] {
         return out;
     }
     if (s1.k === 'point' || s2.k === 'point') return [];
+    if (isCurve(s1) || isCurve(s2)) {
+        if (isCurve(s1) && isCurve(s2)) return curveCurveParams(s1, s2, POINT_EQ).map((h) => curveAt(s1, h.t));
+        const cv = (isCurve(s1) ? s1 : s2) as Curve;
+        const o = (isCurve(s1) ? s2 : s1) as Extract<Shape, { k: 'seg' | 'circle' | 'arc' }>;
+        return curveHitsParams(cv, o, POINT_EQ).map((t) => curveAt(cv, t));
+    }
     if (s1.k === 'seg' && s2.k === 'seg') {
         const r = lineLine(s1.a, s1.b, s2.a, s2.b);
         if (!r) return [];
@@ -259,6 +293,10 @@ export function intersect(s1: Shape, s2: Shape): Pt[] {
     const c1 = circOf(s1), c2 = circOf(s2);
     if (!c1 || !c2) return [];
     return circleCircle(c1.c, c1.r, c2.c, c2.r).filter((q) => onExtent(q, s1) && onExtent(q, s2));
+}
+
+export function isCurve(s: Shape): s is Curve {
+    return s.k === 'ell' || s.k === 'cubic';
 }
 
 // Tangent points on circle (c, r) as seen from p (0 when p is inside, 1 when on it).
@@ -285,6 +323,24 @@ export function perpendicularFeet(p: Pt, s: Shape): Pt[] {
             return [near, far];
         }
         case 'point': return [];
+        case 'ell':
+        case 'cubic': {
+            // Local minima and maxima of the distance: the nearest one, then the farthest
+            // on a full ellipse.
+            const near = curveAt(s, closestParam(s, p));
+            if (s.k === 'ell' && isFullEll(s)) {
+                let far = near, fd = 0;
+                for (let i = 0; i < 64; i++) {
+                    const q = curveAt(s, s.t0 + i * TAU / 64);
+                    if (dist(q, p) > fd) {
+                        fd = dist(q, p);
+                        far = q;
+                    }
+                }
+                return [near, far];
+            }
+            return [near];
+        }
     }
 }
 
@@ -329,6 +385,13 @@ export function shapeBox(s: Shape): Box {
                 if (angleOnArc(a, s.a0, s.sweep)) boxAdd(b, polar(s.c, s.r, a));
             }
             break;
+        case 'ell':
+        case 'cubic': {
+            const cb = curveBox(s);
+            boxAdd(b, { x: cb.minX, y: cb.minY });
+            boxAdd(b, { x: cb.maxX, y: cb.maxY });
+            break;
+        }
         case 'path':
             for (const q of s.parts) {
                 const qb = shapeBox(q);
@@ -359,6 +422,7 @@ export function shapeTouchesBox(s: Shape, b: Box): boolean {
     const corners = [pt(b.minX, b.minY), pt(b.maxX, b.minY), pt(b.maxX, b.maxY), pt(b.minX, b.maxY)];
     if (s.k === 'seg' && (pointInBox(s.a, b) || pointInBox(s.b, b))) return true;
     if (s.k === 'arc' && (pointInBox(arcStart(s), b) || pointInBox(arcEnd(s), b))) return true;
+    if (isCurve(s) && (pointInBox(curveStart(s), b) || pointInBox(curveEnd(s), b))) return true;
     for (let i = 0; i < 4; i++) {
         const e: Shape = { k: 'seg', a: corners[i] ?? pt(0, 0), b: corners[(i + 1) % 4] ?? pt(0, 0) };
         if (intersect(s, e).length > 0) return true;
@@ -368,4 +432,21 @@ export function shapeTouchesBox(s: Shape, b: Box): boolean {
 
 export function segLength(a: Pt, b: Pt): number {
     return dist(a, b);
+}
+
+// The same part run the other way.
+export function reversePart(p: PathPart): PathPart {
+    if (p.k === 'seg') return { k: 'seg', a: p.b, b: p.a };
+    if (p.k === 'cubic') return { k: 'cubic', p0: p.p3, p1: p.p2, p2: p.p1, p3: p.p0 };
+    return { ...p, rev: !p.rev };
+}
+
+// Point at length l (0 .. partLength) from the start of a part, in path order.
+export function pointAlongPart(p: PathPart, l: number): Pt {
+    const L = partLength(p);
+    const f = L > 0 ? Math.min(1, Math.max(0, l / L)) : 0;
+    if (p.k === 'seg') return add(p.a, mul(sub(p.b, p.a), f));
+    if (p.k === 'cubic') return curveAt(p, paramAtLength(p, l));
+    const a = p.rev ? p.a0 + p.sweep * (1 - f) : p.a0 + p.sweep * f;
+    return polar(p.c, p.r, a);
 }

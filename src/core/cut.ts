@@ -20,16 +20,25 @@ import { entityTemplate } from './drawing';
 import { arcGeom, entityShape, P } from './entities';
 import {
     add, angleTo, circleCircle, dist, intersect, lineCircle, lineLine, mul, normAngle, polar, projectOnLine,
-    sub, TAU, type PathPart, type Shape,
+    partLength, sub, TAU, type PathPart, type Shape,
 } from './geom';
 import { segPart } from './poly';
 import { MIN_LENGTH, POINT_EQ } from './tolerance';
-import { segEnds, type Entity, type Id, type PolylineEnt, type Pt } from './types';
+import { entityPointIds, segEnds, type Entity, type Id, type PolylineEnt, type Pt } from './types';
 
 export type CutEnt = Extract<Entity, { type: 'line' | 'arc' | 'circle' | 'polyline' }>;
 
+// Ellipses, splines and polylines with Bezier segments are not cut yet (Phase 7 note in
+// DECISIONS.md): the cut, offset and corner tools refuse them.
 export function isCuttable(e: Readonly<Entity> | undefined): e is CutEnt {
-    return e !== undefined && e.type !== 'point';
+    if (e === undefined) return false;
+    if (e.type === 'polyline') return e.segs.every((g) => g.k !== 'cubic');
+    return e.type === 'line' || e.type === 'arc' || e.type === 'circle';
+}
+
+// Ellipse / spline / cubic segments are never reached in the cut code (isCuttable).
+function noCurve(): never {
+    throw new Error('Ellipses, splines and Bezier segments cannot be cut yet');
 }
 
 // Parameter range of an entity: line 0..1, arc 0..sweep (angle from its start),
@@ -45,12 +54,14 @@ export function paramRange(d: Drawing, e: Readonly<CutEnt>): { hi: number; close
 
 function partAt(p: PathPart, t: number): Pt {
     if (p.k === 'seg') return add(p.a, mul(sub(p.b, p.a), t));
+    if (p.k === 'cubic') return noCurve();
     return polar(p.c, p.r, p.rev ? p.a0 + p.sweep * (1 - t) : p.a0 + p.sweep * t);
 }
 
 // Fraction along a path part of the point nearest to q (clamped to 0..1).
 function partParam(p: PathPart, q: Pt): number {
     if (p.k === 'seg') return Math.min(1, Math.max(0, projectOnLine(q, p.a, p.b).t));
+    if (p.k === 'cubic') return noCurve();
     let u = normAngle(angleTo(p.c, q) - p.a0);
     if (u > p.sweep) u = u - p.sweep < TAU - u ? p.sweep : 0;
     const t = u / p.sweep;
@@ -518,7 +529,11 @@ function entityUses(e: Readonly<Entity>, p: Id): boolean {
         case 'line': return e.p1 === p || e.p2 === p;
         case 'arc': return e.c === p || e.s === p || e.e === p;
         case 'circle': return e.c === p;
-        case 'polyline': return e.v.includes(p) || e.segs.some((g) => g.k === 'arc' && g.c === p);
+        case 'polyline': return e.v.includes(p) || e.segs.some((g) => (g.k === 'arc' && g.c === p)
+            || (g.k === 'cubic' && (g.h1 === p || g.h2 === p)));
+        case 'ellipse':
+        case 'ellipseArc':
+        case 'spline': return entityPointIds(e).includes(p);
     }
 }
 
@@ -533,7 +548,7 @@ export function lengthOf(d: Drawing, e: Readonly<CutEnt>): number {
         case 'circle': return TAU * e.r;
         case 'polyline': return e.segs.reduce((s, _, i) => {
             const p = segPart(d, e, i);
-            return s + (p.k === 'seg' ? dist(p.a, p.b) : p.r * p.sweep);
+            return s + partLength(p);
         }, 0);
     }
 }
@@ -548,6 +563,7 @@ export function pointBeyond(d: Drawing, e: Readonly<CutEnt>, atStart: boolean, b
         })()
             : e.type === 'polyline' ? segPart(d, e, atStart ? 0 : e.segs.length - 1) : null;
     if (!part) throw new Error('A circle has no ends');
+    if (part.k === 'cubic') return noCurve();
     if (part.k === 'seg') {
         const l = dist(part.a, part.b);
         const u = mul(sub(part.b, part.a), 1 / l);
@@ -637,7 +653,7 @@ export function paramByLength(d: Drawing, e: Readonly<CutEnt>, u: number, s: num
             let left = s;
             for (;;) {
                 const part = segPart(d, e, i);
-                const L = part.k === 'seg' ? dist(part.a, part.b) : part.r * part.sweep;
+                const L = partLength(part);
                 const dt = left / L;
                 if (t + dt >= 0 && t + dt <= 1) return i + t + dt;
                 if (dt > 0) {

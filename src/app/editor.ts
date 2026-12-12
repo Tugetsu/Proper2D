@@ -18,7 +18,7 @@ import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
-import { IDENTITY, transformShape, type Affine } from '../core/transform';
+import { IDENTITY, transformShape, type Affine, type PlanOptions } from '../core/transform';
 import {
     AlignRefTool, CircularArrayTool, GridArrayTool, MirrorTool, MoveRotateTool, MoveTool, RotateTool, RotateTwoTool,
     ScaleTool, type ModifyHost,
@@ -47,6 +47,7 @@ import {
 } from '../tools/cut';
 import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
 import { PaintTool } from '../tools/paint';
+import { BezierPenTool, EllipseCPRTool, EllipseSizeTool, SplineEditTool, SplineTool } from '../tools/curves';
 import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
 import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
@@ -154,6 +155,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     cursorWorld: Pt | null = null; // Raw (unsnapped)
     snapped: SnapResult | null = null; // Snapped + restricted while a tool wants a point
     boxDrag: BoxDrag | null = null;
+    private toolPress = false; // A tool took the press (Bezier pen drag)
     drag: Drag | null = null; // Dragging geometry or a dimension label
     // Snapping of a drag: the anchor (grabbed node, or the cursor) follows the cursor and
     // snaps; the dragged entities are not snap targets (owner 2026-12-13).
@@ -625,6 +627,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             }
             else this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
         }
+        if (this.toolPress && this.tool) {
+            this.tool.dragTo(this.cursorWorld);
+            this.changed();
+            return;
+        }
         if (this.drag) {
             this.cursorScreen = s;
             this.cursorWorld = this.view.toWorld(s);
@@ -661,7 +668,16 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return;
         }
         this.downAt = { s, button, mods };
+        if (button === 0 && this.tool && this.tool.wantsPoint && !(this.tool instanceof PickTool)) {
+            this.cursorScreen = s;
+            this.cursorWorld = this.view.toWorld(s);
+            this.updateSnap();
+            if (this.snapped && this.tool.press(this.snapped.p)) this.toolPress = true;
+        }
     }
+
+    // Pick radius in world units (mm) at the current zoom.
+    pickRadius(): number { return this.view.px(PICK_RADIUS_PX); }
 
     pointerUp(sx: number, sy: number, button: number, mods: Mods): void {
         const s = { x: sx, y: sy };
@@ -672,6 +688,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         const down = this.downAt;
         this.downAt = null;
+        if (this.toolPress) {
+            this.toolPress = false;
+            this.tool?.release(this.view.toWorld(s), !!down && dist(down.s, s) > CLICK_SLOP_PX);
+            this.updateSnap();
+            this.changed();
+            return;
+        }
         if (this.drag) {
             this.endDrag(false);
             return;
@@ -681,7 +704,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.xdrag = null;
             if (xd.h !== 'center' && xd.m) {
                 const label = this.boxMode === 'scale' ? 'Scale' : isCorner(xd.h) ? 'Rotate' : 'Skew';
-                this.runTransform(xd.m, label, 0);
+                // Shift+Alt keeps circles round in a stretch (owner 2026-12-13).
+                this.runTransform(xd.m, label, 0, undefined, { keepCircles: mods.shift && mods.alt });
             }
             this.changed();
             return;
@@ -1659,13 +1683,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Promise of the last transform started from a tool or key (tests wait for it).
     pendingTransform: Promise<boolean> = Promise.resolve(false);
 
-    runTransform(m: Affine, label: string, copies: number, list?: Affine[]): void {
+    runTransform(m: Affine, label: string, copies: number, list?: Affine[], opts: PlanOptions = {}): void {
         const ids = [...this.selection].filter((id) => this.drawing.entity(id));
         if (ids.length === 0) {
             this.message('Nothing selected', 'error');
             return;
         }
-        this.pendingTransform = (list ? this.xf.copiesWith(ids, list, label) : this.xf.transform(ids, m, label, copies))
+        this.pendingTransform = (list ? this.xf.copiesWith(ids, list, label) : this.xf.transform(ids, m, label, copies, opts))
             .finally(() => { this.solve.refresh(this.drawing); this.changed(); });
     }
 
@@ -2087,6 +2111,14 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('c3', 'circle', () => new Circle3PTool(this));
         tool('ar', 'arc', () => new ArcCPATool(this));
         tool('a3', 'arc', () => new Arc3PTool(this));
+        tool('ep', 'ellipse', () => new EllipseCPRTool(this, false));
+        tool('ea', 'ellipse', () => new EllipseCPRTool(this, true));
+        tool('ei', 'ellipse', () => new EllipseSizeTool(this, false));
+        tool('ed', 'ellipse', () => new EllipseSizeTool(this, true));
+        tool('sp', 'spline', () => new SplineTool(this, false));
+        tool('sl', 'spline', () => new SplineTool(this, true));
+        for (const k of ['ni', 'na', 'nr', 'np'] as const) tool(k, 'spline', () => new SplineEditTool(this, k));
+        tool('bp', 'spline', () => new BezierPenTool(this));
         // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.
         const place = (code: string, target: string): void => {
             const t = this.commands.get(target);

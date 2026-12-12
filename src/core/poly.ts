@@ -15,6 +15,7 @@ export function segPart(d: Drawing, e: Readonly<PolylineEnt>, i: number): PathPa
     const [a, b] = segEnds(e, i);
     const pa = P(d, a), pb = P(d, b);
     if (g.k === 'line') return { k: 'seg', a: pa, b: pb };
+    if (g.k === 'cubic') return { k: 'cubic', p0: pa, p1: P(d, g.h1), p2: P(d, g.h2), p3: pb };
     const ag = g.ccw ? arcGeom(P(d, g.c), pa, pb) : arcGeom(P(d, g.c), pb, pa);
     return { k: 'arc', c: ag.c, r: ag.r, a0: ag.a0, sweep: ag.sweep, rev: !g.ccw };
 }
@@ -51,7 +52,7 @@ export function nearestSeg(d: Drawing, e: Readonly<PolylineEnt>, p: Pt): number 
 
 // Bulge of an arc part (DXF): tan(sweep / 4), negative when clockwise.
 export function partBulge(p: PathPart): number {
-    if (p.k === 'seg') return 0;
+    if (p.k === 'seg' || p.k === 'cubic') return 0;
     const b = Math.tan(p.sweep / 4);
     return p.rev ? -b : b;
 }

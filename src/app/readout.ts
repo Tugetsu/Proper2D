@@ -1,6 +1,8 @@
 // Cursor readout text for an entity (SPEC 3.1). No DOM.
 
-import { arcGeom, P } from '../core/entities';
+import { arcGeom, ellShape, P, splineNurbs } from '../core/entities';
+import { curveLength } from '../core/curve';
+import { nurbsLength } from '../core/nurbs';
 import type { Drawing } from '../core/drawing';
 import { dist } from '../core/geom';
 import { lineAngle } from '../core/entities';
@@ -27,6 +29,13 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
             const p = P(d, e.p);
             return ['X: ' + L(p.x), 'Y: ' + L(p.y)];
         }
+        case 'ellipse':
+        case 'ellipseArc': {
+            const g = ellShape(d, e);
+            return ['Major radius: ' + L(g.a), 'Minor radius: ' + L(g.b), 'Rotation: ' + fmtDeg(g.rot, precision),
+                'Length: ' + L(curveLength(g))];
+        }
+        case 'spline': return ['Length: ' + L(nurbsLength(splineNurbs(d, e)))];
         case 'polyline': {
             const i = at ? nearestSeg(d, e, at) : 0;
             const seg = entityReadout(d, segView(e, i), precision);

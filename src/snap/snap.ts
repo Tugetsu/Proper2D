@@ -9,8 +9,10 @@
 import { centerPoints, endPoints, entityShape, midPoints } from '../core/entities';
 import type { Drawing } from '../core/drawing';
 import {
-    angleOnArc, angleTo, dist, distToShape, closestOnShape, intersect, perpendicularFeet, tangentPoints, type Shape,
+    angleOnArc, angleTo, dist, distToShape, closestOnShape, intersect, partLength, perpendicularFeet, pointAlongPart,
+    reversePart, tangentPoints, type PathPart, type Shape,
 } from '../core/geom';
+import { curveAt, curveLength, isFullEll, onRange, paramAtLength } from '../core/curve';
 import { POINT_EQ } from '../core/tolerance';
 import type { Id, Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
@@ -152,6 +154,7 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
 }
 
 function quadrants(s: Shape): Pt[] {
+    if (s.k === 'ell') return [0, 1, 2, 3].map((k) => k * Math.PI / 2).filter((t) => onRange(s, t)).map((t) => curveAt(s, t));
     if (s.k !== 'circle' && s.k !== 'arc') return [];
     const q = [0, 1, 2, 3].map((k) => ({ x: s.c.x + s.r * Math.cos((k * Math.PI) / 2), y: s.c.y + s.r * Math.sin((k * Math.PI) / 2) }));
     return s.k === 'circle' ? q : q.filter((p) => onExtent(p, s));
@@ -160,23 +163,23 @@ function quadrants(s: Shape): Pt[] {
 // Points at distance d from both ends along a line, an arc or a path (polyline).
 function fromEnds(s: Shape, d: number): Pt[] {
     if (!(d > 0)) return [];
-    const parts = s.k === 'path' ? s.parts : s.k === 'seg' || s.k === 'arc' ? [s.k === 'arc' ? { ...s, rev: false } : s] : [];
+    if (s.k === 'ell') {
+        if (isFullEll(s)) return [];
+        const L = curveLength(s);
+        return d > L ? [] : [curveAt(s, paramAtLength(s, d)), curveAt(s, paramAtLength(s, L - d))];
+    }
+    const parts: PathPart[] = s.k === 'path' ? s.parts : s.k === 'seg' || s.k === 'cubic' ? [s] : s.k === 'arc' ? [{ ...s, rev: false }] : [];
     if (parts.length === 0 || (s.k === 'path' && s.closed)) return [];
-    const along = (ps: readonly typeof parts[number][], dd: number): Pt | null => {
+    const along = (ps: readonly PathPart[], dd: number): Pt | null => {
         let left = dd;
         for (const p of ps) {
-            const L = p.k === 'seg' ? dist(p.a, p.b) : p.r * p.sweep;
-            if (left <= L) {
-                const t = left / L;
-                if (p.k === 'seg') return { x: p.a.x + (p.b.x - p.a.x) * t, y: p.a.y + (p.b.y - p.a.y) * t };
-                const a = p.rev ? p.a0 + p.sweep * (1 - t) : p.a0 + p.sweep * t;
-                return { x: p.c.x + p.r * Math.cos(a), y: p.c.y + p.r * Math.sin(a) };
-            }
+            const L = partLength(p);
+            if (left <= L) return pointAlongPart(p, left);
             left -= L;
         }
         return null;
     };
-    const back = [...parts].reverse().map((p) => (p.k === 'seg' ? { k: 'seg' as const, a: p.b, b: p.a } : { ...p, rev: !p.rev }));
+    const back = [...parts].reverse().map(reversePart);
     return [along(parts, d), along(back, d)].filter((p): p is Pt => p !== null);
 }
 

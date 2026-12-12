@@ -66,7 +66,8 @@ export interface CircleEnt extends Attrs {
 // space of entities: constraints refer to a segment as to a line or arc.
 export type PolySeg =
     | { id: Id; k: 'line' }
-    | { id: Id; k: 'arc'; c: Id; ccw: boolean };
+    | { id: Id; k: 'arc'; c: Id; ccw: boolean }
+    | { id: Id; k: 'cubic'; h1: Id; h2: Id }; // Bezier handles (solver points), Phase 7
 
 export interface PolylineEnt extends Attrs {
     id: Id;
@@ -76,7 +77,42 @@ export interface PolylineEnt extends Attrs {
     closed: boolean;
 }
 
-export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt;
+// Ellipse (SPEC 4.1, Phase 7): center c and the end m of the major axis are solver points;
+// ratio = minor / major radius in (0, 1].
+export interface EllipseEnt extends Attrs {
+    id: Id;
+    type: 'ellipse';
+    c: Id;
+    m: Id;
+    ratio: number;
+}
+
+// Elliptic arc: CCW from s to e, both solver points on the ellipse.
+export interface EllipseArcEnt extends Attrs {
+    id: Id;
+    type: 'ellipseArc';
+    c: Id;
+    m: Id;
+    ratio: number;
+    s: Id;
+    e: Id;
+}
+
+// Spline (NURBS, clamped): poles are solver points, knots.length = poles.length +
+// degree + 1, weights.length = poles.length (all 1 = non-rational). A spline made through
+// points keeps them in fit (plain coordinates) so the fit point tools can rebuild it;
+// moving a pole directly turns it into a control point spline (fit = null).
+export interface SplineEnt extends Attrs {
+    id: Id;
+    type: 'spline';
+    degree: number;
+    poles: Id[];
+    knots: number[];
+    weights: number[];
+    fit: Pt[] | null;
+}
+
+export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt;
 export type EntityType = Entity['type'];
 
 export interface Layer {
@@ -128,7 +164,10 @@ export const ENTITY_POINT_KEYS: Readonly<Record<EntityType, readonly string[]>> 
     line: ['p1', 'p2'],
     arc: ['c', 's', 'e'],
     circle: ['c'],
-    polyline: [], // Vertices and arc centers are lists (v, segs[].c)
+    polyline: [], // Vertices, arc centers and handles are lists (v, segs[].c, segs[].h1 / h2)
+    ellipse: ['c', 'm'],
+    ellipseArc: ['c', 'm', 's', 'e'],
+    spline: [], // Poles are a list
 };
 
 export function entityPointIds(e: Entity): Id[] {
@@ -139,9 +178,15 @@ export function entityPointIds(e: Entity): Id[] {
         case 'circle': return [e.c];
         case 'polyline': {
             const out = [...e.v];
-            for (const g of e.segs) if (g.k === 'arc') out.push(g.c);
+            for (const g of e.segs) {
+                if (g.k === 'arc') out.push(g.c);
+                else if (g.k === 'cubic') out.push(g.h1, g.h2);
+            }
             return out;
         }
+        case 'ellipse': return [e.c, e.m];
+        case 'ellipseArc': return [e.c, e.m, e.s, e.e];
+        case 'spline': return [...e.poles];
     }
 }
 
@@ -153,7 +198,13 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'line': return { ...e, p1: m(e.p1), p2: m(e.p2) };
         case 'arc': return { ...e, c: m(e.c), s: m(e.s), e: m(e.e) };
         case 'circle': return { ...e, c: m(e.c) };
-        case 'polyline': return { ...e, v: e.v.map(m), segs: e.segs.map((g) => (g.k === 'arc' ? { ...g, c: m(g.c) } : { ...g })) };
+        case 'polyline': return {
+            ...e, v: e.v.map(m),
+            segs: e.segs.map((g) => (g.k === 'arc' ? { ...g, c: m(g.c) } : g.k === 'cubic' ? { ...g, h1: m(g.h1), h2: m(g.h2) } : { ...g })),
+        };
+        case 'ellipse': return { ...e, c: m(e.c), m: m(e.m) };
+        case 'ellipseArc': return { ...e, c: m(e.c), m: m(e.m), s: m(e.s), e: m(e.e) };
+        case 'spline': return { ...e, poles: e.poles.map(m) };
     }
 }
 
@@ -164,8 +215,9 @@ export function segEnds(e: Readonly<PolylineEnt>, i: number): [Id, Id] {
 }
 
 // A polyline segment seen as a line or arc entity (same id as the segment, attributes of
-// the polyline). Arc views run counterclockwise, so a clockwise segment swaps its ends.
-export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt {
+// the polyline). Arc views run counterclockwise, so a clockwise segment swaps its ends. A
+// cubic segment is seen as a degree 3 spline (Bezier knots).
+export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt | SplineEnt {
     const g = e.segs[i];
     if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
     const [a, b] = segEnds(e, i);
@@ -174,8 +226,14 @@ export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt {
         construction: e.construction, locked: e.locked,
     };
     if (g.k === 'line') return { ...attrs, id: g.id, type: 'line', p1: a, p2: b };
+    if (g.k === 'cubic') {
+        return { ...attrs, id: g.id, type: 'spline', degree: 3, poles: [a, g.h1, g.h2, b], knots: BEZIER_KNOTS,
+            weights: [1, 1, 1, 1], fit: null };
+    }
     return { ...attrs, id: g.id, type: 'arc', c: g.c, s: g.ccw ? a : b, e: g.ccw ? b : a };
 }
 
+const BEZIER_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1];
+
 // Geometric elements: entities, with polylines replaced by their segment views.
-export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt;
+export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt;

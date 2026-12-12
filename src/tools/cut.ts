@@ -9,8 +9,8 @@ import {
 } from '../core/cut';
 import type { Tx } from '../core/drawing';
 import { entityShape } from '../core/entities';
-import { dist, intersect, type Shape } from '../core/geom';
-import type { Entity, Id, Pt } from '../core/types';
+import { dist, intersect, shapeBox, type Shape } from '../core/geom';
+import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
 import { Tool, type ToolHost, type ToolOption } from './tool';
 
 export interface CutHost extends ToolHost {
@@ -599,6 +599,12 @@ export function clipTo(h: CutHost, box: Box, inside: boolean): boolean {
                 continue;
             }
             const sh = entityShape(d, e);
+            if (!isCuttable(e)) {
+                // Curves that cannot be cut yet: kept or removed whole (by their middle).
+                const bb = shapeBox(sh);
+                if (inBox({ x: (bb.minX + bb.maxX) / 2, y: (bb.minY + bb.maxY) / 2 }) !== inside) tx.removeEntities([id]);
+                continue;
+            }
             const us: number[] = [];
             for (const ed of edges) for (const q of intersect(sh, ed)) us.push(paramOf(d, e, q));
             cutAway(tx, id, us, (m) => inBox(m) !== inside);
@@ -661,8 +667,7 @@ export class StretchTool extends CutTool {
         for (const id of this.ch.targets()) {
             const e = d.entity(id);
             if (!e) continue;
-            const ids: Id[] = e.type === 'point' ? [e.p] : e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.c, e.s, e.e]
-                : e.type === 'circle' ? [e.c] : [...e.v, ...e.segs.flatMap((g) => (g.k === 'arc' ? [g.c] : []))];
+            const ids: Id[] = entityPointIds(e);
             for (const p of ids) {
                 const q = d.point(p);
                 if (q && q.x >= b.minX && q.x <= b.maxX && q.y >= b.minY && q.y <= b.maxY) out.add(p);

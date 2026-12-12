@@ -11,7 +11,7 @@ import { entityBox } from '../core/entities';
 import type { Box } from '../core/geom';
 import {
     applyTransform, compose, IDENTITY, mirror, planQuestions, planTransform, rotate, translate, type Affine,
-    type TransformChoices, type TransformPlan,
+    type PlanOptions, type TransformChoices, type TransformPlan,
 } from '../core/transform';
 import type { Id, Pt } from '../core/types';
 import { ask } from '../ui/dialog';
@@ -109,10 +109,15 @@ export class Transformer {
         }
         if (q.drop) {
             const orient = plan.dropOrient.length;
-            const what = orient && !plan.dropOther.length ? 'orientation constraint' : 'constraint';
+            const what = orient && !plan.dropOther.length && !plan.removed.length ? 'orientation constraint' : 'constraint';
+            const off = [...plan.dropOrient, ...plan.dropOther];
+            const removed = plan.removed.length ? ' ' + plan.removed.length + ' of them ('
+                + plan.removed.map((id) => this.name(id)).join(', ') + ') no longer fit the circles and arcs that become '
+                + 'ellipses and are deleted.' : '';
             const r = await ask({ title: 'Constraints', text: q.drop + ' ' + what + (q.drop > 1 ? 's' : '')
-                + ' cannot follow this transform (' + [...plan.dropOrient, ...plan.dropOther].map((id) => this.name(id)).join(', ')
-                + '). They are disabled and stay in the Constraints panel, where you can enable or delete them.',
+                + ' cannot follow this transform (' + [...off, ...plan.removed].map((id) => this.name(id)).join(', ')
+                + ').' + (off.length ? ' Disabled ones stay in the Constraints panel, where you can enable or delete them.' : '')
+                + removed + ' Hold Shift+Alt while stretching to keep circles round.',
             buttons: [{ id: 'ok', label: 'Drop ' + q.drop + ' ' + what + (q.drop > 1 ? 's' : '') },
                 { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
             if (r.button !== 'ok') return this.cancelled();
@@ -139,14 +144,14 @@ export class Transformer {
 
     // Transform entities (moved in place, or `copies` transformed copies: copy i gets the
     // transform applied i times). Resolves true when the drawing changed.
-    async transform(ids: Id[], m: Affine, label: string, copies = 0): Promise<boolean> {
+    async transform(ids: Id[], m: Affine, label: string, copies = 0, opts: PlanOptions = {}): Promise<boolean> {
         if (copies > 0) {
             const list: Affine[] = [];
             let mi: Affine = IDENTITY;
             for (let i = 0; i < copies; i++) list.push(mi = compose(m, mi));
             return this.copiesWith(ids, list, label);
         }
-        const plan = planTransform(this.d, ids, m);
+        const plan = planTransform(this.d, ids, m, opts);
         const ch = await this.choices(plan);
         if (!ch) return false;
         const commit = (c: TransformChoices): Id[] => this.d.transact(label, (tx) => applyTransform(tx, m, plan, c),

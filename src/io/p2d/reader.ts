@@ -7,7 +7,8 @@ import { linetypeDef } from '../../core/linetypes';
 import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
-import type { Color, Entity, Group, Layer, Lineweight, Param, PolySeg, SolverPoint } from '../../core/types';
+import type { Color, Entity, Group, Layer, Lineweight, Param, PolySeg, Pt, SolverPoint, SplineEnt } from '../../core/types';
+import { checkNurbs } from '../../core/nurbs';
 import { migrate, type RawFile } from './migrations';
 import { P2D_FORMAT, P2D_VERSION } from './writer';
 
@@ -88,6 +89,7 @@ const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', '
 const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'ltscale', 'construction', 'locked'];
 const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
+    ellipse: ['c', 'm', 'ratio'], ellipseArc: ['c', 'm', 'ratio', 's', 'e'], spline: ['degree', 'poles', 'knots', 'weights', 'fit'],
 };
 
 function readSegs(o: Obj, where: string): PolySeg[] {
@@ -98,7 +100,11 @@ function readSegs(o: Obj, where: string): PolySeg[] {
             onlyKeys(g, ['id', 'k'], w);
             return { id: id(g, 'id', w), k: 'line' };
         }
-        if (k !== 'arc') fail(w, '"k" must be "line" or "arc"');
+        if (k === 'cubic') {
+            onlyKeys(g, ['id', 'k', 'h1', 'h2'], w);
+            return { id: id(g, 'id', w), k: 'cubic', h1: id(g, 'h1', w), h2: id(g, 'h2', w) };
+        }
+        if (k !== 'arc') fail(w, '"k" must be "line", "arc" or "cubic"');
         onlyKeys(g, ['id', 'k', 'c', 'ccw'], w);
         return { id: id(g, 'id', w), k: 'arc', c: id(g, 'c', w), ccw: bool(g, 'ccw', w) };
     });
@@ -160,12 +166,46 @@ function readEntity(o: Obj, where: string): Entity {
         case 'arc': return { ...attrs, type, c: id(o, 'c', where), s: id(o, 's', where), e: id(o, 'e', where) };
         case 'polyline':
             return { ...attrs, type, v: idList(o, 'v', where), segs: readSegs(o, where), closed: bool(o, 'closed', where) };
+        case 'ellipse':
+        case 'ellipseArc': {
+            const ratio = num(o, 'ratio', where);
+            if (!(ratio > 0 && ratio <= 1)) fail(where, '"ratio" must be in (0, 1]');
+            const base = { ...attrs, c: id(o, 'c', where), m: id(o, 'm', where), ratio };
+            if (type === 'ellipse') return { ...base, type };
+            return { ...base, type, s: id(o, 's', where), e: id(o, 'e', where) };
+        }
+        case 'spline': return readSpline(o, where, attrs);
         default: {
             const r = num(o, 'r', where);
             if (!(r > 0)) fail(where, '"r" must be > 0');
             return { ...attrs, type: 'circle', c: id(o, 'c', where), r };
         }
     }
+}
+
+function numList(o: Obj, k: string, where: string): number[] {
+    const v = o[k];
+    if (!Array.isArray(v) || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) fail(where, `"${k}" must be an array of numbers`);
+    return v as number[];
+}
+
+function readSpline(o: Obj, where: string, attrs: Omit<SplineEnt, 'type' | 'degree' | 'poles' | 'knots' | 'weights' | 'fit'>): SplineEnt {
+    const degree = num(o, 'degree', where);
+    const poles = idList(o, 'poles', where);
+    const knots = numList(o, 'knots', where), weights = numList(o, 'weights', where);
+    const f = o['fit'];
+    let fit: Pt[] | null = null;
+    if (f !== null) {
+        if (!Array.isArray(f) || f.length < 2 || !f.every((q) => Array.isArray(q) && q.length === 2
+            && q.every((x) => typeof x === 'number' && Number.isFinite(x)))) fail(where, '"fit" must be null or [[x, y], ...]');
+        fit = (f as number[][]).map((q) => ({ x: q[0] ?? 0, y: q[1] ?? 0 }));
+    }
+    const err = checkNurbs({ degree, poles: poles.map(() => ({ x: 0, y: 0 })), knots, weights });
+    if (err) fail(where, 'spline: ' + err);
+    const clamped = knots.slice(0, degree + 1).every((k) => k === knots[0])
+        && knots.slice(-(degree + 1)).every((k) => k === knots[knots.length - 1]);
+    if (!clamped) fail(where, 'spline: knots must be clamped (first and last degree + 1 knots equal)');
+    return { ...attrs, type: 'spline', degree, poles, knots, weights, fit };
 }
 
 function readConstraint(o: Obj, where: string): Constraint {

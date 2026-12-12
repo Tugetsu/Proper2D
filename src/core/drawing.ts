@@ -7,7 +7,7 @@ import {
 } from './constraints';
 import {
     DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
-    type Group, type Id, type Layer, type Param, type PolylineEnt, type PolySeg, type Settings, type SolverPoint,
+    type Group, type Id, type Layer, type Param, type PolylineEnt, type PolySeg, type Pt, type Settings, type SolverPoint,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -16,7 +16,7 @@ export const LAYER0_NAME = '0';
 // Entity without id; attributes optional (defaults: ByLayer, current layer).
 type Geo<E> = Omit<E, 'id' | keyof Attrs>;
 // Polyline segment without a fixed id: a new id is given when it is missing or in use.
-export type NewSeg = { id?: Id; k: 'line' } | { id?: Id; k: 'arc'; c: Id; ccw: boolean };
+export type NewSeg = { id?: Id; k: 'line' } | { id?: Id; k: 'arc'; c: Id; ccw: boolean } | { id?: Id; k: 'cubic'; h1: Id; h2: Id };
 export type NewPolyline = Geo<Omit<PolylineEnt, 'segs'>> & { segs: NewSeg[] } & Partial<Attrs>;
 export type NewEntity = { [K in Exclude<EntityType, 'polyline'>]: Geo<Extract<Entity, { type: K }>> & Partial<Attrs> }[
     Exclude<EntityType, 'polyline'>] | NewPolyline;
@@ -29,8 +29,10 @@ export function entityTemplate(e: Readonly<Entity>): NewEntity {
 }
 
 // Fields an update may change (type and id never change).
-export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e', Id>> & { r?: number }
-    & { v?: Id[]; segs?: NewSeg[]; closed?: boolean }; // Polyline fields
+export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e' | 'm', Id>> & { r?: number }
+    & { v?: Id[]; segs?: NewSeg[]; closed?: boolean } // Polyline fields
+    & { ratio?: number } // Ellipse
+    & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null }; // Spline
 
 type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
@@ -573,6 +575,20 @@ export class Tx {
         if (e.type === 'polyline' && next.type === 'polyline') this.dropGone(e, next);
     }
 
+    // Replace an entity's geometry with another type (a circle becoming an ellipse),
+    // keeping its id, attributes, draw order and group membership.
+    replaceEntity(id: Id, geo: Exclude<NewEntity, NewPolyline>): void {
+        const r = this.d.raw();
+        const e = r.ents.get(id);
+        if (!e) throw new Error('No entity ' + id);
+        const attrs: Attrs & { layer: number } = {
+            layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, ltscale: e.ltscale,
+            construction: e.construction, locked: e.locked,
+        };
+        this.d.touch({ kind: 'entity', id, v: null });
+        r.ents.set(id, { ...attrs, ...geo, id });
+    }
+
     // Ids for new segments: a given id is kept when it is free (or one of `own`, the
     // segments the polyline had), else a new one is made.
     private segIds(segs: readonly NewSeg[], own: ReadonlySet<Id>): PolySeg[] {
@@ -581,7 +597,8 @@ export class Tx {
             let sid = g.id;
             if (sid === undefined || taken.has(sid) || (!own.has(sid) && this.d.idInUse(sid))) sid = this.d.allocId();
             taken.add(sid);
-            return g.k === 'line' ? { id: sid, k: 'line' } : { id: sid, k: 'arc', c: g.c, ccw: g.ccw };
+            if (g.k === 'line') return { id: sid, k: 'line' };
+            return g.k === 'arc' ? { id: sid, k: 'arc', c: g.c, ccw: g.ccw } : { id: sid, k: 'cubic', h1: g.h1, h2: g.h2 };
         });
     }
 

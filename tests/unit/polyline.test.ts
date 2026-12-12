@@ -93,7 +93,7 @@ describe('polyline entity', () => {
         expect(d.geo(e.segs[1]?.id ?? 0)?.type).toBe('arc');
     });
 
-    it('cubic segments are reserved: unknown segment kinds are refused by the file reader', () => {
+    it('a cubic segment without handle points is refused by the file reader', () => {
         const d = new Drawing();
         sample(d);
         const f = JSON.parse(writeP2d(d)) as { entities: { segs?: { k: string }[] }[] };

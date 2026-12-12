@@ -9,7 +9,7 @@ import type { Drawing, NewSeg, Tx } from './drawing';
 import { arcGeom, P } from './entities';
 import {
     add, angleTo, ccwSweep, circleCircle, cross, dist, dot, len, lineCircle, lineLine, mul, polar,
-    projectOnLine, sub, type PathPart,
+    closestOnShape, partEnd, projectOnLine, sub, type PathPart,
 } from './geom';
 import { polyParts } from './poly';
 import { MIN_LENGTH, POINT_EQ } from './tolerance';
@@ -249,6 +249,7 @@ function offsetPart(p: PathPart, s: number): OPart | null {
         const n = unit({ x: -(p.b.y - p.a.y), y: p.b.x - p.a.x });
         return { k: 'seg', a: add(p.a, mul(n, s)), b: add(p.b, mul(n, s)) };
     }
+    if (p.k === 'cubic') return null; // Bezier segments are not offset yet (isCuttable)
     // Left of a CCW run is toward the center.
     const ccw = !p.rev;
     const r = ccw ? p.r - s : p.r + s;
@@ -280,7 +281,7 @@ export function offsetParts(parts: readonly PathPart[], closed: boolean, s: numb
     const corner = (i: number): Pt => {
         const p = parts[i];
         if (!p) return { x: 0, y: 0 };
-        return p.k === 'seg' ? p.b : p.rev ? polar(p.c, p.r, p.a0) : polar(p.c, p.r, p.a0 + p.sweep);
+        return partEnd(p);
     };
     const starts: Pt[] = ps.map((p) => p.a);
     const ends: Pt[] = ps.map((p) => p.b);
@@ -334,7 +335,7 @@ export function offsetSide(d: Drawing, e: Readonly<Entity>, click: Pt): number {
             const parts = polyParts(d, e);
             let bi = 0, bd = Infinity;
             parts.forEach((p, i) => {
-                const q = p.k === 'seg' ? closestSeg(click, p.a, p.b) : polar(p.c, p.r, angleTo(p.c, click));
+                const q = closestOnShape(click, p);
                 const dd = dist(q, click);
                 if (dd < bd) {
                     bd = dd;
@@ -344,16 +345,12 @@ export function offsetSide(d: Drawing, e: Readonly<Entity>, click: Pt): number {
             const p = parts[bi];
             if (!p) return 1;
             if (p.k === 'seg') return cross(sub(p.b, p.a), sub(click, p.a)) >= 0 ? 1 : -1;
+            if (p.k === 'cubic') return 1;
             const inside = dist(click, p.c) < p.r;
             return inside === !p.rev ? 1 : -1;
         }
         default: return 1;
     }
-}
-
-function closestSeg(p: Pt, a: Pt, b: Pt): Pt {
-    const t = Math.max(0, Math.min(1, projectOnLine(p, a, b).t));
-    return add(a, mul(sub(b, a), t));
 }
 
 // Distance from a point to an entity's carrier (offset through point OH).
@@ -365,7 +362,7 @@ export function carrierDistance(d: Drawing, e: Readonly<Entity>, p: Pt): number 
         case 'polyline': {
             let best = Infinity;
             for (const q of polyParts(d, e)) {
-                const f = q.k === 'seg' ? closestSeg(p, q.a, q.b) : polar(q.c, q.r, angleTo(q.c, p));
+                const f = q.k === 'arc' ? polar(q.c, q.r, angleTo(q.c, p)) : closestOnShape(p, q);
                 best = Math.min(best, dist(f, p));
             }
             return best;

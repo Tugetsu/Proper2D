@@ -283,6 +283,9 @@ export class SolveState {
             for (const [id, r] of result.radii) {
                 const e = d.entity(id);
                 if (e?.type === 'circle' && Math.abs(e.r - r) > SOLVE_WRITE_EQ) tx.updateEntity(id, { r });
+                if ((e?.type === 'ellipse' || e?.type === 'ellipseArc') && Math.abs(e.ratio - r) > SOLVE_WRITE_EQ * 1e-3) {
+                    tx.updateEntity(id, { ratio: r });
+                }
             }
         }
         // A pinned solve is not the drawing's normal analysis: the next refresh redoes it.

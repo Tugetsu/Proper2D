@@ -9,7 +9,7 @@ import { isDim } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { P } from '../core/entities';
 import { entityPointIds, type Id, type Pt } from '../core/types';
-import { fixedPoints, type Component, type DragTarget } from '../solver/system';
+import { fixedPoints, sizePatch, type Component, type DragTarget } from '../solver/system';
 import type { SolveState } from './solveState';
 
 export type DragKind =
@@ -90,7 +90,11 @@ export class Drag {
         if (!r) return false;
         this.preview((tx) => {
             for (const [id, p] of r.points) tx.movePoint(id, p.x, p.y);
-            for (const [id, v] of r.radii) tx.updateEntity(id, { r: v });
+            for (const [id, v] of r.radii) {
+                const e = this.d.entity(id);
+                const patch = e ? sizePatch(e, v) : null;
+                if (patch) tx.updateEntity(id, patch);
+            }
         });
         return true;
     }

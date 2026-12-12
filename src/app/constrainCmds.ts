@@ -9,7 +9,7 @@ import type { Tx } from '../core/drawing';
 import { angleTo, dist } from '../core/geom';
 import { LLDIST_PARALLEL_ANGLE, MIN_LENGTH } from '../core/tolerance';
 import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
-import { PickTool, picksFit, type Pick, type PickFlow, type Want } from '../tools/pick';
+import { PickTool, picksFit, wantsText, type Pick, type PickFlow, type Want } from '../tools/pick';
 import type { Editor } from './editor';
 import { fmtNum } from './format';
 
@@ -32,6 +32,7 @@ export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
     { code: 'kp', label: 'Parallel', dim: false },
     { code: 'kn', label: 'Perpendicular', dim: false },
     { code: 'kt', label: 'Tangent', dim: false },
+    { code: 'kg', label: 'Smooth joint', dim: false },
     { code: 'ke', label: 'Equal', dim: false },
     { code: 'km', label: 'Midpoint', dim: false },
     { code: 'ks', label: 'Symmetric', dim: false },
@@ -142,7 +143,7 @@ export class ConstraintCommands {
                 return;
             case 'ko':
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a point', wants: ['point'] }
-                    : p.length === 1 ? { prompt: 'Select a line, circle or arc', wants: ['lcc'] } : null),
+                    : p.length === 1 ? { prompt: 'Select a line, circle, arc, ellipse or spline', wants: ['on'] } : null),
                 (p) => !!this.addAll(L, [{ type: 'on', p: pointOf(p[0] as Pick), e: (p[1] as Pick).id }])));
                 return;
             case 'kh':
@@ -179,9 +180,12 @@ export class ConstraintCommands {
                     this.addAll(L, [{ type: 'tan', e1: all[0]?.id ?? 0, e2: all[1]?.id ?? 0 }]);
                     return;
                 }
-                this.tool(code, L, this.two('lcc', 'lcc', (a, b) => !!this.addAll(L, [{ type: 'tan', e1: a.id, e2: b.id }])));
+                this.tool(code, L, this.two('tan', 'tan', (a, b) => !!this.addAll(L, [{ type: 'tan', e1: a.id, e2: b.id }])));
                 return;
             }
+            case 'kg':
+                this.tool(code, L, this.two('joint', 'joint', (a, b) => !!this.addAll(L, [{ type: 'smooth', e1: a.id, e2: b.id }])));
+                return;
             case 'ke': {
                 const list = lines.length === n ? lines : curves.length === n ? curves : [];
                 const first = list[0];
@@ -224,9 +228,8 @@ export class ConstraintCommands {
     }
 
     private two(w1: Want, w2: Want, done: (a: Pick, b: Pick) => boolean): PickFlow {
-        const names: Record<Want, string> = { point: 'point', line: 'line', curve: 'circle or arc', lcc: 'line, circle or arc', any: 'entity' };
-        return this.steps((p) => (p.length === 0 ? { prompt: 'Select the first ' + names[w1], wants: [w1] }
-            : p.length === 1 ? { prompt: 'Select the ' + (w1 === w2 ? 'second ' : '') + names[w2], wants: [w2] } : null),
+        return this.steps((p) => (p.length === 0 ? { prompt: 'Select the first ' + wantsText([w1]), wants: [w1] }
+            : p.length === 1 ? { prompt: 'Select the ' + (w1 === w2 ? 'second ' : '') + wantsText([w2]), wants: [w2] } : null),
         (p) => (p[0] && p[1] ? done(p[0], p[1]) : false));
     }
 
