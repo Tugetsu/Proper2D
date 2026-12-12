@@ -249,6 +249,17 @@ angle between lines, arc length (later), ellipse radii (later).
 
 Each dimensional constraint is driving (changes geometry) or reference (only measures
 and shows the value). Reference dimensions replace QCAD's annotation dimensions.
+A dimension added to geometry that is already determined becomes a reference dimension.
+The label shows the value only (a formula such as `10 / 3` shows 3.333); double click
+opens the editor with the full formula, which is kept. The Distance tool adapts to the
+picks: a line (length), two points, a point and a line (closest distance), two parallel
+lines (distance) or two other lines (angle), a circle (diameter), an arc (radius).
+
+Each constraint can be disabled: it stays in the drawing but the solver ignores it. A
+new geometric constraint (or one enabled again) that conflicts with older ones or makes
+them redundant wins: the older ones are disabled, with a message; they can be enabled
+again or deleted in the Constraints panel. Points (nodes of selected entities) are
+selectable and are used by the constraint and dimension commands.
 
 ### 7.2 Parameters
 
@@ -265,11 +276,13 @@ and shows the value). Reference dimensions replace QCAD's annotation dimensions.
 
 - Solver: PlaneGCS (WASM). Dragging uses temporary constraints; committed changes use
   a full solve followed by a second pass from the solved state for rank analysis
-  (DOF, redundant and conflicting constraints).
+  (DOF, redundant and conflicting constraints). When a new constraint would collapse a
+  line (e.g. vertical on an exactly horizontal line), the solve is retried from a start
+  where its lines are turned by 45 degrees.
 - Partitioning: entities connected through constraints form subsystems; each subsystem
   is solved independently; unconstrained geometry is never sent to the solver.
 - A change that leaves any subsystem conflicting, non-converged or with new redundant
-  constraints is rolled back. The involved constraints flash red and are listed in
+  constraints (after the new-constraint-wins rule of 7.1) is rolled back. The involved constraints flash red and are listed in
   the status message.
 - Per-entity state coloring: fully constrained (green), under-constrained (default
   color), involved in conflict (red), redundant (orange). Status bar shows DOF of the
@@ -514,7 +527,8 @@ Measured on a mid-range laptop (4 cores, integrated GPU), Chrome:
 - 20 000 line/arc segments: pan/zoom at >= 30 fps; hover hit test < 5 ms
   (spatial index, e.g. R-tree).
 - DXF import of a 5 MB file: < 3 s.
-- Committed solve of a 500-constraint subsystem: < 50 ms. Drag solve of a
+- Committed solve of a 500-constraint subsystem (two passes): < 100 ms (relaxed from
+  50 ms, owner decision 2026-12-12). Drag solve of a
   200-constraint subsystem: >= 20 updates/s.
 - Auto trace of a 2000 x 2000 px bitmap: < 3 s, in a Web Worker (UI stays responsive).
 

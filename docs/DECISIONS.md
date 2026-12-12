@@ -157,6 +157,42 @@ Append-only. Format: date - question - decision - reason.
   (grid and circular array), which need the copy/transform machinery - Claude's
   scheduling; the owner can move it earlier.
 
+- 2026-12-12 - Second solver pass (SPEC 7.3) - always solve twice as the spec says;
+  the committed-solve budget for a 500-constraint subsystem is relaxed from 50 ms to
+  100 ms - owner: "relax the budget".
+- 2026-12-12 - Constraint that makes an older one redundant or conflicting (e.g. Fix
+  entity on a horizontal line) - the new constraint wins: the older ones it overrides are
+  disabled (kept in the file, shown greyed in the Constraints panel, can be enabled
+  again or deleted there); constraints get an optional `"enabled": false` key - owner.
+- 2026-12-12 - Side panel order - Layers, Properties, Constraints, Parameters by default
+  (still reorderable) - owner.
+- 2026-12-12 - Dimension on determined geometry - added as a reference dimension with a
+  message - owner: ok.
+- 2026-12-12 - Dimension expressions - the label shows only the value (10 / 3 shows
+  3.333); the editor opened by double click shows the full formula, which is kept -
+  owner.
+- 2026-12-12 - Distance between two lines - parallel lines give a line-line distance;
+  non-parallel lines give an angle dimension instead; a point (line end, arc end, arc or
+  circle center) and a line give the closest distance - owner. Midpoints of lines as
+  dimension references need a new reference kind and are scheduled later (QUESTIONS).
+- 2026-12-12 - Coincident - the first picked point moves onto the second - owner: ok.
+- 2026-12-12 - Initial dimension value - the measured value rounded to the drawing's
+  decimals - owner.
+- 2026-12-12 - Nodes are selectable - clicking a node (end point, center) of a selected
+  entity selects that point; constraint and dimension commands take selected points and
+  entities - owner.
+- 2026-12-12 - Command codes - K + letter for constraints, D + letter for dimensions.
+  Typing the first letter (K, D, P) on the canvas opens a small list of the commands with
+  that prefix and their keys, so the pairs are learned. P + letter places objects (PL
+  line, PA arc, PC circle, PR rectangle, PP point); the QCAD codes (LI, AR, CI, RE, PO)
+  stay as aliases - owner (P codes), Claude (aliases kept for QCAD users).
+- 2026-12-12 - Auto point on object - for any new end point lying on an entity, however
+  it got there - owner: ok.
+- 2026-12-12 - File format - stays changeable (version 1, no migrations) until Phase 7
+  ends; then it is locked and every change needs a version bump and migration - owner.
+- 2026-12-12 - Area constraint (closed shape or circle) - wanted; scheduled after Phase 2
+  (backlog item in ROADMAP) - owner idea, Claude's scheduling.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says

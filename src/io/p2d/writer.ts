@@ -66,6 +66,7 @@ function constraintRec(c: Readonly<Constraint>): Val {
         r['driving'] = c.driving;
         r['label'] = [c.label[0], c.label[1]];
     }
+    if (c.disabled) r['disabled'] = true;
     return r;
 }
 

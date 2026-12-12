@@ -13,6 +13,7 @@ export type Pick =
 export interface PickStep {
     prompt: string;
     wants: readonly Want[];
+    optional?: boolean; // Enter (or right click) completes the picks without this step
 }
 
 export interface PickFlow {
@@ -25,6 +26,19 @@ export interface PickFlow {
 
 export interface PickHost extends ToolHost {
     pickAt(world: Pt, wants: readonly Want[]): Pick | null;
+}
+
+// Do these picks (e.g. from the selection) complete the flow, step by step?
+export function picksFit(flow: PickFlow, picks: readonly Pick[]): boolean {
+    for (let i = 0; i < picks.length; i++) {
+        const st = flow.step(picks.slice(0, i));
+        const p = picks[i];
+        if (!st || !p) return false;
+        const ok = p.kind === 'point' ? st.wants.includes('point') : st.wants.some((w) => wantMatches(w, p.type));
+        if (!ok) return false;
+    }
+    const last = flow.step(picks);
+    return last === null || last.optional === true;
 }
 
 export function wantMatches(w: Want, type: EntityType): boolean {
@@ -81,6 +95,18 @@ export class PickTool extends Tool {
             this.host.message(this.label + ': ' + this.prompt);
             return;
         }
+        this.complete();
+    }
+
+    // Enter: complete the picks when the current step is optional.
+    override enter(): boolean {
+        const st = this.flow.step(this.picks);
+        if (!st?.optional || this.picks.length === 0) return false;
+        this.complete();
+        return true;
+    }
+
+    private complete(): void {
         const ok = this.flow.done(this.picks);
         if (!ok) {
             this.picks.pop();

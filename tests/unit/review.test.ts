@@ -120,22 +120,22 @@ describe('decimals and dock panels', () => {
     });
 
     it('panels reorder, collapse, and the layout is remembered', () => {
-        expect(ed.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
-        ed.movePanel('layers', 'props');
         expect(ed.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
-        ed.movePanel('layers', null);
-        expect(ed.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
+        ed.movePanel('constraints', 'layers');
+        expect(ed.panelOrder).toEqual(['constraints', 'layers', 'props', 'params']);
+        ed.movePanel('constraints', null);
+        expect(ed.panelOrder).toEqual(['layers', 'props', 'params', 'constraints']);
         const mem = new Map<string, string>();
         const store: KeyValueStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); } };
         keepLayout(ed, store);
-        ed.movePanel('layers', 'props');
+        ed.movePanel('constraints', 'layers');
         ed.togglePanelCollapsed('props');
         ed.docks.layers = false;
         ed.rightDockMin = true;
         ed.changed();
         const ed2 = new Editor();
         loadLayout(ed2, store);
-        expect(ed2.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
+        expect(ed2.panelOrder).toEqual(['constraints', 'layers', 'props', 'params']);
         expect([...ed2.panelCollapsed]).toEqual(['props']);
         expect(ed2.docks.layers).toBe(false);
         expect(ed2.rightDockMin).toBe(true);
@@ -150,12 +150,12 @@ describe('decimals and dock panels', () => {
         mem.set(LAYOUT_KEY, '{broken');
         const ed3 = new Editor();
         loadLayout(ed3, store);
-        expect(ed3.panelOrder).toEqual(['props', 'constraints', 'params', 'layers']);
+        expect(ed3.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
         // A layout saved before Phase 2 (two panels) gets the new panels at the end.
-        mem.set(LAYOUT_KEY, JSON.stringify({ order: ['layers', 'props'] }));
+        mem.set(LAYOUT_KEY, JSON.stringify({ order: ['props', 'layers'] }));
         const ed4 = new Editor();
         loadLayout(ed4, store);
-        expect(ed4.panelOrder).toEqual(['layers', 'props', 'constraints', 'params']);
+        expect(ed4.panelOrder).toEqual(['props', 'layers', 'constraints', 'params']);
     });
 });
 

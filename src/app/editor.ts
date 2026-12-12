@@ -22,7 +22,7 @@ import {
 } from '../tools/draw';
 import { CopyRefTool, PasteTool, RelZeroTool, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Tool, ToolHost, ToolOption } from '../tools/tool';
-import { isDim, measureDim } from '../core/constraints';
+import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
 import { annotAt, layoutAnnots, type Annot } from '../render/annot';
@@ -43,7 +43,7 @@ export interface Mods {
 
 export interface Message {
     text: string;
-    level: 'info' | 'error' | 'input';
+    level: 'info' | 'warn' | 'error' | 'input';
 }
 
 export interface Command {
@@ -57,7 +57,8 @@ export const ZOOM_STEP = 1.25;
 const WHEEL_STEP = 1.15;
 
 export type PanelId = 'props' | 'layers' | 'constraints' | 'params';
-export const ALL_PANELS: readonly PanelId[] = ['props', 'constraints', 'params', 'layers'];
+// Default order (owner decision 2026-12-12): layers, properties, constraints, parameters.
+export const ALL_PANELS: readonly PanelId[] = ['layers', 'props', 'constraints', 'params'];
 
 export interface ContextItem {
     label: string;
@@ -117,6 +118,9 @@ export class Editor implements ToolHost {
     readonly solve = new SolveState();
     readonly consCmds: ConstraintCommands = new ConstraintCommands(this);
     selectedConstraints = new Set<Id>();
+    // Selected nodes (solver points) of selected entities, in click order (owner
+    // decision 2026-12-12: nodes are selectable).
+    selectedPoints = new Set<Id>();
     editingDim: Id | null = null; // Dimension whose value editor is open
     showGlyphs = true;
     stateColors = true; // Draw entities in constraint state colors (fully constrained green, ...)
@@ -144,6 +148,15 @@ export class Editor implements ToolHost {
         this.drawing.setCommitHook((tx, _label, opts) => { this.solve.hook(tx, opts, Date.now()); });
         this.unsubDrawing = this.drawing.onChange((kind) => {
             if (this.drag) return; // Drag previews: the drag refreshes at its end
+            if (kind === 'commit') {
+                const off = this.solve.takeDisabled();
+                if (off.length) {
+                    this.message('Disabled older constraint' + (off.length > 1 ? 's ' : ' ') + off.map((id) => {
+                        const c = this.drawing.constraint(id);
+                        return (c ? CONSTRAINT_LABEL[c.type] + ' ' : '') + id;
+                    }).join(', ') + ' (the new one wins; enable or delete it in the Constraints panel)', 'warn');
+                }
+            }
             if (kind === 'undo' || kind === 'redo' || kind === 'commit') {
                 this.pruneSelection();
                 this.solve.refresh(this.drawing);
@@ -177,9 +190,21 @@ export class Editor implements ToolHost {
 
     private pruneSelection(): void {
         for (const id of [...this.selection]) if (!this.drawing.entity(id)) this.selection.delete(id);
+        this.prunePoints();
         for (const id of [...this.selectedConstraints]) if (!this.drawing.constraint(id)) this.selectedConstraints.delete(id);
         if (this.editingDim !== null && !this.drawing.constraint(this.editingDim)) this.editingDim = null;
         if (this.hover !== null && !this.drawing.entity(this.hover)) this.hover = null;
+    }
+
+    // Selected points must be nodes of selected entities.
+    private prunePoints(): void {
+        if (this.selectedPoints.size === 0) return;
+        const ok = new Set<Id>();
+        for (const id of this.selection) {
+            const e = this.drawing.entity(id);
+            if (e) for (const p of entityPointIds(e)) ok.add(p);
+        }
+        for (const p of [...this.selectedPoints]) if (!ok.has(p)) this.selectedPoints.delete(p);
     }
 
     // Re-read the tool after a call that may have changed it (defeats stale narrowing).
@@ -189,7 +214,7 @@ export class Editor implements ToolHost {
 
     setRelZero(p: Pt): void { this.relZero = { ...p }; }
 
-    message(text: string, level: 'info' | 'error' = 'info'): void {
+    message(text: string, level: 'info' | 'warn' | 'error' = 'info'): void {
         this.messages.push({ text, level });
         if (this.messages.length > 200) this.messages.shift();
         this.changed();
@@ -204,6 +229,7 @@ export class Editor implements ToolHost {
 
     setSelection(ids: Iterable<Id>): void {
         this.selection = new Set([...ids].filter((id) => this.isSelectable(id)));
+        this.prunePoints();
         this.changed();
     }
 
@@ -279,6 +305,8 @@ export class Editor implements ToolHost {
             this.boxDrag = null;
         } else if (this.tool) {
             if (!this.tool.escape()) this.exitTool();
+        } else if (this.selectedPoints.size) {
+            this.selectedPoints.clear(); // First Escape: the nodes, then the entities
         } else {
             this.selection.clear();
             this.selectedConstraints.clear();
@@ -512,6 +540,16 @@ export class Editor implements ToolHost {
             this.changed();
             return;
         }
+        // A node of a selected entity: select the point (Shift/Ctrl add / toggle).
+        const node = this.nodeAt(this.cursorWorld);
+        if (node) {
+            if (mods.ctrl && this.selectedPoints.has(node.id)) this.selectedPoints.delete(node.id);
+            else if (mods.shift || mods.ctrl) this.selectedPoints.add(node.id);
+            else this.selectedPoints = new Set([node.id]);
+            this.relZero = node.p;
+            this.changed();
+            return;
+        }
         // Select mode: the click also moves the relative zero (owner decision), snapped.
         this.relZero = this.snapPoint(this.cursorWorld, 'auto');
         if (!mods.shift && !mods.ctrl) this.selectedConstraints.clear();
@@ -532,7 +570,7 @@ export class Editor implements ToolHost {
         const id = this.entityAt(w);
         if (id === null || !this.selection.has(id)) return null;
         const e = this.drawing.entity(id);
-        if (this.selection.size === 1 && e?.type === 'circle') return { kind: 'radius', e: id };
+        if (this.selection.size === 1 && (e?.type === 'circle' || e?.type === 'arc')) return { kind: 'radius', e: id };
         return { kind: 'entities', points: pointsOf(this.drawing, this.selection) };
     }
 
@@ -629,6 +667,7 @@ export class Editor implements ToolHost {
             const dims = cons.filter((c) => isDim(c));
             if (dims.length === 1 && cons.length === 1) out.push(item('Edit value', 'de'));
             if (dims.length > 0) out.push(item('Driving / reference', 'kd'), item('Reset label position', 'dz'));
+            out.push(item(cons.every((c) => c.disabled) ? 'Enable' : 'Disable', 'kk'));
             out.push({ label: cons.length === 1 ? 'Delete constraint' : 'Delete constraints', cmd: 'er', enabled: has('er') });
         }
         if (n > 0) {
@@ -760,6 +799,7 @@ export class Editor implements ToolHost {
         } else {
             this.selection = new Set([id]);
         }
+        this.prunePoints();
         this.changed();
     }
 
@@ -799,6 +839,21 @@ export class Editor implements ToolHost {
         }
         this.keyBuffer = '';
         return buf;
+    }
+
+    // Commands starting with the keys typed so far, for the key hint list (owner decision
+    // 2026-12-12: K, D, P ... show their commands so the pairs are learned).
+    keyHints(): { code: string; label: string }[] {
+        const buf = this.keyBuffer;
+        if (!buf) return [];
+        return [...this.commands.values()].filter((c) => c.id.startsWith(buf) && c.id.length === 2)
+            .map((c) => ({ code: c.id, label: c.label })).sort((a, b) => a.code.localeCompare(b.code));
+    }
+
+    // Run a command from the key hint list.
+    runHint(code: string): void {
+        this.keyBuffer = '';
+        this.runCommand(code);
     }
 
     // Text typed so far as a code prefix (shown in the command line while typing).
@@ -1073,6 +1128,26 @@ export class Editor implements ToolHost {
         return true;
     }
 
+    // Enable or disable constraints. Enabling one that conflicts disables the older ones
+    // it overrides (the same rule as for a new constraint) or is refused.
+    setConstraintsEnabled(ids: Iterable<Id>, on: boolean): boolean {
+        const list = [...ids].filter((id) => this.drawing.constraint(id));
+        if (list.length === 0) {
+            this.message('Select constraints first', 'error');
+            return false;
+        }
+        try {
+            this.drawing.transact(on ? 'Enable constraint' : 'Disable constraint', (tx) => {
+                for (const id of list) tx.updateConstraint(id, { disabled: !on });
+            }, { enable: on ? list : [] });
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        this.message((on ? 'Enabled ' : 'Disabled ') + list.length + ' constraint' + (list.length > 1 ? 's' : ''));
+        return true;
+    }
+
     // Put the labels of the selected dimensions back to their default place.
     resetLabels(): void {
         const ids = [...this.selectedConstraints].filter((id) => {
@@ -1253,6 +1328,16 @@ export class Editor implements ToolHost {
         tool('c3', 'circle', () => new Circle3PTool(this));
         tool('ar', 'arc', () => new ArcCPATool(this));
         tool('a3', 'arc', () => new Arc3PTool(this));
+        // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.
+        const place = (code: string, target: string): void => {
+            const t = this.commands.get(target);
+            if (t) add(code, t.label, () => { this.runCommand(target); });
+        };
+        place('pl', 'li');
+        place('pa', 'ar');
+        place('pc', 'ci');
+        place('pr', 're');
+        place('pp', 'po');
         for (const [m, code] of Object.entries(SNAP_CODES) as [SnapMode, string][]) {
             add(code, 'Snap ' + m, () => { this.setSnapMode(m); });
         }
@@ -1316,6 +1401,11 @@ export class Editor implements ToolHost {
         auto('xam', 'mid', 'midpoint');
         auto('xah', 'hv', 'horizontal / vertical');
         add('dz', 'Reset label position', () => { this.resetLabels(); });
+        add('kk', 'Enable / disable constraint', () => {
+            const ids = [...this.selectedConstraints];
+            const allOn = ids.every((id) => !this.drawing.constraint(id)?.disabled);
+            this.setConstraintsEnabled(ids, !allOn);
+        });
         add('de', 'Edit dimension value', () => {
             const dims = [...this.selectedConstraints].filter((id) => {
                 const c = this.drawing.constraint(id);

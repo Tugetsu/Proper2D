@@ -58,6 +58,7 @@ export type CommitHook = (tx: Tx, label: string, opts: TransactOptions) => void;
 export interface TransactOptions {
     hook?: boolean; // false: skip the commit hook (interactive drag previews)
     auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
+    enable?: readonly Id[]; // Constraints enabled by this change (they win like new ones)
 }
 
 export interface DrawingData {
@@ -285,6 +286,13 @@ export class Drawing {
         return [...this.active.keys()].filter((k) => k.startsWith('constraint:')).map((k) => Number(k.slice(11)));
     }
 
+    // Constraints created in the running transaction (that still exist).
+    addedConstraints(): Id[] {
+        if (!this.active) return [];
+        return [...this.active.values()].filter((c) => c.key.startsWith('constraint:') && c.before.v === null &&
+            this.cons.has(Number(c.key.slice(11)))).map((c) => Number(c.key.slice(11)));
+    }
+
     // Entities created in the running transaction (that still exist), in draw order.
     addedEntities(): Id[] {
         if (!this.active) return [];
@@ -380,6 +388,7 @@ export class Tx {
     get drawing(): Drawing { return this.d; }
 
     addedEntities(): Id[] { return this.d.addedEntities(); }
+    addedConstraints(): Id[] { return this.d.addedConstraints(); }
     changedConstraints(): Id[] { return this.d.changedConstraints(); }
 
     addPoint(x: number, y: number): Id {
@@ -456,7 +465,9 @@ export class Tx {
         const c = r.cons.get(id);
         if (!c) throw new Error('No constraint ' + id);
         this.d.touch({ kind: 'constraint', id, v: null });
-        r.cons.set(id, { ...c, ...structuredClone(patch), id, type: c.type } as Constraint);
+        const next = { ...c, ...structuredClone(patch), id, type: c.type } as Constraint;
+        if (next.disabled !== true) delete next.disabled; // Stored only when set
+        r.cons.set(id, next);
     }
 
     removeConstraint(id: Id): void {

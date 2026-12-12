@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Editor, type Mods } from '../../src/app/editor';
 import type { DimConstraint } from '../../src/core/constraints';
 import { evalParams, renameInExpr } from '../../src/core/params';
+import { applyProperty } from '../../src/app/properties';
 import type { Id, LineEnt, Pt } from '../../src/core/types';
 import { loadPlaneGcs } from '../../src/solver/planegcs';
 import { Solver } from '../../src/solver/system';
@@ -62,14 +63,14 @@ describe('geometric constraint commands', () => {
         expect(L2.b.y - L2.a.y).toBeCloseTo(0, 9);
         expect(L3.b.x - L3.a.x).toBeCloseTo(0, 9);
         expect(Math.hypot(L2.b.x - L2.a.x, L2.b.y - L2.a.y)).toBeCloseTo(Math.hypot(L3.b.x - L3.a.x, L3.b.y - L3.a.y), 9);
-        // Fixing an entity whose constraints already fix some of its freedom is redundant.
+        // Fix entity on the horizontal line: the new constraint wins, the older ones it
+        // makes redundant are disabled (owner decision 2026-12-12).
         ed.setSelection([l1 ?? 0]);
         cmd('kx');
-        expect(lastError()).toMatch(/redundant/);
-        cmd('li', '100,0', '120,5', '', '');
-        ed.setSelection([ents()[3] ?? 0]);
-        cmd('kx');
         expect(types()).toContain('fixent');
+        const off = ed.drawing.constraints().filter((c) => c.disabled).map((c) => c.type);
+        expect(off.length).toBeGreaterThan(0);
+        expect(ed.messages.some((m) => m.level === 'warn' && m.text.startsWith('Disabled older constraint'))).toBe(true);
     });
 
     it('pick tools: coincident merges points (the first one moves), point on object, midpoint, symmetric, fix', () => {
@@ -110,14 +111,41 @@ describe('geometric constraint commands', () => {
         expect(ed.drawing.points.size).toBe(2);
     });
 
-    it('conflict is refused and the involved constraints flash', () => {
+    it('Vertical on a horizontal line: the new one wins (H disabled, line turned, length kept)', () => {
         cmd('li', '0,0', '50,0', '', '');
         const [l] = ents();
         ed.setSelection([l ?? 0]);
         cmd('kh');
+        ed.setSelection([l ?? 0]);
         cmd('kv');
-        expect(lastError()).toMatch(/refused/);
-        expect(types()).toEqual(['hor']);
+        expect(types()).toEqual(['hor', 'ver']);
+        expect(ed.drawing.constraints().map((c) => c.disabled === true)).toEqual([true, false]);
+        const L = line(l ?? 0);
+        expect(L.a.x).toBeCloseTo(L.b.x, 9);
+        expect(Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y)).toBeGreaterThan(10);
+        // Enabling H again: it wins over V.
+        ed.selectConstraints([ed.drawing.constraints()[0]?.id ?? 0]);
+        cmd('kk');
+        expect(ed.drawing.constraints().map((c) => c.disabled === true)).toEqual([false, true]);
+        const L2 = line(l ?? 0);
+        expect(L2.a.y).toBeCloseTo(L2.b.y, 9);
+    });
+
+    it('a conflicting dimension is refused and the involved constraints flash', () => {
+        cmd('li', '0,0', '50,0', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        ed.escape();
+        const L = line(l ?? 0);
+        const depth = ed.drawing.undoDepth;
+        expect(() => {
+            ed.drawing.transact('D', (tx) => {
+                tx.addConstraint({ type: 'hdist', a: L.e.p1, b: L.e.p2, expr: '80', driving: true, label: [0, 0] });
+            });
+        }).toThrow(/refused/);
+        expect(ed.drawing.undoDepth).toBe(depth);
+        expect(ed.solve.flashing(Date.now()).size).toBeGreaterThan(0);
     });
 });
 
@@ -195,15 +223,16 @@ describe('dimensions', () => {
         expect(ang * 180 / Math.PI).toBeCloseTo(45, 6);
     });
 
-    it('line-line distance needs parallel lines and implies parallel', () => {
+    it('line-line distance implies parallel; non-parallel lines get an angle instead', () => {
         cmd('li', '0,0', '40,0', '', '');
         cmd('li', '0,10', '40,10.1', '', '');
         cmd('li', '0,50', '40,90', '', '');
         cmd('dl');
         click(20, 0);
         click(20, 70);
-        expect(lastError()).toMatch(/parallel/);
+        expect(types()).toEqual(['ang']);
         ed.escape();
+        ed.drawing.undo();
         cmd('dl');
         click(20, 0);
         click(20, 10.05);
@@ -352,5 +381,122 @@ describe('auto-constraints while drawing', () => {
         expect(ed.messages.at(-1)?.text).toBe('Auto horizontal / vertical on');
         cmd('xah');
         expect(ed.solve.auto.hv).toBe(false);
+    });
+});
+
+describe('selected nodes and the generic distance (owner decisions 2026-12-12)', () => {
+    it('clicking a node of a selected entity selects the point; Escape clears points first', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        const [l] = ents();
+        click(20, 0);
+        expect([...ed.selection]).toEqual([l]);
+        click(40, 0);
+        const e = line(l ?? 0).e;
+        expect([...ed.selectedPoints]).toEqual([e.p2]);
+        expect([...ed.selection]).toEqual([l]);
+        click(0, 0, { ...NO, shift: true });
+        expect([...ed.selectedPoints]).toEqual([e.p2, e.p1]);
+        ed.escape();
+        expect(ed.selectedPoints.size).toBe(0);
+        expect(ed.selection.size).toBe(1);
+        ed.escape();
+        expect(ed.selection.size).toBe(0);
+    });
+
+    it('selected points feed the commands: two nodes + Coincident, node + line + Distance', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        cmd('li', '45,5', '60,30', '', '');
+        cmd('li', '0,20', '30,25', '', '');
+        const [l1, l2, l3] = ents();
+        click(50, 15); // Select l2
+        click(45, 5); // Its start node
+        click(20, 0, { ...NO, shift: true }); // Add l1
+        click(40, 0, { ...NO, shift: true }); // Its end node
+        cmd('kc');
+        expect(ed.tool).toBeNull();
+        expect(line(l2 ?? 0).e.p1).toBe(line(l1 ?? 0).e.p2);
+        // Point (end of l3) and line l1: closest distance.
+        ed.escape();
+        ed.escape();
+        click(15, 22.5);
+        click(30, 25);
+        click(10, 0, { ...NO, shift: true });
+        cmd('da');
+        const c = ed.drawing.constraints().at(-1);
+        expect(c?.type).toBe('pldist');
+        expect(c?.type === 'pldist' ? [c.p, c.l] : []).toEqual([line(l3 ?? 0).e.p2, l1]);
+    });
+
+    it('distance on picks: two points, a line (Enter = length), two lines, a circle, an arc', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        cmd('li', '0,10', '40,10', '', '');
+        cmd('ci', '100,0', '20');
+        ed.escape();
+        ed.drawing.transact('Arc', (tx) => {
+            tx.addEntity({ type: 'arc', c: tx.addPoint(200, 0), s: tx.addPoint(230, 0), e: tx.addPoint(200, 30) });
+        });
+        ed.escape();
+        // Each dimension opens its value editor and ends the tool (Escape closes the editor).
+        const da = (...pts: [number, number][]): void => {
+            cmd('da');
+            for (const [x, y] of pts) click(x, y);
+        };
+        da([20, 0]);
+        ed.enter(); // Line length
+        ed.escape();
+        da([0, 0], [0, 10]); // Two points: the starts of l1 and l2
+        ed.escape();
+        da([20, 0], [20, 10]); // Two parallel lines
+        ed.escape();
+        da([80, 0]); // Circle: diameter
+        ed.escape();
+        da([200 + 30 * Math.SQRT1_2, 30 * Math.SQRT1_2]); // Arc (away from its nodes): radius
+        ed.escape();
+        expect(ed.drawing.constraints().map((c) => c.type)).toEqual(['dist', 'dist', 'lldist', 'dia', 'rad']);
+    });
+});
+
+describe('key hints and P codes (owner decision 2026-12-12)', () => {
+    it('typing K lists the constraint commands with their keys; the second key runs one', () => {
+        expect(ed.keyHints()).toEqual([]);
+        ed.typeOnCanvas('k');
+        const codes = ed.keyHints().map((h) => h.code);
+        expect(codes).toEqual(expect.arrayContaining(['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx', 'kd', 'kk']));
+        expect(ed.keyHints().find((h) => h.code === 'kh')?.label).toBe('Horizontal');
+        ed.typeOnCanvas('o');
+        expect(ed.keyHints()).toEqual([]);
+        expect(ed.tool?.id).toBe('ko');
+        ed.escape();
+        ed.typeOnCanvas('d');
+        expect(ed.keyHints().map((h) => h.code)).toEqual(expect.arrayContaining(['da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn']));
+        ed.escape();
+        expect(ed.keyHints()).toEqual([]);
+    });
+
+    it('P + letter places objects: PL line, PA arc, PC circle, PR rectangle, PP point', () => {
+        ed.typeOnCanvas('p');
+        expect(ed.keyHints().map((h) => h.code)).toEqual(['pa', 'pc', 'pl', 'po', 'pp', 'pr', 'ps']); // PO: QCAD point code
+        ed.typeOnCanvas('l');
+        expect(ed.tool?.id).toBe('li');
+        ed.escape();
+        ed.runHint('pc');
+        expect(ed.tool?.id).toBe('ci');
+    });
+});
+
+describe('parameters in tool options and the property editor', () => {
+    it('a circle radius option and a property value take parameter expressions', () => {
+        cmd('w = 12');
+        cmd('cr');
+        expect(ed.setToolOption('r', 'w / 2')).toBe(true);
+        cmd('0,0');
+        ed.escape();
+        const [c] = ents();
+        const e = ed.drawing.entity(c ?? 0);
+        expect(e?.type === 'circle' ? e.r : 0).toBe(6);
+        ed.setSelection([c ?? 0]);
+        applyProperty(ed.drawing, ed.selection, 'radius', 'w + 1', (src) => ed.evalExpr(src));
+        const e2 = ed.drawing.entity(c ?? 0);
+        expect(e2?.type === 'circle' ? e2.r : 0).toBe(13);
     });
 });

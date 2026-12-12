@@ -1,6 +1,7 @@
 # .p2d file format
 
-Version 1. Machine-readable schema: `src/io/p2d/p2d-v1.schema.json` (JSON Schema 2020-12,
+Version 1. The format may still change until Phase 7 ends (owner decision 2026-12-12);
+after that every change bumps the version and adds a migration. Machine-readable schema: `src/io/p2d/p2d-v1.schema.json` (JSON Schema 2020-12,
 checked by `tests/unit/p2d.test.ts`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
@@ -36,9 +37,11 @@ The writer always produces the same text for the same drawing, so files diff wel
 | `params` | array | Parameters `{name, expr}` in user order |
 | `points` | array | Solver points `{id, x, y}` shared by entities |
 | `entities` | array | Geometry, see below |
-| `constraints`, `groups`, `parts`, `images` | array | Empty in version 1 (later phases) |
+| `constraints` | array | Constraints and dimensions, sorted by id, see below |
+| `groups`, `parts`, `images` | array | Empty in version 1 (later phases) |
 
-IDs are positive integers, unique across layers, points and entities in one file.
+IDs are positive integers, unique across layers, points, entities and constraints in one
+file.
 
 ### settings
 
@@ -84,8 +87,44 @@ Attributes and defaults:
 | `construction` | `false` | never exported |
 | `locked` | `false` | cannot be selected or changed |
 
-Entities that share a point id are connected: moving the point moves both. In Phase 1
-every entity owns its points; sharing starts with constraints (Phase 2).
+Entities that share a point id are connected: moving the point moves both. Coincident
+is not a constraint record: it merges the two points into one shared point.
+
+### constraints
+
+Key order: `id, type`, the point references, the entity references, then for `ang`
+`sgn`, for dimensions `expr, driving, label`, and last `disabled` when set.
+
+| type | Keys | Meaning |
+|---|---|---|
+| `hor`, `ver` | `l` | Line horizontal / vertical |
+| `horp`, `verp` | `a`, `b` | Two points level / plumb |
+| `par`, `perp` | `l1`, `l2` | Lines parallel / perpendicular |
+| `tan` | `e1`, `e2` | Tangent (line-circle/arc or circle/arc pairs) |
+| `eq` | `e1`, `e2` | Equal length (lines) or radius (circles, arcs) |
+| `on` | `p`, `e` | Point on a line, circle or arc |
+| `mid` | `p`, `l` | Point at the middle of a line |
+| `sym` | `a`, `b`, `l` | Points symmetric about a line |
+| `symp` | `a`, `b`, `p` | Points symmetric about a point |
+| `fix` | `p` | Point keeps its coordinates |
+| `fixent` | `e` | All points (and a circle's radius) of an entity fixed |
+| `dist` | `a`, `b` | Dimension: distance between two points |
+| `hdist`, `vdist` | `a`, `b` | Dimension: `b.x - a.x` / `b.y - a.y` (may be negative) |
+| `pldist` | `p`, `l` | Dimension: point to line (closest distance) |
+| `lldist` | `l1`, `l2` | Dimension: distance of parallel lines (implies parallel) |
+| `rad`, `dia` | `e` | Dimension: radius / diameter of a circle or arc |
+| `ang` | `l1`, `l2`, `sgn` | Dimension: angle from `l1` to `l2` in degrees, CCW for `sgn` 1, CW for -1 |
+
+Dimension keys:
+
+- `expr`: value expression (mm, degrees for `ang`), not empty; may use parameters
+  (`w / 2`). The formula is kept; the drawing shows its value.
+- `driving`: `true` drives the geometry, `false` is a reference dimension (measures
+  only, shown in parentheses).
+- `label`: `[dx, dy]`, label offset in mm from the dimension's anchor.
+
+`"disabled": true` marks a constraint that a newer one overrode: it is kept but ignored
+by the solver until enabled again. The key is absent for enabled constraints.
 
 ## Example
 

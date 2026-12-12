@@ -78,19 +78,44 @@ describe('solving through the editor commit hook', () => {
         expect(d.constraintCount).toBe(0);
     });
 
-    it('rejects conflicting and redundant changes, rolls back and flashes', () => {
+    it('a new geometric constraint disables the older ones it overrides (one undo step)', () => {
+        const ed = editor();
+        const d = ed.drawing;
+        let l = 0, h = 0, v = 0;
+        d.transact('Line', (tx) => { l = line(tx, { x: 0, y: 0 }, { x: 10, y: 3 }); });
+        d.transact('H', (tx) => { h = tx.addConstraint({ type: 'hor', l }); });
+        const depth = d.undoDepth;
+        d.transact('V', (tx) => { v = tx.addConstraint({ type: 'ver', l }); });
+        expect(d.constraint(h)?.disabled).toBe(true);
+        expect(d.constraint(v)?.disabled).toBeUndefined();
+        expect(ed.messages.at(-1)).toMatchObject({ level: 'warn', text: expect.stringContaining('Horizontal ' + String(h)) as string });
+        const L = ln(d, l);
+        expect(d.point(L.p1)?.x).toBeCloseTo(d.point(L.p2)?.x ?? NaN, 9);
+        expect(d.undoDepth).toBe(depth + 1);
+        d.undo();
+        expect(d.constraint(h)?.disabled).toBeUndefined();
+        expect(d.constraintCount).toBe(1);
+    });
+
+    it('rejects conflicting dimensions and redundancy among new constraints, rolls back and flashes', () => {
         const ed = editor();
         const d = ed.drawing;
         let l = 0;
         d.transact('Line', (tx) => { l = line(tx, { x: 0, y: 0 }, { x: 10, y: 3 }); });
-        d.transact('H', (tx) => { tx.addConstraint({ type: 'hor', l }); });
+        const L = ln(d, l);
+        d.transact('D', (tx) => { tx.addConstraint({ type: 'dist', a: L.p1, b: L.p2, ...dim('10') }); });
         const depth = d.undoDepth;
-        expect(() => { d.transact('V', (tx) => { tx.addConstraint({ type: 'ver', l }); }); }).toThrow(/refused/);
+        expect(() => { d.transact('D2', (tx) => { tx.addConstraint({ type: 'dist', a: L.p1, b: L.p2, ...dim('20') }); }); })
+            .toThrow(/refused/);
         expect(d.undoDepth).toBe(depth);
         expect(d.constraintCount).toBe(1);
         expect(ed.solve.flashing(Date.now()).size).toBeGreaterThan(0);
-        expect(() => { d.transact('H2', (tx) => { tx.addConstraint({ type: 'horp', a: ln(d, l).p1, b: ln(d, l).p2 }); }); })
-            .toThrow(/redundant/);
+        expect(() => {
+            d.transact('H2', (tx) => {
+                tx.addConstraint({ type: 'hor', l });
+                tx.addConstraint({ type: 'horp', a: L.p1, b: L.p2 });
+            });
+        }).toThrow(/redundant/);
         expect(d.constraintCount).toBe(1);
     });
 
@@ -202,7 +227,7 @@ describe('solving through the editor commit hook', () => {
 });
 
 describe('performance', () => {
-    it('committed solve of a 500-constraint subsystem takes < 50 ms (one value changed)', () => {
+    it('committed solve of a 500-constraint subsystem takes < 100 ms (two passes) (one value changed)', () => {
         // Zig-zag chain of 250 lines sharing end points; per line H or V alternately and
         // its length: 500 independent constraints in one subsystem.
         const ed = editor();
@@ -245,6 +270,6 @@ describe('performance', () => {
             .toBeCloseTo(24, 6);
         const best = Math.min(...times.slice(1)); // First run includes JIT warm-up
         console.log('500-constraint committed solve: ' + times.map((t) => t.toFixed(1)).join(', ') + ' ms');
-        expect(best).toBeLessThan(50);
+        expect(best).toBeLessThan(100); // Budget relaxed by the owner (DECISIONS 2026-12-12)
     });
 });

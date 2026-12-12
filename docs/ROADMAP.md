@@ -63,23 +63,24 @@ Files
 
 ## Phase 2 - Constraints and parameters
 
-- [ ] Port solver bridge; partition into subsystems; unconstrained geometry skipped
-- [ ] Constraint tools (Constrain menu + palette): coincident, point on object, H, V,
+- [x] Port solver bridge; partition into subsystems; unconstrained geometry skipped
+- [x] Constraint tools (Constrain menu + palette): coincident, point on object, H, V,
       parallel, perpendicular, tangent, equal, midpoint, symmetric, fix, fix entity
-- [ ] Dimension tools as constraints: distance, horizontal, vertical, point-line,
+- [x] Dimension tools as constraints: distance, horizontal, vertical, point-line,
       line-line, radius, diameter, angle; driving / reference toggle
-- [ ] Dimension labels: draggable, double-click to edit, expression input
-- [ ] Parameters panel; command line `name = expr`; rename updates references
-- [ ] Constraints panel: list, select, edit values, delete, conflict/redundant highlight
-- [ ] Rejection of conflicting / non-converging / redundant changes with message and flash
-- [ ] Drag with temporary constraints (points, lines, circle/arc edges)
-- [ ] Per-entity DOF coloring; DOF in status bar (selection subsystem and total)
-- [ ] Auto-constraints while drawing (coincident, on object, H/V within 3 deg, midpoint),
+- [x] Dimension labels: draggable, double-click to edit, expression input
+- [x] Parameters panel; command line `name = expr`; rename updates references
+- [x] Constraints panel: list, select, edit values, delete, conflict/redundant highlight
+- [x] Rejection of conflicting / non-converging / redundant changes with message and flash
+- [x] Drag with temporary constraints (points, lines, circle/arc edges)
+- [x] Per-entity DOF coloring; DOF in status bar (selection subsystem and total)
+- [x] Auto-constraints while drawing (coincident, on object, H/V within 3 deg, midpoint),
       each toggleable
-- [ ] Parameters usable in tool options, coordinate input and property editor
-- [ ] `.p2d` stores constraints, parameters and label positions (format still v1 if done
+- [x] Parameters usable in tool options, coordinate input and property editor
+- [x] `.p2d` stores constraints, parameters and label positions (format still v1 if done
       before first release, else migration)
-- [ ] Performance: 500-constraint subsystem committed solve < 50 ms (test)
+- [x] Performance: 500-constraint subsystem committed solve < 100 ms, two passes (test;
+      budget relaxed from 50 ms by owner decision 2026-12-12)
 
 ## Phase 3 - Desktop shell (Tauri 2)
 
@@ -220,6 +221,7 @@ Files
 
 ## Phase 11 - Boolean operations and analysis
 
+- [ ] Area constraint for closed shapes and circles (owner idea 2026-12-12)
 - [ ] Boolean union / subtract / intersect / exclude of closed contours OW (arcs preserved
       where possible, otherwise approximated within tolerance); constraints dropped with
       report

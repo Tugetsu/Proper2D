@@ -2,12 +2,12 @@
 // reject), the current analysis (DOF, entity states) and the rejection flash. No DOM.
 
 import { autoConstrain, AUTO_DEFAULTS, type AutoOptions } from '../core/autoconstrain';
-import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
+import { constraintEntityRefs, constraintPointRefs, isDim } from '../core/constraints';
 import type { Drawing, TransactOptions, Tx } from '../core/drawing';
 import { evalParams, type ParamEval } from '../core/params';
 import { SOLVE_WRITE_EQ } from '../core/tolerance';
-import { entityPointIds, type Id, type Param } from '../core/types';
-import type { Analysis, Solver } from '../solver/system';
+import { entityPointIds, type Entity, type Id, type Param } from '../core/types';
+import { fixedPoints, type Analysis, type Solver } from '../solver/system';
 
 export type EntityState = 'free' | 'full' | 'conflict' | 'redundant';
 
@@ -115,6 +115,103 @@ export class SolveState {
         return this.flash.ids;
     }
 
+    // Older constraints disabled by the last commit (the editor reports them).
+    disabledNow: Id[] = [];
+
+    takeDisabled(): Id[] {
+        const ids = this.disabledNow;
+        this.disabledNow = [];
+        return ids;
+    }
+
+    // Disable older constraints so that the fresh ones fit. First the older constraints
+    // the solver names, then single older constraints sharing geometry with the fresh
+    // ones (nearest first). Returns null (nothing changed) when no such choice works.
+    private overrideOlder(tx: Tx, fresh: Id[], a0: Analysis, newRedundant: (x: Analysis) => Id[],
+        values: () => ReadonlyMap<string, number>): { a: Analysis; disabled: Id[] } | null {
+        const d = tx.drawing;
+        const solver = this.solver;
+        if (!solver) return null;
+        const isFresh = new Set(fresh);
+        const clean = (x: Analysis): boolean => x.ok && newRedundant(x).length === 0;
+        const older = (id: Id): boolean => {
+            const c = d.constraint(id);
+            return c !== undefined && !isFresh.has(id) && !c.disabled;
+        };
+        const tryOff = (ids: Id[]): Analysis | null => {
+            for (const id of ids) tx.updateConstraint(id, { disabled: true });
+            const x = solver.analyze(d, values());
+            if (clean(x)) return x;
+            const k = this.kicked(tx, fresh, values, clean);
+            if (k) return k;
+            for (const id of ids) tx.updateConstraint(id, { disabled: false });
+            return null;
+        };
+        const named = [...a0.conflicting, ...newRedundant(a0)].filter(older);
+        if (named.length) {
+            const x = tryOff(named);
+            if (x) return { a: x, disabled: named };
+        }
+        // Older constraints touching the fresh ones' geometry, newest first.
+        const pts = new Set<Id>();
+        const ents = new Set<Id>();
+        for (const id of fresh) {
+            const c = d.constraint(id);
+            if (!c) continue;
+            for (const p of constraintPointRefs(c)) pts.add(p);
+            for (const e of constraintEntityRefs(c)) {
+                ents.add(e);
+                const en = d.entity(e);
+                if (en) for (const p of entityPointIds(en)) pts.add(p);
+            }
+        }
+        const touching = d.constraints().filter((c) => older(c.id) && (constraintPointRefs(c).some((p) => pts.has(p)) ||
+            constraintEntityRefs(c).some((e) => ents.has(e) || (d.entity(e) && entityPointIds(d.entity(e) as Entity)
+                .some((p) => pts.has(p)))))).map((c) => c.id).reverse().slice(0, OVERRIDE_CANDIDATES);
+        for (const id of touching) {
+            const x = tryOff([id]);
+            if (x) return { a: x, disabled: [id] };
+        }
+        return null;
+    }
+
+    // The solver takes the shortest way from the current shape; a line made vertical
+    // from exactly horizontal then collapses to zero length. Retry from a start where
+    // the fresh constraints' lines are turned by 45 degrees about their middle; positions
+    // are restored when that does not help either.
+    private kicked(tx: Tx, fresh: Id[], values: () => ReadonlyMap<string, number>, clean: (x: Analysis) => boolean):
+        Analysis | null {
+        const d = tx.drawing;
+        const solver = this.solver;
+        if (!solver) return null;
+        const fixed = fixedPoints(d);
+        const saved = new Map<Id, { x: number; y: number }>();
+        for (const id of fresh) {
+            const c = d.constraint(id);
+            if (!c) continue;
+            for (const eid of constraintEntityRefs(c)) {
+                const e = d.entity(eid);
+                if (e?.type !== 'line' || fixed.has(e.p1) || fixed.has(e.p2) || saved.has(e.p1) || saved.has(e.p2)) continue;
+                const a = d.point(e.p1), b = d.point(e.p2);
+                if (!a || !b) continue;
+                saved.set(e.p1, { x: a.x, y: a.y });
+                saved.set(e.p2, { x: b.x, y: b.y });
+                const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+                const k = Math.SQRT1_2;
+                const rot = (p: { x: number; y: number }): { x: number; y: number } =>
+                    ({ x: mx + (p.x - mx) * k - (p.y - my) * k, y: my + (p.x - mx) * k + (p.y - my) * k });
+                const ra = rot(a), rb = rot(b);
+                tx.movePoint(e.p1, ra.x, ra.y);
+                tx.movePoint(e.p2, rb.x, rb.y);
+            }
+        }
+        if (saved.size === 0) return null;
+        const x = solver.analyze(d, values());
+        if (clean(x)) return x;
+        for (const [id, p] of saved) tx.movePoint(id, p.x, p.y);
+        return null;
+    }
+
     // The drawing's commit hook.
     hook(tx: Tx, opts: TransactOptions, now: number): void {
         const d = tx.drawing;
@@ -131,6 +228,25 @@ export class SolveState {
             for (const id of drop) tx.removeConstraint(id);
             autoIds = autoIds.filter((id) => !drop.includes(id));
             a = this.solver.analyze(d, values());
+        }
+        // A new geometric constraint wins over older ones it conflicts with or makes
+        // redundant: those are disabled (owner decision 2026-12-12). Dimensions are not
+        // handled here (a dimension on determined geometry becomes a reference one).
+        const fresh = tx.addedConstraints().filter((id) => {
+            const c = d.constraint(id);
+            return c !== undefined && !isDim(c) && !c.disabled && !autoIds.includes(id);
+        });
+        for (const id of opts.enable ?? []) if (!fresh.includes(id)) fresh.push(id);
+        if (fresh.length && (!a.ok || newRedundant(a).length)) {
+            const r = this.overrideOlder(tx, fresh, a, newRedundant, values);
+            if (r) {
+                a = r.a;
+                this.disabledNow.push(...r.disabled);
+            }
+        }
+        if (fresh.length && !a.ok) {
+            const k = this.kicked(tx, fresh, values, (x) => x.ok && newRedundant(x).length === 0);
+            if (k) a = k;
         }
         if (!a.ok) {
             const ids = a.conflicting.size ? [...a.conflicting] : tx.changedConstraints().filter((id) => d.constraint(id));
@@ -159,3 +275,4 @@ export class SolveState {
 }
 
 const EMPTY: ReadonlySet<Id> = new Set();
+const OVERRIDE_CANDIDATES = 20; // Older constraints tried one by one for a new one

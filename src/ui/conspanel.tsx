@@ -72,9 +72,20 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                     (a ? ', DOF ' + a.dof : '')}
             </div>
             <table class="cons" aria-label="Constraints">
+                {list.length > 0 && (
+                    <thead>
+                        <tr>
+                            <th>Constraint</th>
+                            <th>Value</th>
+                            <th title="Driving (unchecked: reference dimension)">Drv</th>
+                            <th title="Enabled (unchecked: disabled, ignored by the solver)">On</th>
+                            <th />
+                        </tr>
+                    </thead>
+                )}
                 <tbody>
                     {list.map((c) => {
-                        const cls = [ed.selectedConstraints.has(c.id) ? 'sel' : '', a?.conflicting.has(c.id) ? 'conflict' : '',
+                        const cls = [ed.selectedConstraints.has(c.id) ? 'sel' : '', c.disabled ? 'disabled' : '', a?.conflicting.has(c.id) ? 'conflict' : '',
                             a?.redundant.has(c.id) ? 'redundant' : '', ed.solve.flashing(Date.now()).has(c.id) ? 'conflict' : '']
                             .filter(Boolean).join(' ');
                         return (
@@ -103,6 +114,11 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                                                 ed.runCommand('kd');
                                             }} />
                                     )}
+                                </td>
+                                <td class="con">
+                                    <input type="checkbox" checked={!c.disabled} aria-label={'Enabled ' + c.id}
+                                        title={c.disabled ? 'Disabled (a newer constraint overrode it): check to enable' : 'Enabled'}
+                                        onChange={() => { ed.setConstraintsEnabled([c.id], c.disabled === true); }} />
                                 </td>
                                 <td>
                                     <button class="small ghost" aria-label={'Delete constraint ' + c.id} title="Delete" onClick={() => {

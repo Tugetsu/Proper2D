@@ -32,7 +32,10 @@ export class Drag {
 
     constructor(private readonly d: Drawing, private readonly solve: SolveState, readonly what: DragKind, start: Pt) {
         const pts = new Map<Id, Pt>();
-        const ids = what.kind === 'node' ? [what.point] : what.kind === 'entities' ? what.points : [];
+        // An arc's radius drag moves its end points radially (the radius follows them).
+        const arc = what.kind === 'radius' ? d.entity(what.e) : undefined;
+        const ids = what.kind === 'node' ? [what.point] : what.kind === 'entities' ? what.points
+            : arc?.type === 'arc' ? [arc.s, arc.e] : [];
         for (const id of ids) {
             const p = P(d, id);
             pts.set(id, { x: p.x, y: p.y });
@@ -57,6 +60,13 @@ export class Drag {
             if (e?.type === 'circle') {
                 const c = P(this.d, e.c);
                 out.push({ kind: 'radius', e: e.id, r: Math.max(Math.hypot(w.x - c.x, w.y - c.y), 1e-3) });
+            } else if (e?.type === 'arc') {
+                const c = P(this.d, e.c);
+                const r = Math.max(Math.hypot(w.x - c.x, w.y - c.y), 1e-3);
+                for (const [id, p] of this.base.pts) {
+                    const a = Math.atan2(p.y - c.y, p.x - c.x);
+                    out.push({ kind: 'point', id, x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+                }
             }
             return out;
         }

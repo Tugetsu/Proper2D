@@ -8,8 +8,8 @@ import {
 import type { Tx } from '../core/drawing';
 import { angleTo, dist } from '../core/geom';
 import { LLDIST_PARALLEL_ANGLE, MIN_LENGTH } from '../core/tolerance';
-import type { Entity, Id, Pt } from '../core/types';
-import { PickTool, type Pick, type PickFlow, type Want } from '../tools/pick';
+import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
+import { PickTool, picksFit, type Pick, type PickFlow, type Want } from '../tools/pick';
 import type { Editor } from './editor';
 import { fmtNum } from './format';
 
@@ -61,8 +61,30 @@ export class ConstraintCommands {
 
     // ---- helpers ----
 
+    // Selected entities that are operands: an entity whose node is selected only hosts
+    // that point (select a line, click its end: the operand is the point).
     private sel(): Readonly<Entity>[] {
-        return [...this.ed.selection].map((id) => this.ed.drawing.entity(id)).filter((e): e is Readonly<Entity> => !!e);
+        const pts = this.ed.selectedPoints;
+        return [...this.ed.selection].map((id) => this.ed.drawing.entity(id)).filter((e): e is Readonly<Entity> => !!e &&
+            !entityPointIds(e).some((p) => pts.has(p)));
+    }
+
+    // The selection as picks: selected points (in click order), then operand entities.
+    private operands(): Pick[] {
+        const d = this.ed.drawing;
+        const out: Pick[] = [];
+        for (const id of this.ed.selectedPoints) {
+            const p = d.point(id);
+            if (p) out.push({ kind: 'point', id, at: { x: p.x, y: p.y } });
+        }
+        for (const e of this.sel()) out.push({ kind: 'entity', id: e.id, type: e.type, at: { x: 0, y: 0 } });
+        return out;
+    }
+
+    // Entity count for the direct "selection fits" shortcuts; 0 while points are selected
+    // (then the selection goes through the pick flow, see tool()).
+    private count(): number {
+        return this.ed.selectedPoints.size ? 0 : this.sel().length;
     }
 
     private P(id: Id): Pt {
@@ -87,7 +109,13 @@ export class ConstraintCommands {
         return this.commit(label, (tx) => list.map((c) => tx.addConstraint(c)));
     }
 
+    // Apply the flow to the selection when it fits, else start the pick tool.
     private tool(code: string, label: string, flow: PickFlow): void {
+        const ops = this.operands();
+        if (ops.length && picksFit(flow, ops)) {
+            flow.done(ops);
+            return;
+        }
         this.ed.startTool(new PickTool(this.ed, code, label, flow));
     }
 
@@ -103,7 +131,7 @@ export class ConstraintCommands {
         const lines = this.sel().filter((e) => e.type === 'line');
         const curves = this.sel().filter((e) => e.type === 'circle' || e.type === 'arc');
         const all = this.sel();
-        const n = all.length;
+        const n = this.count();
         const L = CONSTRAINT_COMMANDS.find((c) => c.code === code)?.label ?? code;
         switch (code) {
             case 'kc':
@@ -217,7 +245,7 @@ export class ConstraintCommands {
     private runDim(code: string, L: string): void {
         const lines = this.sel().filter((e) => e.type === 'line');
         const curves = this.sel().filter((e) => e.type === 'circle' || e.type === 'arc');
-        const n = this.ed.selection.size;
+        const n = this.count();
         const twoPts = (t: 'dist' | 'hdist' | 'vdist'): void => {
             const l = lines[0];
             if (n === 1 && l?.type === 'line') {
@@ -236,21 +264,14 @@ export class ConstraintCommands {
             }, false));
         };
         switch (code) {
-            case 'da': twoPts('dist'); return;
+            case 'da': this.distance(code, L); return;
             case 'dh': twoPts('hdist'); return;
             case 'dv': twoPts('vdist'); return;
             case 'dp':
                 this.tool(code, L, this.two('point', 'line', (a, b) => this.addDim(L, this.dimRec({ type: 'pldist', p: a.id, l: b.id }))));
                 return;
             case 'dl':
-                this.tool(code, L, this.two('line', 'line', (a, b) => {
-                    const ang = this.lineAngleBetween(a.id, b.id);
-                    if (Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE) {
-                        this.ed.message('Line-line distance needs (nearly) parallel lines', 'error');
-                        return false;
-                    }
-                    return this.addDim(L, this.dimRec({ type: 'lldist', l1: a.id, l2: b.id }));
-                }));
+                this.tool(code, L, this.two('line', 'line', (a, b) => this.lineLine(L, a.id, b.id)));
                 return;
             case 'dr':
             case 'dd': {
@@ -274,6 +295,56 @@ export class ConstraintCommands {
                 return;
             }
         }
+    }
+
+    // Two lines: parallel ones get a line-line distance, others an angle (owner decision
+    // 2026-12-12).
+    private lineLine(L: string, l1: Id, l2: Id): boolean {
+        const ang = this.lineAngleBetween(l1, l2);
+        if (Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE) {
+            this.ed.message('The lines are not parallel: angle dimension');
+            return this.addDim('Angle', this.angleRec(l1, l2));
+        }
+        return this.addDim(L, this.dimRec({ type: 'lldist', l1, l2 }));
+    }
+
+    // Distance (DA) for whatever is picked: a line (its length; Enter after the first
+    // pick), two points, a point and a line (closest distance), two lines (distance or
+    // angle), a circle (diameter) or an arc (radius).
+    private distance(code: string, L: string): void {
+        const d = this.ed.drawing;
+        const flow = this.steps((p) => {
+            const [a] = p;
+            if (!a) return { prompt: 'Select a point, line, circle or arc', wants: ['point', 'lcc'] };
+            if (p.length > 1) return null;
+            if (a.kind === 'point') return { prompt: 'Select a second point or a line', wants: ['point', 'line'] };
+            if (a.type === 'line') {
+                return { prompt: 'Select a second line or a point, or press Enter for the length', wants: ['point', 'line'], optional: true };
+            }
+            return null;
+        }, (p) => {
+            const [a, b] = p;
+            if (!a) return false;
+            const ea = a.kind === 'entity' ? d.entity(a.id) : undefined;
+            const eb = b?.kind === 'entity' ? d.entity(b.id) : undefined;
+            if (!b) {
+                if (ea?.type === 'line') return this.addDim(L, this.pointDim('dist', ea.p1, ea.p2));
+                if (ea?.type === 'circle') return this.addDim('Diameter', this.dimRec({ type: 'dia', e: ea.id }));
+                if (ea?.type === 'arc') return this.addDim('Radius', this.dimRec({ type: 'rad', e: ea.id }));
+                return false;
+            }
+            if (a.kind === 'point' && b.kind === 'point') return this.addDim(L, this.pointDim('dist', a.id, b.id));
+            if (ea?.type === 'line' && eb?.type === 'line') return this.lineLine(L, ea.id, eb.id);
+            const pt = a.kind === 'point' ? a : b;
+            const ln = a.kind === 'point' ? eb : ea;
+            if (ln?.type !== 'line') return false;
+            if (entityPointIds(ln).includes(pt.id)) {
+                this.ed.message('The point is on the line itself; pick a point elsewhere', 'error');
+                return false;
+            }
+            return this.addDim('Point-line distance', this.dimRec({ type: 'pldist', p: pt.id, l: ln.id }));
+        }, false);
+        this.tool(code, L, flow);
     }
 
     private lineAngleBetween(l1: Id, l2: Id): number {

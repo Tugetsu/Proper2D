@@ -13,27 +13,31 @@ export interface DimFields {
 }
 
 export type GeoConstraint =
-    | { id: Id; type: 'hor' | 'ver'; l: Id } // Line horizontal / vertical
-    | { id: Id; type: 'horp' | 'verp'; a: Id; b: Id } // Two points level / plumb
-    | { id: Id; type: 'par' | 'perp'; l1: Id; l2: Id }
-    | { id: Id; type: 'tan'; e1: Id; e2: Id } // Line/circle/arc pairs (not two lines)
-    | { id: Id; type: 'eq'; e1: Id; e2: Id } // Equal length (lines) or radius (circles/arcs)
-    | { id: Id; type: 'on'; p: Id; e: Id } // Point on line/circle/arc
-    | { id: Id; type: 'mid'; p: Id; l: Id } // Point at the middle of a line
-    | { id: Id; type: 'sym'; a: Id; b: Id; l: Id } // a, b symmetric about line l
-    | { id: Id; type: 'symp'; a: Id; b: Id; p: Id } // a, b symmetric about point p
-    | { id: Id; type: 'fix'; p: Id } // Point keeps its coordinates
-    | { id: Id; type: 'fixent'; e: Id }; // All points (and the radius) of an entity fixed
+    | { id: Id; disabled?: boolean; type: 'hor' | 'ver'; l: Id } // Line horizontal / vertical
+    | { id: Id; disabled?: boolean; type: 'horp' | 'verp'; a: Id; b: Id } // Two points level / plumb
+    | { id: Id; disabled?: boolean; type: 'par' | 'perp'; l1: Id; l2: Id }
+    | { id: Id; disabled?: boolean; type: 'tan'; e1: Id; e2: Id } // Line/circle/arc pairs (not two lines)
+    | { id: Id; disabled?: boolean; type: 'eq'; e1: Id; e2: Id } // Equal length (lines) or radius (circles/arcs)
+    | { id: Id; disabled?: boolean; type: 'on'; p: Id; e: Id } // Point on line/circle/arc
+    | { id: Id; disabled?: boolean; type: 'mid'; p: Id; l: Id } // Point at the middle of a line
+    | { id: Id; disabled?: boolean; type: 'sym'; a: Id; b: Id; l: Id } // a, b symmetric about line l
+    | { id: Id; disabled?: boolean; type: 'symp'; a: Id; b: Id; p: Id } // a, b symmetric about point p
+    | { id: Id; disabled?: boolean; type: 'fix'; p: Id } // Point keeps its coordinates
+    | { id: Id; disabled?: boolean; type: 'fixent'; e: Id }; // All points (and the radius) of an entity fixed
 
 export type DimConstraint = DimFields & (
-    | { id: Id; type: 'dist' | 'hdist' | 'vdist'; a: Id; b: Id } // hdist = b.x - a.x, vdist = b.y - a.y
-    | { id: Id; type: 'pldist'; p: Id; l: Id }
-    | { id: Id; type: 'lldist'; l1: Id; l2: Id } // Implies parallel
-    | { id: Id; type: 'rad' | 'dia'; e: Id }
-    | { id: Id; type: 'ang'; l1: Id; l2: Id; sgn: 1 | -1 } // CCW (sgn 1) angle from l1 to l2, degrees
+    | { id: Id; disabled?: boolean; type: 'dist' | 'hdist' | 'vdist'; a: Id; b: Id } // hdist = b.x - a.x, vdist = b.y - a.y
+    | { id: Id; disabled?: boolean; type: 'pldist'; p: Id; l: Id }
+    | { id: Id; disabled?: boolean; type: 'lldist'; l1: Id; l2: Id } // Implies parallel
+    | { id: Id; disabled?: boolean; type: 'rad' | 'dia'; e: Id }
+    | { id: Id; disabled?: boolean; type: 'ang'; l1: Id; l2: Id; sgn: 1 | -1 } // CCW (sgn 1) angle from l1 to l2, degrees
 );
 
+// `disabled`: kept in the drawing but ignored by the solver (a newer constraint overrode
+// it; owner decision 2026-12-12). Absent = enabled.
 export type Constraint = GeoConstraint | DimConstraint;
+
+export const isActive = (c: Readonly<Constraint>): boolean => c.disabled !== true;
 export type ConstraintType = Constraint['type'];
 export type NewConstraint = Constraint extends infer C ? C extends Constraint ? Omit<C, 'id'> : never : never;
 

@@ -21,6 +21,8 @@ export const ANNOT_COLORS = {
     redundant: '#ffa040',
 } as const;
 
+const DISABLED_ALPHA = 0.35; // Disabled constraints are drawn faint
+
 function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number): void {
     const L = 8, W = 3;
     ctx.beginPath();
@@ -165,6 +167,7 @@ export function drawAnnots(ctx: CanvasRenderingContext2D, ed: Editor, annots: re
     ctx.save();
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
+    const dim = (id: Id): void => { ctx.globalAlpha = d.constraint(id)?.disabled ? DISABLED_ALPHA : 1; };
     // Dimension geometry first, labels on top.
     const drawn = new Set<Id>();
     for (const an of annots) {
@@ -175,6 +178,7 @@ export function drawAnnots(ctx: CanvasRenderingContext2D, ed: Editor, annots: re
         const col = color(c.id, c.driving ? ANNOT_COLORS.dim : ANNOT_COLORS.reference);
         ctx.strokeStyle = col;
         ctx.fillStyle = col;
+        dim(c.id);
         try {
             drawDimGeometry(ctx, d, v, c);
         } catch { /* Geometry missing while editing: skip */ }
@@ -182,6 +186,7 @@ export function drawAnnots(ctx: CanvasRenderingContext2D, ed: Editor, annots: re
     for (const an of annots) {
         const c = d.constraint(an.id);
         if (!c) continue;
+        dim(c.id);
         if (an.dim) {
             ctx.font = DIM_FONT;
             const col = color(c.id, isDim(c) && c.driving ? ANNOT_COLORS.dim : ANNOT_COLORS.reference);

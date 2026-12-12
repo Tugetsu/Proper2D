@@ -75,10 +75,25 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     })).toEqual(['full', 'full', 'full', 'full']);
     await page.waitForTimeout(100);
     await page.screenshot({ path: SHOTS + 'phase2-rectangle-full.png' });
+    // A row click selects the constraint (also on the canvas).
+    const fixRow = page.locator('[data-panel=constraints] tr[data-constraint]', { hasText: 'Fix' });
+    await fixRow.locator('.cname').click();
+    await expect(fixRow).toHaveClass(/sel/);
+    // Distance on the determined top side: a reference dimension. Making it driving
+    // would be redundant: refused, message, the involved rows flash.
+    await click(page, 30, 30);
+    await cmd(page, 'da');
+    await page.getByTestId('dim-editor').press('Escape');
+    const ref = page.locator('[data-panel=constraints] tr[data-constraint]', { hasText: /^Distance/ });
+    await expect(ref.locator('.measured')).toHaveText('(60.000)');
+    await ref.locator('input[aria-label^="Driving"]').check();
+    await expect(page.locator('.cmd-log .msg.error').last()).toContainText('refused');
+    await expect(page.locator('[data-panel=constraints] tr.conflict').first()).toBeVisible();
+    await page.screenshot({ path: SHOTS + 'phase2-refused-flash.png' });
     expect(errors).toEqual([]);
 });
 
-test('palette Constrain / Dimension tools, inline value editor, refused conflict', async ({ page }) => {
+test('palette Constrain / Dimension tools, inline value editor, new constraint wins', async ({ page }) => {
     const errors = await boot(page);
     await page.evaluate(() => {
         const ed = window.__proper2d?.editor;
@@ -106,12 +121,14 @@ test('palette Constrain / Dimension tools, inline value editor, refused conflict
         return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
     });
     expect(len).toBeCloseTo(80, 6);
-    // Vertical on the horizontal line: refused, message, nothing added.
+    // Vertical on the horizontal line: the new one wins, Horizontal is disabled (shown
+    // struck through in the panel, enable it again with its checkbox).
     await click(page, 40, 0);
     await cmd(page, 'kv');
-    await expect(page.locator('.cmd-log .msg.error').last()).toContainText('refused');
-    expect(await types(page)).toEqual(['hor', 'dist']);
-    await page.screenshot({ path: SHOTS + 'phase2-refused.png' });
+    await expect(page.locator('.cmd-log .msg.warn').last()).toContainText('Disabled older constraint Horizontal');
+    expect(await types(page)).toEqual(['hor', 'dist', 'ver']);
+    await expect(page.locator('[data-panel=constraints] tr.disabled')).toHaveCount(1);
+    await page.screenshot({ path: SHOTS + 'phase2-override.png' });
     // Double click on the label reopens the editor; Escape closes it unchanged.
     const lab = await page.evaluate(() => window.__proper2d?.editor.annots().find((a) => a.dim)?.c);
     const cb = await page.getByTestId('canvas').boundingBox();
@@ -184,5 +201,42 @@ test('dragging a node keeps the constraints; one undo step', async ({ page }) =>
     expect(r?.b.y).toBeCloseTo(r?.a.y ?? NaN, 9);
     expect(r?.b.x).toBeGreaterThan(45);
     expect(r?.undo).toBe('Drag');
+    expect(errors).toEqual([]);
+});
+
+test('K shows the constraint keys; nodes are selectable and feed the commands', async ({ page }) => {
+    const errors = await boot(page);
+    await cmd(page, 'li', '0,0', '40,0', '', '');
+    await cmd(page, 'li', '45,6', '60,30', '', '');
+    await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } }); // Focus the canvas
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('k');
+    const hints = page.getByTestId('key-hints');
+    await expect(hints).toBeVisible();
+    await expect(hints.locator('[data-code=kc]')).toContainText('Coincident');
+    await page.screenshot({ path: SHOTS + 'phase2-key-hints.png' });
+    await page.keyboard.press('Escape');
+    await expect(hints).toHaveCount(0);
+    // Select line 2 and its start node, add line 1 and its end node, then KC.
+    await click(page, 52.5, 18);
+    await click(page, 45, 6);
+    const shiftClick = async (x: number, y: number): Promise<void> => {
+        const p = await at(page, x, y);
+        await page.keyboard.down('Shift');
+        await page.mouse.click(p.x, p.y);
+        await page.keyboard.up('Shift');
+    };
+    await shiftClick(20, 0);
+    await shiftClick(40, 0);
+    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.selectedPoints.size)).toBe(2);
+    await page.screenshot({ path: SHOTS + 'phase2-nodes-selected.png' });
+    await page.keyboard.press('k');
+    await page.keyboard.press('c');
+    const shared = await page.evaluate(() => {
+        const d = window.__proper2d?.editor.drawing;
+        const [a, b] = d ? [...d.entities()] : [];
+        return a?.type === 'line' && b?.type === 'line' && a.p2 === b.p1;
+    });
+    expect(shared).toBe(true);
     expect(errors).toEqual([]);
 });

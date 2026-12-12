@@ -41,8 +41,9 @@ function fmt(v: number, prec: number): string {
     return s;
 }
 
-// Dimension label text: the value; an expression is shown with its value; a reference
-// dimension is shown in parentheses (it only measures).
+// Dimension label text: the value only, also for a formula (owner decision 2026-12-12:
+// 10 / 3 shows 3.333; the editor shows the formula); a reference dimension is shown in
+// parentheses (it only measures).
 export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamValues, prec: number): string {
     const unit = c.type === 'ang' ? '\u00b0' : '';
     const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : '';
@@ -52,7 +53,7 @@ export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamVal
     try {
         v = fmt(evalExpr(c.expr, values), prec);
     } catch { /* Shown as ? */ }
-    return prefix + c.expr + ' = ' + v + unit;
+    return prefix + v + unit;
 }
 
 // World position of a dimension label (anchor + offset).

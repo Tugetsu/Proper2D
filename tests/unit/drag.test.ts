@@ -112,6 +112,22 @@ describe('drag', () => {
         expect(ed.drawing.undoLabel).toBe('Drag');
     });
 
+    it('a lone selected arc: dragging the edge changes the radius, center and angles kept', () => {
+        let a = 0;
+        ed.drawing.transact('Arc', (tx) => {
+            a = tx.addEntity({ type: 'arc', c: tx.addPoint(0, 0), s: tx.addPoint(20, 0), e: tx.addPoint(0, 20) });
+        });
+        ed.setSelection([a]);
+        const m = { x: 20 * Math.SQRT1_2, y: 20 * Math.SQRT1_2 };
+        drag(m, { x: m.x * 1.5, y: m.y * 1.5 });
+        const e = ed.drawing.entity(a);
+        if (e?.type !== 'arc') throw new Error('arc');
+        expect(pt(e.c)).toMatchObject({ x: 0, y: 0 });
+        expect(pt(e.s).x).toBeCloseTo(30, 9);
+        expect(pt(e.s).y).toBeCloseTo(0, 9);
+        expect(pt(e.e).y).toBeCloseTo(30, 9);
+    });
+
     it('a radius dimension stops the radius drag (the solver keeps the value)', () => {
         cmd('ci', '0,0', '10');
         ed.escape();

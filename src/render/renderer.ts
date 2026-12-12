@@ -22,6 +22,7 @@ export const COLORS = {
     selectHalo: 'rgba(61,123,217,0.55)',
     node: '#3d7bd9',
     nodeFill: '#0b1a33',
+    nodeSelected: '#ffb000',
     hover: '#ffffff',
     preview: '#e0e080',
     snap: '#ffcc00',
@@ -252,6 +253,19 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         if (p) nodes.push(p);
     }
     drawNodes(ctx, v, nodes, ed.hoverNode);
+    // Selected nodes: filled in the selection color.
+    for (const pid of ed.selectedPoints) {
+        const p = d.point(pid);
+        if (!p) continue;
+        const sp = v.toScreen(p);
+        const x = Math.round(sp.x) + 0.5, y = Math.round(sp.y) + 0.5, h = NODE_HALF + 1;
+        ctx.fillStyle = COLORS.nodeSelected;
+        ctx.strokeStyle = COLORS.hover;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
+        ctx.fillRect(x - h, y - h, 2 * h, 2 * h);
+        ctx.strokeRect(x - h, y - h, 2 * h, 2 * h);
+    }
     drawAnnots(ctx, ed, ed.annots(), now);
 
     const tool = ed.tool;

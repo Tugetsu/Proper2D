@@ -175,6 +175,18 @@ describe('.p2d constraints (Phase 2)', () => {
         expect(r.constraintCount).toBe(8);
     });
 
+    it('a disabled constraint is stored as "disabled": true and read back', () => {
+        const d = withConstraints();
+        d.transact('off', (tx) => { tx.updateConstraint(12, { disabled: true }); });
+        const t = writeP2d(d);
+        expect(t).toContain('{"id": 12, "type": "hor", "l": 5, "disabled": true}');
+        expect(validateSchema(JSON.parse(t))).toBe(true);
+        expect(parseP2d(t).constraint(12)?.disabled).toBe(true);
+        d.transact('on', (tx) => { tx.updateConstraint(12, { disabled: false }); });
+        expect(writeP2d(d)).toContain('{"id": 12, "type": "hor", "l": 5}');
+        expect(() => parseP2d(t.replace('"disabled": true', '"disabled": false'))).toThrow(P2dError);
+    });
+
     it('bad constraint records are rejected by the reader and the schema', () => {
         const t = writeP2d(withConstraints());
         const bad = [

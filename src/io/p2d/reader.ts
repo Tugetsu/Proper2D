@@ -143,7 +143,7 @@ function readConstraint(o: Obj, where: string): Constraint {
     const refs = [...CONSTRAINT_POINT_KEYS[t], ...CONSTRAINT_ENTITY_KEYS[t]];
     const dim = DIM_TYPES.has(t);
     const extra = t === 'ang' ? ['sgn'] : [];
-    onlyKeys(o, ['id', 'type', ...refs, ...extra, ...(dim ? ['expr', 'driving', 'label'] : [])], where);
+    onlyKeys(o, ['id', 'type', ...refs, ...extra, ...(dim ? ['expr', 'driving', 'label'] : []), 'disabled'], where);
     const c: Record<string, unknown> = { id: id(o, 'id', where), type: t };
     for (const k of refs) c[k] = id(o, k, where);
     if (t === 'ang') {
@@ -161,6 +161,10 @@ function readConstraint(o: Obj, where: string): Constraint {
             fail(where, '"label" must be [dx, dy]');
         }
         c['label'] = [lab[0], lab[1]];
+    }
+    if (o['disabled'] !== undefined) {
+        if (o['disabled'] !== true) fail(where, '"disabled" must be true when present');
+        c['disabled'] = true;
     }
     return c as unknown as Constraint; // Keys checked against the per-type tables above
 }

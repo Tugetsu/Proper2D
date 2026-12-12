@@ -88,6 +88,7 @@ class UnionFind {
 export function fixedPoints(d: Drawing): Set<Id> {
     const out = new Set<Id>();
     for (const c of d.constraints()) {
+        if (c.disabled) continue;
         if (c.type === 'fix') out.add(c.p);
         else if (c.type === 'fixent') {
             const e = d.entity(c.e);
@@ -105,7 +106,7 @@ export function partition(d: Drawing): Component[] {
         uf.find(E(e.id));
         for (const p of entityPointIds(e)) if (!fixed.has(p)) uf.union(E(e.id), 'p' + p);
     }
-    const solvable = (c: Readonly<Constraint>): boolean => c.type !== 'fix' && !(isDim(c) && !c.driving);
+    const solvable = (c: Readonly<Constraint>): boolean => c.type !== 'fix' && !c.disabled && !(isDim(c) && !c.driving);
     for (const c of d.constraints()) {
         if (!solvable(c)) continue;
         const node = 'c' + c.id;
@@ -268,7 +269,7 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (l2.type !== 'line') break;
             const out: SketchPrimitive[] = [{ id, type: 'p2l_distance', p_id: PID(l2.p1), l_id: EID(c.l1), distance: value(c, values) }];
             // The distance implies parallel lines unless a parallel constraint says so already.
-            const par = all.some((o) => o.type === 'par' && ((o.l1 === c.l1 && o.l2 === c.l2) || (o.l1 === c.l2 && o.l2 === c.l1)));
+            const par = all.some((o) => o.type === 'par' && !o.disabled && ((o.l1 === c.l1 && o.l2 === c.l2) || (o.l1 === c.l2 && o.l2 === c.l1)));
             if (!par) out.push({ id: id + 'p', type: 'parallel', l1_id: EID(c.l1), l2_id: EID(c.l2) });
             return out;
         }
@@ -467,12 +468,10 @@ export class Solver {
             throw e;
         }
         // Pass 1 converges. Its rank analysis (DOF, redundant, conflicting) is made at
-        // the start state; when it reports a problem or did not succeed, pass 2 repeats
-        // the analysis from the solved state, where it is reliable (DECISIONS 2026-12-11:
-        // second pass only when needed, for the 50 ms budget).
+        // the start state; pass 2 repeats the analysis from the solved state, where it is
+        // reliable (SPEC 7.3; DECISIONS 2026-12-12: always two passes, budget 100 ms).
         const r1 = runOnce(this.gcs, prims);
-        const clean = r1.status === 0 && r1.conflicting.length === 0 && r1.redundant.length === 0;
-        const r2 = clean ? r1 : runOnce(this.gcs, r1.out);
+        const r2 = runOnce(this.gcs, r1.out);
         const conflicting = toConIds(r2.conflicting.length ? r2.conflicting : r1.conflicting);
         const redundant = toConIds(r2.redundant).filter((id) => !conflicting.includes(id));
         const ex = extract(r2.out, comp);

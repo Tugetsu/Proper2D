@@ -43,6 +43,25 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     );
 }
 
+// Commands for the keys typed so far (e.g. K lists the constraints with their keys).
+function KeyHints({ ed }: { ed: Editor }) {
+    const hints = ed.keyHints();
+    if (hints.length === 0) return null;
+    return (
+        <div class="key-hints" role="listbox" aria-label="Commands for the typed keys" data-testid="key-hints">
+            {hints.map((h) => (
+                <div key={h.code} role="option" aria-selected={false} class="key-hint" data-code={h.code}
+                    onMouseDown={(e) => {
+                        e.preventDefault();
+                        ed.runHint(h.code);
+                    }}>
+                    <span class="key">{h.code.toUpperCase()}</span>{h.label}
+                </div>
+            ))}
+        </div>
+    );
+}
+
 const mods = (e: MouseEvent): Mods => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 
 export function DrawingArea({ ed }: { ed: Editor }) {
@@ -158,6 +177,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             <canvas ref={canvas} data-testid="canvas" />
             <div class="readout" ref={readout} data-testid="readout" />
             {ed.editingDim !== null && <DimEditor key={ed.editingDim} ed={ed} id={ed.editingDim} />}
+            <KeyHints ed={ed} />
         </div>
     );
 }

@@ -421,6 +421,9 @@
                         },
                         "l": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -448,6 +451,9 @@
                         },
                         "b": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -475,6 +481,9 @@
                         },
                         "l2": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -502,6 +511,9 @@
                         },
                         "e2": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -528,6 +540,9 @@
                         },
                         "e": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -554,6 +569,9 @@
                         },
                         "l": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -584,6 +602,9 @@
                         },
                         "l": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -614,6 +635,9 @@
                         },
                         "p": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -636,6 +660,9 @@
                         },
                         "p": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -658,6 +685,9 @@
                         },
                         "e": {
                             "$ref": "#/$defs/id"
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -704,6 +734,9 @@
                             "items": {
                                 "type": "number"
                             }
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -748,6 +781,9 @@
                             "items": {
                                 "type": "number"
                             }
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -792,6 +828,9 @@
                             "items": {
                                 "type": "number"
                             }
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -833,6 +872,9 @@
                             "items": {
                                 "type": "number"
                             }
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 },
@@ -884,6 +926,9 @@
                             "items": {
                                 "type": "number"
                             }
+                        },
+                        "disabled": {
+                            "const": true
                         }
                     }
                 }
