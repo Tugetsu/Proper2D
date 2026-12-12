@@ -1,10 +1,12 @@
-// Platform adapter (SPEC 2): file dialogs and saving. Browser implementation: File
-// System Access API where available (Chrome/Edge), otherwise <input type=file> for open
-// and a download for save. The desktop shell (Phase 3) gets its own implementation.
+// Platform adapter (SPEC 2): file dialogs, saving, recent files, start file, window
+// close. Browser implementation: File System Access API where available (Chrome/Edge),
+// otherwise <input type=file> for open and a download for save. The desktop shell
+// (Tauri) has its own implementation in tauriPlatform.ts.
 
 export interface FileRef {
     name: string;
     handle: FileSystemFileHandleLike | null; // Save-in-place handle, browser only
+    path?: string; // Full path, desktop only
 }
 
 export interface OpenResult {
@@ -19,10 +21,30 @@ export interface FileKind {
 }
 
 export interface Platform {
+    readonly desktop: boolean;
     open(kind: FileKind): Promise<OpenResult | null>;
-    // Save text. With ref.handle (and not saveAs) the file is written in place. Returns the
-    // new reference, or null when the user cancelled.
+    // Save text. With a writable ref (and not saveAs) the file is written in place. Returns
+    // the new reference, or null when the user cancelled.
     save(kind: FileKind, name: string, text: string, ref: FileRef | null, saveAs: boolean): Promise<FileRef | null>;
+    // Read a file again (Revert, recent files). Null when it cannot be read.
+    read(ref: FileRef): Promise<string | null>;
+    canRead(ref: FileRef | null): boolean;
+    // Recent files, newest first (desktop; the browser has none).
+    recent(): Promise<FileRef[]>;
+    addRecent(ref: FileRef): Promise<void>;
+    // File given on the command line / by the file association, read at start.
+    startFile(): Promise<OpenResult | null>;
+    // Called when the window is about to close; resolve false to keep it open.
+    onCloseRequest(fn: () => Promise<boolean>): void;
+    quit(): Promise<void>;
+    setTitle(title: string): void;
+    // Show the file in the system file manager (desktop).
+    reveal(ref: FileRef): Promise<boolean>;
+}
+
+// True inside the Tauri webview (the desktop app).
+export function isTauri(): boolean {
+    return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
 export const P2D_KIND: FileKind = { description: 'Proper2D drawing', ext: '.p2d', mime: 'application/x-proper2d' };
@@ -50,8 +72,28 @@ interface PickerWindow {
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
 
 export class BrowserPlatform implements Platform {
+    readonly desktop = false;
     // Tests switch this off to use the <input>/download fallback that Playwright can drive.
     native = true;
+
+    async read(ref: FileRef): Promise<string | null> {
+        if (!ref.handle) return null;
+        return (await ref.handle.getFile()).text();
+    }
+
+    canRead(ref: FileRef | null): boolean { return ref?.handle != null; }
+    recent(): Promise<FileRef[]> { return Promise.resolve([]); }
+    addRecent(): Promise<void> { return Promise.resolve(); }
+    startFile(): Promise<OpenResult | null> { return Promise.resolve(null); }
+    // The browser asks through beforeunload (see app.tsx); nothing else can be done here.
+    onCloseRequest(): void { /* Browser: beforeunload */ }
+    quit(): Promise<void> {
+        window.close();
+        return Promise.resolve();
+    }
+
+    setTitle(title: string): void { document.title = title; }
+    reveal(): Promise<boolean> { return Promise.resolve(false); }
 
     private get win(): PickerWindow { return window as unknown as PickerWindow; }
 

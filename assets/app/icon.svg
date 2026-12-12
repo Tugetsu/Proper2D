@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <!-- Proper2D application icon (original, GPL-3.0-or-later): a constrained sketch with a
+       dimension on a dark rounded square. -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#16212f"/>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="none" stroke="#3d7bd9" stroke-width="6"/>
+  <path d="M60 184 L60 96 L132 96 A52 52 0 0 1 184 148 L184 184 Z" fill="none" stroke="#5fd35f" stroke-width="12"
+        stroke-linejoin="round"/>
+  <circle cx="122" cy="148" r="18" fill="none" stroke="#5fd35f" stroke-width="10"/>
+  <path d="M60 212 H184 M60 202 V222 M184 202 V222" stroke="#7cc4ff" stroke-width="8" stroke-linecap="round"/>
+  <path d="M60 212 l16 -8 v16 z M184 212 l-16 -8 v16 z" fill="#7cc4ff"/>
+  <g fill="#ffcc00">
+    <rect x="50" y="86" width="20" height="20"/><rect x="50" y="174" width="20" height="20"/>
+    <rect x="174" y="174" width="20" height="20"/>
+  </g>
+</svg>

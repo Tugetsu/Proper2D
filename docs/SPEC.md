@@ -33,7 +33,11 @@ used instead), UI languages other than English.
   real file paths, recent files, file association for `.p2d`, and full keyboard
   shortcut control (Ctrl+N/W/T are reserved by browsers).
 - Same code base for both; desktop-only features go through an adapter interface
-  (`src/app/platform.ts`) with a browser implementation.
+  (`src/app/platform.ts`) with a browser implementation and a Tauri implementation
+  (`src/app/tauriPlatform.ts`, Rust side in `src-tauri/`). The desktop app keeps the
+  recent-files list (10 entries) and the recovery record in its app data folder, opens
+  a `.p2d` file given on the command line, and asks to save unsaved changes when the
+  window is closed.
 - License: GPL-3.0-or-later.
 
 ## 3. User interface
@@ -117,6 +121,8 @@ the edges). Toggle with F8 and in View menu.
   chain), Del, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A,
   Ctrl+G group, Ctrl+Shift+G ungroup, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, arrow keys
   nudge, F8 cursor readout, Space+drag or middle drag pan, wheel zoom at cursor.
+  Desktop app also: Ctrl+W close the drawing, Ctrl+Q quit (both ask to save); the
+  webview's reload, print, find and page zoom keys are switched off.
   All shortcuts are configurable in preferences.
 
 ## 4. Document model

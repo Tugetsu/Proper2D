@@ -1,0 +1,6 @@
+// Proper2D desktop entry point. No console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    proper2d_lib::run()
+}

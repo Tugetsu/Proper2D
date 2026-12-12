@@ -6,12 +6,12 @@ import { solveSmoke, type SmokeResult } from '../solver/planegcs';
 import type { Actions } from './actions';
 import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
-import type { BrowserPlatform } from './platform';
+import type { Platform } from './platform';
 
 export interface AppParts {
     editor: Editor;
     actions: Actions;
-    platform: BrowserPlatform;
+    platform: Platform;
     autosave: Autosaver;
     store: RecoveryStore;
 }

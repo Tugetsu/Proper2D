@@ -41,6 +41,16 @@ export function dialogOpen(): boolean {
     return current !== null;
 }
 
+// The open dialog's spec (tests and the test hook).
+export function currentDialog(): DialogSpec | null {
+    return current?.spec ?? null;
+}
+
+// Answer the open dialog as if a button was pressed (tests and the test hook).
+export function answerDialog(button: string, value?: string): void {
+    if (current) close({ button, value: value ?? current.spec.field?.value ?? '' });
+}
+
 function close(r: DialogResult): void {
     const p = current;
     setCurrent(queue.shift() ?? null);

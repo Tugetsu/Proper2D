@@ -193,6 +193,19 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-12 - Area constraint (closed shape or circle) - wanted; scheduled after Phase 2
   (backlog item in ROADMAP) - owner idea, Claude's scheduling.
 
+- 2026-12-12 - Midpoint of a line as a dimension reference - in Phase 5 (new reference
+  kind in constraint records) - owner.
+- 2026-12-12 - Switching a line H to V (new constraint wins, solver retry) - the line
+  turns about its middle (length kept) - owner.
+- 2026-12-12 - Key hint list - shown for every typed command prefix - owner.
+- 2026-12-12 - Distance tool on a single circle / arc - diameter / radius - owner.
+
+- 2026-12-12 - Desktop app Content-Security-Policy - `default-src 'self'`, scripts only
+  from the app itself, but `'unsafe-eval'` allowed - the solver (planegcs, Emscripten
+  embind) creates functions with `new Function` at run time and fails without it; the
+  app loads no remote content, so only its own bundled code can use it. Found by the
+  desktop smoke test (Claude, Phase 3).
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says

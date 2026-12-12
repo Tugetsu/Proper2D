@@ -35,8 +35,11 @@ export const MENUS: Menu[] = [
         { label: 'Export PNG...', phase: 9 },
         'sep',
         { label: 'New from template', phase: 12 },
-        { label: 'Recent files', phase: 3 },
-        { label: 'Show in file manager', phase: 3 },
+        { label: 'Recent files...', cmd: 'recent', phase: 3 },
+        { label: 'Show in file manager', cmd: 'reveal', phase: 3 },
+        'sep',
+        { label: 'Close', cmd: 'close', key: 'Ctrl+W', phase: 3 },
+        { label: 'Quit', cmd: 'quit', key: 'Ctrl+Q', phase: 3 },
     ] },
     { label: 'Edit', items: [
         { label: 'Undo', cmd: 'oo', key: 'Ctrl+Z', phase: 1 },

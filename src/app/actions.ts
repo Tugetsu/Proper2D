@@ -36,6 +36,10 @@ export class Actions {
         add('save', 'Save', () => { later(this.save(false)); });
         add('saveas', 'Save As', () => { later(this.save(true)); });
         add('revert', 'Revert', () => { later(this.revert()); });
+        add('recent', 'Recent files', () => { later(this.openRecentDialog()); });
+        add('close', 'Close drawing', () => { later(this.closeDrawing()); });
+        add('quit', 'Quit', () => { later(this.quit()); });
+        add('reveal', 'Show in file manager', () => { later(this.reveal()); });
         add('importdxf', 'Import DXF', () => { later(this.importDxf()); });
         add('exportdxf', 'Export DXF', () => { later(this.exportDxf()); });
         add('cut', 'Cut', () => { this.ed.copy(true); });
@@ -87,8 +91,85 @@ export class Actions {
         if (!(await this.confirmDiscard())) return;
         const r = await this.platform.open(P2D_KIND);
         if (!r) return;
-        this.openText(r.text, r.ref);
+        if (this.openText(r.text, r.ref)) await this.platform.addRecent(r.ref);
         await this.autosave.discard();
+    }
+
+    async reveal(): Promise<void> {
+        const ref = this.fileRef;
+        if (!ref || !(await this.platform.reveal(ref))) {
+            this.ed.message(this.platform.desktop ? 'Save the drawing first' : 'Available in the desktop app', 'error');
+            this.ed.changed();
+        }
+    }
+
+    // Window title: "*name - Proper2D" (star = unsaved changes).
+    title(): string {
+        return (this.ed.drawing.dirty ? '*' : '') + this.ed.fileName + ' - Proper2D';
+    }
+
+    setTitle(): void { this.platform.setTitle(this.title()); }
+
+    // Close the drawing (Ctrl+W): ask to save, then an empty drawing.
+    async closeDrawing(): Promise<void> {
+        if (!(await this.confirmDiscard())) return;
+        this.load(new Drawing(), 'untitled.p2d', null);
+        await this.autosave.discard();
+        this.ed.message('Drawing closed');
+        this.ed.changed();
+    }
+
+    // Window close / Quit: ask to save first. Returns true when the app may close.
+    async allowClose(): Promise<boolean> {
+        if (!(await this.confirmDiscard())) return false;
+        await this.autosave.discard();
+        return true;
+    }
+
+    async quit(): Promise<void> {
+        if (await this.allowClose()) await this.platform.quit();
+    }
+
+    // Open a recent file (desktop). The list comes from the platform.
+    async openRecentDialog(): Promise<void> {
+        const list = await this.platform.recent();
+        if (list.length === 0) {
+            this.ed.message(this.platform.desktop ? 'No recent files' : 'Recent files are available in the desktop app');
+            this.ed.changed();
+            return;
+        }
+        const r = await ask({ title: 'Recent files', text: 'Open a recently used drawing.',
+            field: { label: 'File', value: '0', options: list.map((f, i) => ({ id: String(i), label: f.path ?? f.name })) },
+            buttons: [{ id: 'open', label: 'Open' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+        const f = list[Number(r.value)];
+        if (r.button !== 'open' || !f) return;
+        await this.openRef(f);
+    }
+
+    // Open a file by reference (recent files, start file).
+    async openRef(ref: FileRef): Promise<boolean> {
+        if (!(await this.confirmDiscard())) return false;
+        let text: string | null;
+        try {
+            text = await this.platform.read(ref);
+        } catch (e) {
+            this.fail(new Error('Cannot read ' + (ref.path ?? ref.name) + ': ' + (e instanceof Error ? e.message : String(e))));
+            return false;
+        }
+        if (text === null) return false;
+        if (!this.openText(text, ref)) return false;
+        await this.platform.addRecent(ref);
+        await this.autosave.discard();
+        return true;
+    }
+
+    // At start: open the file given on the command line (file association).
+    async openStartFile(): Promise<boolean> {
+        const r = await this.platform.startFile();
+        if (!r) return false;
+        if (!this.openText(r.text, r.ref)) return false;
+        await this.platform.addRecent(r.ref);
+        return true;
     }
 
     openText(text: string, ref: FileRef | null): boolean {
@@ -114,14 +195,15 @@ export class Actions {
         this.ed.fileName = ref.name;
         d.markSaved();
         await this.autosave.discard();
+        await this.platform.addRecent(ref);
         this.ed.message('Saved ' + ref.name);
         this.ed.changed();
         return true;
     }
 
     async revert(): Promise<void> {
-        const h = this.fileRef?.handle;
-        if (!h) {
+        const ref = this.fileRef;
+        if (!ref || !this.platform.canRead(ref)) {
             this.ed.message('Revert needs a file opened from disk', 'error');
             this.ed.changed();
             return;
@@ -131,7 +213,8 @@ export class Actions {
                 buttons: [{ id: 'revert', label: 'Revert' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
             if (r.button !== 'revert') return;
         }
-        this.openText(await (await h.getFile()).text(), this.fileRef);
+        const text = await this.platform.read(ref);
+        if (text !== null) this.openText(text, ref);
     }
 
     async importDxf(): Promise<void> {

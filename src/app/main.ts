@@ -12,7 +12,7 @@ import { Actions } from './actions';
 import { Autosaver, IdbStore, MemoryStore, type RecoveryStore } from './autosave';
 import { Editor } from './editor';
 import { keepLayout, loadLayout } from './layoutStore';
-import { BrowserPlatform } from './platform';
+import { BrowserPlatform, isTauri, type Platform } from './platform';
 import './style.css';
 
 export interface AppState {
@@ -25,8 +25,16 @@ const state: AppState = { gcs: null, error: null, solverText: S.loadingSolver };
 
 async function start(): Promise<void> {
     const ed = new Editor();
-    const platform = new BrowserPlatform();
-    const store: RecoveryStore = typeof indexedDB === 'undefined' ? new MemoryStore() : new IdbStore();
+    const desktop = isTauri();
+    let platform: Platform = new BrowserPlatform();
+    let store: RecoveryStore = typeof indexedDB === 'undefined' ? new MemoryStore() : new IdbStore();
+    if (desktop) {
+        // Loaded only in the desktop app (a separate chunk in the browser build).
+        const t = await import('./tauriPlatform');
+        platform = new t.TauriPlatform();
+        store = new t.TauriRecoveryStore();
+        document.body.dataset['desktop'] = '1';
+    }
     const autosave = new Autosaver(store, () => ({ drawing: ed.drawing, name: ed.fileName }));
     const actions = new Actions(ed, platform, autosave, store);
 
@@ -58,8 +66,16 @@ async function start(): Promise<void> {
 
     startIdleWork(ed);
     autosave.start();
+    platform.onCloseRequest(() => actions.allowClose());
+    let opened = false;
     try {
-        await actions.offerRecovery();
+        opened = await actions.openStartFile();
+    } catch (e) {
+        ed.message('Cannot open the start file: ' + (e instanceof Error ? e.message : String(e)), 'error');
+    }
+    try {
+        // A file opened from the command line comes first; recovery is offered next time.
+        if (!opened) await actions.offerRecovery();
     } catch (e) {
         ed.message('Recovery check failed: ' + (e instanceof Error ? e.message : String(e)), 'error');
     }

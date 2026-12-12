@@ -311,7 +311,10 @@ test('layers: add, rename, current, flags, delete with move', async ({ page }) =
 
 test('save and open .p2d, dirty title, DXF import with unit prompt and export', async ({ page }) => {
     const errors = await boot(page);
-    await page.evaluate(() => { if (window.__proper2d) window.__proper2d.platform.native = false; });
+    await page.evaluate(() => {
+        const p = window.__proper2d?.platform;
+        if (p && 'native' in p) p.native = false; // Browser platform: use the <input>/download fallback
+    });
     await cmd(page, 'li', '0,0', '10,0', '', '');
     await expect(page).toHaveTitle(/^\*untitled\.p2d/);
     const dl = page.waitForEvent('download');

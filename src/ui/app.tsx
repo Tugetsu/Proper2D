@@ -21,8 +21,20 @@ interface Props {
 }
 
 const CTRL_KEYS: Record<string, string> = {
-    z: 'oo', y: 'uu', c: 'cp', x: 'cut', v: 'ps', a: 'ta', s: 'save', o: 'open', n: 'new',
+    z: 'oo', y: 'uu', c: 'cp', x: 'cut', v: 'ps', a: 'ta', s: 'save', o: 'open', n: 'new', w: 'close', q: 'quit',
 };
+
+// Webview keys that would reload, print, search or zoom the page. The desktop app
+// blocks them (SPEC 2: full shortcut control); a browser keeps its own behavior.
+export function blockedDesktopKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean {
+    const ctrl = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (e.key === 'F5' || e.key === 'F3' || e.key === 'F7' || e.key === 'F12') return true;
+    if (!ctrl) return false;
+    return ['r', 'p', 'f', 'g', 'u', 'j', 'h', 't', '+', '-', '=', '0'].includes(k) || (e.shiftKey && k === 'i');
+}
+
+const isDesktop = (): boolean => document.body.dataset['desktop'] === '1';
 
 const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'color', 'button', 'submit', 'range', 'file']);
 
@@ -70,6 +82,11 @@ export function App({ ed, actions, solver }: Props) {
             if (dialogOpen()) return;
             const ctrl = e.ctrlKey || e.metaKey;
             const k = e.key.toLowerCase();
+            // Desktop: Ctrl+W and Ctrl+Q are ours; webview reload/print/find/zoom keys are off.
+            if (isDesktop() && !CTRL_KEYS[k] && blockedDesktopKey(e)) {
+                e.preventDefault();
+                return;
+            }
             if (ctrl && !e.altKey) {
                 let id = CTRL_KEYS[k];
                 if (k === 'z' && e.shiftKey) id = 'uu';
@@ -134,7 +151,7 @@ export function App({ ed, actions, solver }: Props) {
     }, [ed, run]);
 
     useEffect(() => {
-        document.title = (ed.drawing.dirty ? '*' : '') + ed.fileName + ' - Proper2D';
+        actions.setTitle();
     });
 
     const deleteLayer = useCallback((id: number) => { void actions.deleteLayer(id); }, [actions]);

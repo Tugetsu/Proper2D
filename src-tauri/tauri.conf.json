@@ -1,0 +1,53 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "Proper2D",
+    "version": "0.0.1",
+    "identifier": "io.github.tugetsu.proper2d",
+    "build": {
+        "beforeDevCommand": "npm run dev -- --port 5180 --strictPort",
+        "devUrl": "http://localhost:5180",
+        "beforeBuildCommand": "npm run build",
+        "frontendDist": "../dist"
+    },
+    "app": {
+        "windows": [
+            {
+                "label": "main",
+                "title": "Proper2D",
+                "width": 1400,
+                "height": 900,
+                "minWidth": 800,
+                "minHeight": 500,
+                "dragDropEnabled": false
+            }
+        ],
+        "security": {
+            "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost"
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": "all",
+        "category": "GraphicsAndDesign",
+        "shortDescription": "Parametric 2D CAD",
+        "longDescription": "2D CAD for laser and CNC parts with a geometric constraint solver.",
+        "license": "GPL-3.0-or-later",
+        "licenseFile": "../LICENSE",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.ico",
+            "icons/icon.png"
+        ],
+        "fileAssociations": [
+            {
+                "ext": ["p2d"],
+                "name": "Proper2D drawing",
+                "description": "Proper2D drawing",
+                "mimeType": "application/x-proper2d",
+                "role": "Editor"
+            }
+        ]
+    }
+}

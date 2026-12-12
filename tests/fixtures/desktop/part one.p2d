@@ -1,0 +1,38 @@
+{
+"format": "proper2d",
+"version": 1,
+"units": "mm",
+"settings": {"precision": 3, "grid": 0, "currentLayer": 1},
+"layers": [
+{"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}
+],
+"params": [],
+"points": [
+{"id": 2, "x": 0, "y": 0},
+{"id": 3, "x": 50, "y": 0},
+{"id": 5, "x": 0, "y": 10},
+{"id": 6, "x": 50, "y": 10},
+{"id": 8, "x": 0, "y": 20},
+{"id": 9, "x": 50, "y": 20},
+{"id": 11, "x": 25, "y": 40},
+{"id": 13, "x": 0, "y": 60},
+{"id": 14, "x": 50, "y": 60}
+],
+"entities": [
+{"id": 4, "type": "line", "layer": 1, "p1": 2, "p2": 3},
+{"id": 7, "type": "line", "layer": 1, "p1": 5, "p2": 6},
+{"id": 10, "type": "line", "layer": 1, "p1": 8, "p2": 9},
+{"id": 12, "type": "circle", "layer": 1, "c": 11, "r": 8},
+{"id": 15, "type": "line", "layer": 1, "p1": 13, "p2": 14},
+{"id": 19, "type": "line", "layer": 1, "p1": 13, "p2": 14},
+{"id": 23, "type": "line", "layer": 1, "p1": 13, "p2": 14},
+{"id": 26, "type": "line", "layer": 1, "p1": 13, "p2": 14}
+],
+"constraints": [
+{"id": 16, "type": "hor", "l": 15},
+{"id": 20, "type": "hor", "l": 19}
+],
+"groups": [],
+"parts": [],
+"images": []
+}

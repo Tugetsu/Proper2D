@@ -85,12 +85,17 @@ Files
 ## Phase 3 - Desktop shell (Tauri 2)
 
 - [ ] Tauri app for Windows 11 (MSI/NSIS) and Linux (AppImage, .deb, .rpm)
-- [ ] Platform adapter: native open/save dialogs, save in place, recent files
+      (Windows MSI and NSIS build and pass `npm run test:desktop`; Linux packages are
+      built by the `desktop` GitHub workflow, not run yet)
+- [x] Platform adapter: native open/save dialogs, save in place, recent files
+      (the native dialogs themselves are on the manual list)
 - [ ] File association for `.p2d`; open file passed on the command line
-- [ ] Full shortcut control (Ctrl+N/W/T etc.)
-- [ ] Autosave/recovery in the app data folder
-- [ ] Browser build still passes all e2e tests
-- [ ] Manual test checklist for Windows and Linux in `docs/TESTING-desktop.md`
+      (command line tested; the association is registered by the installers and is on
+      the manual list)
+- [x] Full shortcut control (Ctrl+N/W/T etc.)
+- [x] Autosave/recovery in the app data folder
+- [x] Browser build still passes all e2e tests
+- [x] Manual test checklist for Windows and Linux in `docs/TESTING-desktop.md`
 
 ## Phase 4 - Transform and groups (LightBurn style)
 

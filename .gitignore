@@ -10,3 +10,5 @@ prototype/dist/
 *.log
 .vite/
 tests/e2e/tmp/
+src-tauri/target/
+src-tauri/gen/
