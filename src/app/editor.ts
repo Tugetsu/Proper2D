@@ -48,6 +48,7 @@ import {
 import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
 import { PaintTool } from '../tools/paint';
 import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
+import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
@@ -132,6 +133,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     restriction: Restriction = 'none';
     snapRadiusPx = DEFAULT_SNAP_RADIUS_PX;
     relZero: Pt = { x: 0, y: 0 };
+    relZeroLocked = false; // RL: clicks and tools do not move the relative zero
+    snapDistance = 10; // SD: mm from the entity ends (command line snapdist=...)
+    restrictSteps = { angle: 15 * Math.PI / 180, length: 0 }; // EL steps (elangle=..., ellength=...)
+    snapLock = false; // SQ: a one-shot snap starts again for every point until Esc
+    private shotOuter: Tool | null = null; // The tool a one-shot snap works for
     readoutOn = true;
     gridOn = true;
     docks = { layers: true, props: true, constraints: true, params: true, cmdline: true, status: true };
@@ -290,7 +296,40 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- ToolHost ----
 
-    setRelZero(p: Pt): void { this.relZero = { ...p }; }
+    setRelZero(p: Pt): void { if (!this.relZeroLocked) this.relZero = { ...p }; }
+
+    // ---- one-shot snaps (SN SH SY SX SO PX) ----
+
+    startShot(kind: ShotKind): void {
+        this.dropShot(false);
+        const outer = this.tool;
+        if (!outer || !outer.wantsPoint) {
+            this.message(SHOT_LABEL[kind] + ' needs a tool that waits for a point', 'error');
+            return;
+        }
+        this.shotOuter = outer;
+        this.tool = new SnapShotTool(this, kind, outer, (p) => { this.shotDone(kind, p); });
+        this.message(this.prompt);
+        this.updateSnap();
+        this.changed();
+    }
+
+    private shotDone(kind: ShotKind, p: Pt): void {
+        const outer = this.shotOuter;
+        this.shotOuter = null;
+        this.tool = outer;
+        this.givePoint(p);
+        if (this.snapLock && outer && this.activeTool() === outer && outer.wantsPoint) this.startShot(kind);
+    }
+
+    // Leave a one-shot snap: back to its tool, or (finish = true) leave both.
+    private dropShot(finish: boolean): void {
+        const outer = this.shotOuter;
+        if (!outer) return;
+        this.shotOuter = null;
+        if (finish) outer.finish();
+        else this.tool = outer;
+    }
 
     message(text: string, level: 'info' | 'warn' | 'error' = 'info'): void {
         this.messages.push({ text, level });
@@ -299,6 +338,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     exitTool(): void {
+        this.dropShot(true);
         this.tool?.finish();
         this.tool = null;
         this.snapped = null;
@@ -357,6 +397,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // ---- tools ----
 
     startTool(t: Tool, category?: string): void {
+        this.dropShot(true);
         this.tool?.finish();
         this.tool = t;
         this.boxDrag = null;
@@ -400,7 +441,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         } else if (this.boxDrag) {
             this.boxDrag = null;
         } else if (this.tool) {
-            if (!this.tool.escape()) this.exitTool();
+            if (this.tool.escape()) { /* One step back */ } else if (this.shotOuter) {
+                this.dropShot(false);
+                this.updateSnap();
+            } else this.exitTool();
         } else if (this.selectedPoints.size) {
             this.selectedPoints.clear(); // First Escape: the nodes, then the entities
         } else if (this.editGroup !== null && this.selection.size === 0 && this.selectedConstraints.size === 0) {
@@ -416,7 +460,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     enter(): void {
         if (this.runPendingKeys()) return;
-        if (this.tool && !this.tool.enter()) this.exitTool();
+        if (this.tool && !this.tool.enter() && !this.shotOuter) this.exitTool();
         this.changed();
     }
 
@@ -442,9 +486,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             drawing: this.drawing, cursor: this.cursorWorld, mode: this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
             snappable: (id) => this.isVisible(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
+            distance: this.snapDistance,
         });
         const hasBase = this.tool.base() !== null;
-        this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction) : s.p };
+        this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction, this.restrictSteps) : s.p };
         this.tool.move(this.snapped.p);
     }
 
@@ -465,6 +510,31 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.snapMode = m;
         this.updateSnap();
         this.changed();
+    }
+
+    // Snap values typed as name=value: snapdist (SD), elangle and ellength (EL).
+    private setSnapValue(name: string, expr: string): boolean {
+        if (!['snapdist', 'elangle', 'ellength'].includes(name) || this.tool?.options().some((o) => o.key === name)) {
+            return false;
+        }
+        let v: number;
+        try {
+            v = this.evalExpr(expr);
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return true;
+        }
+        if (!Number.isFinite(v) || v < 0 || (name === 'snapdist' && v === 0)) {
+            this.message(name + ' must be ' + (name === 'snapdist' ? 'greater than 0' : '0 (off) or more'), 'error');
+            return true;
+        }
+        if (name === 'snapdist') this.snapDistance = v;
+        else if (name === 'elangle') this.restrictSteps = { ...this.restrictSteps, angle: v * Math.PI / 180 };
+        else this.restrictSteps = { ...this.restrictSteps, length: v };
+        this.message(name + ' = ' + expr);
+        this.updateSnap();
+        this.changed();
+        return true;
     }
 
     setRestriction(r: Restriction): void {
@@ -691,12 +761,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (mods.ctrl && this.selectedPoints.has(node.id)) this.selectedPoints.delete(node.id);
             else if (mods.shift || mods.ctrl) this.selectedPoints.add(node.id);
             else this.selectedPoints = new Set([node.id]);
-            this.relZero = node.p;
+            this.setRelZero(node.p);
             this.changed();
             return;
         }
         // Select mode: the click also moves the relative zero (owner decision), snapped.
-        this.relZero = this.snapPoint(this.cursorWorld, 'auto');
+        this.setRelZero(this.snapPoint(this.cursorWorld, 'auto'));
         if (!mods.shift && !mods.ctrl) this.selectedConstraints.clear();
         this.clickSelect(this.cursorWorld, mods);
     }
@@ -1129,6 +1199,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 this.message('Unknown command "' + r.word + '"', 'error');
                 return;
             case 'assign': {
+                if (this.setSnapValue(r.name, r.expr)) return;
                 if (this.tool && this.tool.options().some((o) => o.key === r.name)) {
                     if (this.setToolOption(r.name, r.expr)) this.message(r.name + ' = ' + r.expr);
                     return;
@@ -2032,7 +2103,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         for (const [r, code] of Object.entries(RESTRICT_CODES) as [Restriction, string][]) {
             add(code, 'Restriction ' + r, () => { this.setRestriction(r); });
         }
-        add('rz', 'Set relative zero', () => { this.startTool(new RelZeroTool(this)); });
+        add('rz', 'Set relative zero', () => {
+            if (this.relZeroLocked) this.message('The relative zero is locked (RL unlocks it)', 'error');
+            else this.startTool(new RelZeroTool(this));
+        });
+        add('rl', 'Lock relative zero', () => {
+            this.relZeroLocked = !this.relZeroLocked;
+            this.message('Relative zero ' + (this.relZeroLocked ? 'locked' : 'unlocked'));
+        });
+        add('sq', 'Lock snap', () => {
+            this.snapLock = !this.snapLock;
+            this.message('One-shot snaps ' + (this.snapLock ? 'stay on until Esc' : 'give one point'));
+        });
+        for (const k of Object.keys(SHOT_LABEL) as ShotKind[]) add(k, 'Snap ' + SHOT_LABEL[k], () => { this.startShot(k); });
         add('oo', 'Undo', () => { if (!this.drawing.undo()) this.message('Nothing to undo', 'error'); });
         add('uu', 'Redo', () => { if (!this.drawing.redo()) this.message('Nothing to redo', 'error'); });
         add('er', 'Delete', () => { this.deleteSelection(); });

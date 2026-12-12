@@ -353,6 +353,19 @@ Append-only. Format: date - question - decision - reason.
   tangent to a circle; LO goes from a point to its foot on a line; LR starts at the picked
   point on the line. Arc concentric with distance uses the code AO because AC is the
   circular array since Phase 4 - Claude.
+- 2026-12-13 - Remaining snaps (Phase 6) - SR snaps to end, middle and center points and
+  the quadrant points of circles and arcs. SD snaps at a distance from the nearer end along
+  lines, arcs and open polylines; the distance is typed as snapdist=10 (default 10 mm).
+  SN, SH, SY, SX, SO and PX are one-shot snaps: they run in front of the active drawing
+  tool, build one point and give it to the tool (SN middle of two points; SH distance d from
+  a first point towards a second; SY intersection of two entities with lines extended and
+  arcs as full circles; SX the typed x and y; SO r and angle from the relative zero; PX X of
+  the first point and Y of the second). PY stays the polyline tool (Phase 5): PX with the
+  points in the other order gives Y/X, so there is no separate PY snap. SQ (lock snap) makes
+  a one-shot snap start again for every point until Esc. EL rounds the angle from the base
+  to elangle steps (default 15 deg) and the length to ellength steps (default 0 = free).
+  RL locks the relative zero: clicks and tools do not move it and RZ is refused until RL is
+  used again - Claude.
 
 ## To verify before use
 

@@ -16,18 +16,18 @@ import type { Id, Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
-    'tangential' | 'reference' | 'auto';
+    'tangential' | 'reference' | 'refpoints' | 'distance' | 'auto';
 export type SnapType = Exclude<SnapMode, 'auto'>;
 
 export const SNAP_CODES: Readonly<Record<SnapMode, string>> = {
     free: 'sf', grid: 'sg', end: 'se', middle: 'sm', center: 'sc', on: 'st', intersection: 'si',
-    perpendicular: 'su', tangential: 'sb', reference: 'sk', auto: 'sa',
+    perpendicular: 'su', tangential: 'sb', reference: 'sk', refpoints: 'sr', distance: 'sd', auto: 'sa',
 };
 
 export const SNAP_LABEL: Readonly<Record<SnapMode, string>> = {
     free: 'Free', grid: 'Grid', end: 'End', middle: 'Middle', center: 'Center', on: 'On entity',
     intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential',
-    reference: 'Selection reference points', auto: 'Auto',
+    reference: 'Selection reference points', refpoints: 'Reference points', distance: 'Distance from end', auto: 'Auto',
 };
 
 export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'intersection', 'middle', 'center', 'reference',
@@ -52,6 +52,7 @@ export interface SnapInput {
     snappable: (id: Id) => boolean; // Visible and not frozen
     exclude?: ReadonlySet<Id>; // Entities being edited / previewed
     refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
+    distance?: number; // Distance snap (SD): mm from the nearer end along the entity
 }
 
 // Reference points of a box: 4 corners, 4 side middles, center (SPEC 6, SK snap).
@@ -124,6 +125,19 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
         }
         case 'reference':
             return (inp.refPoints ?? []).map((p) => ({ p, entity: null }));
+        case 'refpoints':
+            // End, middle and center points, and the quadrant points of circles and arcs.
+            for (const e of ents) {
+                for (const p of [...endPoints(e.s), ...midPoints(e.s), ...centerPoints(e.s), ...quadrants(e.s)]) {
+                    c.push({ p, entity: e.id });
+                }
+            }
+            return c;
+        case 'distance': {
+            const dd = inp.distance ?? 0;
+            for (const e of ents) for (const p of fromEnds(e.s, dd)) c.push({ p, entity: e.id });
+            return c;
+        }
         case 'tangential': {
             if (!inp.base) return [];
             for (const e of ents) {
@@ -135,6 +149,35 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             return c;
         }
     }
+}
+
+function quadrants(s: Shape): Pt[] {
+    if (s.k !== 'circle' && s.k !== 'arc') return [];
+    const q = [0, 1, 2, 3].map((k) => ({ x: s.c.x + s.r * Math.cos((k * Math.PI) / 2), y: s.c.y + s.r * Math.sin((k * Math.PI) / 2) }));
+    return s.k === 'circle' ? q : q.filter((p) => onExtent(p, s));
+}
+
+// Points at distance d from both ends along a line, an arc or a path (polyline).
+function fromEnds(s: Shape, d: number): Pt[] {
+    if (!(d > 0)) return [];
+    const parts = s.k === 'path' ? s.parts : s.k === 'seg' || s.k === 'arc' ? [s.k === 'arc' ? { ...s, rev: false } : s] : [];
+    if (parts.length === 0 || (s.k === 'path' && s.closed)) return [];
+    const along = (ps: readonly typeof parts[number][], dd: number): Pt | null => {
+        let left = dd;
+        for (const p of ps) {
+            const L = p.k === 'seg' ? dist(p.a, p.b) : p.r * p.sweep;
+            if (left <= L) {
+                const t = left / L;
+                if (p.k === 'seg') return { x: p.a.x + (p.b.x - p.a.x) * t, y: p.a.y + (p.b.y - p.a.y) * t };
+                const a = p.rev ? p.a0 + p.sweep * (1 - t) : p.a0 + p.sweep * t;
+                return { x: p.c.x + p.r * Math.cos(a), y: p.c.y + p.r * Math.sin(a) };
+            }
+            left -= L;
+        }
+        return null;
+    };
+    const back = [...parts].reverse().map((p) => (p.k === 'seg' ? { k: 'seg' as const, a: p.b, b: p.a } : { ...p, rev: !p.rev }));
+    return [along(parts, d), along(back, d)].filter((p): p is Pt => p !== null);
 }
 
 function onExtent(p: Pt, s: Shape): boolean {

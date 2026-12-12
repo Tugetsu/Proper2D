@@ -529,7 +529,7 @@ describe('key hints and P codes (owner decision 2026-12-12)', () => {
     it('P + letter places objects: PL line, PA arc, PC circle, PR rectangle, PP point', () => {
         ed.typeOnCanvas('p');
         // PO: QCAD point code; PT star and PY polyline since Phase 5; PI property painter (Phase 6).
-        expect(ed.keyHints().map((h) => h.code)).toEqual(['pa', 'pc', 'pi', 'pl', 'po', 'pp', 'pr', 'ps', 'pt', 'py']);
+        expect(ed.keyHints().map((h) => h.code)).toEqual(['pa', 'pc', 'pi', 'pl', 'po', 'pp', 'pr', 'ps', 'pt', 'px', 'py']);
         ed.typeOnCanvas('l');
         expect(ed.tool?.id).toBe('li');
         ed.escape();
