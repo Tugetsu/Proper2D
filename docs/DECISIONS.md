@@ -329,6 +329,15 @@ Append-only. Format: date - question - decision - reason.
   selected entities where they cross each other; CLR keeps the inside (option: outside)
   of a rectangle, on the selection or, when nothing is selected, on everything that can be
   changed; SS moves the solver points inside a window (selection or everything) - Claude.
+- 2026-12-13 - Offset, round and chamfer (Phase 6) - OF offsets to the side of the click
+  (one click, n copies at d, 2d ...); OH offsets through a point. Offsets are plain new
+  geometry (no constraints). A polyline offset meets its corners (lines extended or
+  trimmed); where offset parts do not meet, an arc around the corner joins them. RN adds
+  the arc with "tangent" to both and a radius dimension; with Trim on, the arc ends are
+  the trimmed ends (shared points); circles and closed polylines are not trimmed. On two
+  segments of one polyline that meet, RN puts an arc segment in the corner and CH a line
+  segment (line segments only). CH needs lines; it shares its ends with them and adds no
+  dimensions - Claude.
 
 ## To verify before use
 

@@ -45,6 +45,7 @@ import {
     AutoTrimTool, BreakGapTool, BreakManualTool, BreakOutTool, ClipTool, DivideTool, LengthenTool, splitEntities,
     StretchTool, TrimBothTool, TrimTool, type CutHost,
 } from '../tools/cut';
+import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
@@ -1669,6 +1670,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('d3', 'modify', () => new BreakGapTool(this));
         tool('clr', 'modify', () => new ClipTool(this));
         tool('ss', 'modify', () => new StretchTool(this));
+        tool('of', 'modify', () => new OffsetTool(this));
+        tool('oh', 'modify', () => new OffsetThroughTool(this));
+        tool('rn', 'modify', () => new RoundTool(this));
+        tool('ch', 'modify', () => new ChamferTool(this));
         add('ms', 'Split entities', () => {
             const ids = [...this.selection].filter((id) => this.isSelectable(id));
             if (ids.length < 2) {

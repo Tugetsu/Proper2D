@@ -1,0 +1,297 @@
+// Offset OF / OH, Round RN and Chamfer CH (ROADMAP Phase 6). Geometry and edits are in
+// core/round.ts. No DOM.
+
+import { entityShape } from '../core/entities';
+import type { Shape } from '../core/geom';
+import {
+    carrierDistance, chamferEntities, cornerBetween, offsetEntity, offsetSide, polyCorner, roundEntities, type Pick,
+} from '../core/round';
+import type { Id, Pt } from '../core/types';
+import type { CutHost } from './cut';
+import type { Want } from './pick';
+import { Tool, type ToolOption } from './tool';
+
+export interface OffsetHost extends CutHost {
+    pickAt(world: Pt, wants: readonly Want[]): { kind: 'point' | 'entity'; id: Id } | null;
+}
+
+const YES_NO = [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }];
+
+function numberOption(h: OffsetHost, value: string, test: (v: number) => string | null): string | null {
+    try {
+        const v = h.evalExpr(value);
+        if (!Number.isFinite(v)) return 'Not a number';
+        return test(v);
+    } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+    }
+}
+
+function copiesOption(h: OffsetHost, value: string): string | null {
+    return numberOption(h, value, (v) => (Number.isInteger(v) && v >= 1 && v <= 1000 ? null : 'Copies: a whole number 1..1000'));
+}
+
+// Offset the entity n times by step s (sign: side) in one change.
+function runOffset(h: OffsetHost, id: Id, s: number, n: number, label: string): void {
+    h.runEdit(label, (tx) => {
+        const made: Id[] = [];
+        for (let k = 1; k <= n; k++) made.push(offsetEntity(tx, id, s * k));
+        h.setSelection(made);
+    });
+}
+
+// ---- Offset with distance OF ----
+
+export class OffsetTool extends Tool {
+    readonly id = 'of';
+    readonly label = 'Offset';
+    private dist = '10';
+    private copies = '1';
+    constructor(protected readonly oh: OffsetHost) {
+        super(oh);
+    }
+    get prompt(): string { return 'Click the entity on the side to offset to (distance ' + this.dist + ')'; }
+    override get wantsPoint(): boolean { return false; }
+
+    override options(): ToolOption[] {
+        return [{ key: 'd', label: 'Distance', kind: 'number', value: this.dist },
+            { key: 'n', label: 'Copies', kind: 'number', value: this.copies }];
+    }
+
+    override setOption(key: string, value: string): string | null {
+        if (key === 'd') {
+            const err = numberOption(this.oh, value, (v) => (v > 0 ? null : 'The distance must be greater than zero'));
+            if (!err) this.dist = value;
+            return err;
+        }
+        if (key === 'n') {
+            const err = copiesOption(this.oh, value);
+            if (!err) this.copies = value;
+            return err;
+        }
+        return super.setOption(key, value);
+    }
+
+    override value(v: number): boolean {
+        if (!(v > 0)) return false;
+        this.dist = String(v);
+        return true;
+    }
+
+    point(p: Pt): void {
+        const id = this.oh.entityAt(p);
+        const e = id === null ? undefined : this.oh.drawing.entity(id);
+        if (!e || e.type === 'point') {
+            this.oh.message('Click on a line, arc, circle or polyline', 'error');
+            return;
+        }
+        const s = this.oh.evalExpr(this.dist) * offsetSide(this.oh.drawing, e, p);
+        runOffset(this.oh, e.id, s, this.oh.evalExpr(this.copies), this.label);
+    }
+}
+
+// ---- Offset through point OH ----
+
+export class OffsetThroughTool extends Tool {
+    readonly id = 'oh';
+    readonly label = 'Offset through point';
+    private ent: Id | null = null;
+    private copies = '1';
+    constructor(protected readonly oh: OffsetHost) {
+        super(oh);
+    }
+    get prompt(): string { return this.ent === null ? 'Click the entity to offset' : 'Specify the point the offset goes through'; }
+    override get wantsPoint(): boolean { return this.ent !== null; }
+
+    override options(): ToolOption[] {
+        return [{ key: 'n', label: 'Copies', kind: 'number', value: this.copies }];
+    }
+
+    override setOption(key: string, value: string): string | null {
+        if (key !== 'n') return super.setOption(key, value);
+        const err = copiesOption(this.oh, value);
+        if (!err) this.copies = value;
+        return err;
+    }
+
+    point(p: Pt): void {
+        const d = this.oh.drawing;
+        if (this.ent === null) {
+            const id = this.oh.entityAt(p);
+            const e = id === null ? undefined : d.entity(id);
+            if (!e || e.type === 'point') {
+                this.oh.message('Click on a line, arc, circle or polyline', 'error');
+                return;
+            }
+            this.ent = e.id;
+            return;
+        }
+        const e = d.entity(this.ent);
+        this.ent = null;
+        if (!e) return;
+        const dd = carrierDistance(d, e, p);
+        if (dd <= 1e-9) {
+            this.oh.message('The point is on the entity', 'error');
+            return;
+        }
+        runOffset(this.oh, e.id, dd * offsetSide(d, e, p), this.oh.evalExpr(this.copies), this.label);
+    }
+
+    override escape(): boolean {
+        if (this.ent === null) return false;
+        this.ent = null;
+        return true;
+    }
+
+    override preview(): Shape[] {
+        const e = this.ent === null ? undefined : this.oh.drawing.entity(this.ent);
+        return e ? [entityShape(this.oh.drawing, e)] : [];
+    }
+}
+
+// ---- Round RN and Chamfer CH ----
+
+abstract class CornerTool extends Tool {
+    protected first: Pick | null = null;
+    protected trim = 'yes';
+    constructor(protected readonly oh: OffsetHost) {
+        super(oh);
+    }
+    get prompt(): string { return this.first ? 'Click the second entity' : 'Click the first entity'; }
+    override get wantsPoint(): boolean { return false; }
+
+    protected abstract readonly wants: readonly Want[];
+    protected abstract corner(polyId: Id, k: number): void;
+    protected abstract entities(a: Pick, b: Pick): void;
+
+    protected pick(p: Pt): Pick | null {
+        const pk = this.oh.pickAt(p, this.wants);
+        if (!pk || pk.kind !== 'entity') {
+            this.oh.message(this.wants.includes('lcc') ? 'Click on a line, arc or circle' : 'Click on a line', 'error');
+            return null;
+        }
+        return { id: pk.id, owner: this.oh.drawing.ownerOf(pk.id), at: p };
+    }
+
+    point(p: Pt): void {
+        const pk = this.pick(p);
+        if (!pk) return;
+        if (!this.first) {
+            this.first = pk;
+            return;
+        }
+        const a = this.first;
+        this.first = null;
+        if (a.id === pk.id) {
+            this.oh.message('Pick two different entities', 'error');
+            return;
+        }
+        const d = this.oh.drawing;
+        const own = d.entity(a.owner);
+        if (a.owner === pk.owner && own?.type === 'polyline') {
+            const i = own.segs.findIndex((g) => g.id === a.id), j = own.segs.findIndex((g) => g.id === pk.id);
+            const k = cornerBetween(own, i, j);
+            if (k < 0) {
+                this.oh.message('Pick two segments that meet at a corner', 'error');
+                return;
+            }
+            this.corner(own.id, k);
+            return;
+        }
+        this.entities(a, pk);
+    }
+
+    override escape(): boolean {
+        if (!this.first) return false;
+        this.first = null;
+        return true;
+    }
+
+    override preview(): Shape[] {
+        const g = this.first ? this.oh.drawing.geo(this.first.id) : undefined;
+        return g ? [entityShape(this.oh.drawing, g)] : [];
+    }
+}
+
+export class RoundTool extends CornerTool {
+    readonly id = 'rn';
+    readonly label = 'Round';
+    protected readonly wants: readonly Want[] = ['lcc'];
+    private radius = '5';
+
+    override options(): ToolOption[] {
+        return [{ key: 'r', label: 'Radius', kind: 'number', value: this.radius },
+            { key: 'trim', label: 'Trim', kind: 'choice', value: this.trim, choices: YES_NO }];
+    }
+
+    override setOption(key: string, value: string): string | null {
+        if (key === 'r') {
+            const err = numberOption(this.oh, value, (v) => (v > 0 ? null : 'The radius must be greater than zero'));
+            if (!err) this.radius = value;
+            return err;
+        }
+        if (key === 'trim') {
+            if (value !== 'yes' && value !== 'no') return 'Trim is yes or no';
+            this.trim = value;
+            return null;
+        }
+        return super.setOption(key, value);
+    }
+
+    override value(v: number): boolean {
+        if (!(v > 0)) return false;
+        this.radius = String(v);
+        return true;
+    }
+
+    protected corner(polyId: Id, k: number): void {
+        const r = this.oh.evalExpr(this.radius);
+        this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'round', r); });
+    }
+
+    protected entities(a: Pick, b: Pick): void {
+        const r = this.oh.evalExpr(this.radius);
+        this.oh.runEdit(this.label, (tx, pin) => { roundEntities(tx, a, b, r, this.trim === 'yes', pin); });
+    }
+}
+
+export class ChamferTool extends CornerTool {
+    readonly id = 'ch';
+    readonly label = 'Chamfer';
+    protected readonly wants: readonly Want[] = ['line'];
+    private d1 = '5';
+    private d2 = '5';
+
+    override options(): ToolOption[] {
+        return [{ key: 'd1', label: 'Distance 1', kind: 'number', value: this.d1 },
+            { key: 'd2', label: 'Distance 2', kind: 'number', value: this.d2 },
+            { key: 'trim', label: 'Trim', kind: 'choice', value: this.trim, choices: YES_NO }];
+    }
+
+    override setOption(key: string, value: string): string | null {
+        if (key === 'd1' || key === 'd2') {
+            const err = numberOption(this.oh, value, (v) => (v > 0 ? null : 'The distance must be greater than zero'));
+            if (!err) {
+                if (key === 'd1') this.d1 = value;
+                else this.d2 = value;
+            }
+            return err;
+        }
+        if (key === 'trim') {
+            if (value !== 'yes' && value !== 'no') return 'Trim is yes or no';
+            this.trim = value;
+            return null;
+        }
+        return super.setOption(key, value);
+    }
+
+    protected corner(polyId: Id, k: number): void {
+        const a = this.oh.evalExpr(this.d1), b = this.oh.evalExpr(this.d2);
+        this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'chamfer', a, b); });
+    }
+
+    protected entities(a: Pick, b: Pick): void {
+        const d1 = this.oh.evalExpr(this.d1), d2 = this.oh.evalExpr(this.d2);
+        this.oh.runEdit(this.label, (tx, pin) => { chamferEntities(tx, a, b, d1, d2, this.trim === 'yes', pin); });
+    }
+}
