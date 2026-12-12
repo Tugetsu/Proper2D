@@ -19,6 +19,8 @@ export function duplicateEntities(tx: Tx, ids: Iterable<Id>): DuplicateResult {
     for (const id of ids) if (d.entity(id)) src.add(id);
     const pmap = new Map<Id, Id>();
     const emap = new Map<Id, Id>();
+    const smap = new Map<Id, Id>(); // Polyline segment ids
+    const ref = (id: Id): Id | undefined => emap.get(id) ?? smap.get(id);
     // Keep draw order.
     for (const id of d.entityIds().filter((x) => src.has(x))) {
         const e = d.entity(id);
@@ -28,16 +30,22 @@ export function duplicateEntities(tx: Tx, ids: Iterable<Id>): DuplicateResult {
             const q = d.point(p);
             if (q) pmap.set(p, tx.addPoint(q.x, q.y));
         }
-        emap.set(id, tx.addEntity(entityTemplate(remapEntityPoints(e, pmap))));
+        const nid = tx.addEntity(entityTemplate(remapEntityPoints(e, pmap)));
+        emap.set(id, nid);
+        // Segments map to the copy's segments (constraints on segments are copied too).
+        const copy = d.entity(nid);
+        if (e.type === 'polyline' && copy?.type === 'polyline') e.segs.forEach((g, i) => smap.set(g.id, copy.segs[i]?.id ?? 0));
     }
     // Constraints entirely among the copied entities and their points.
     for (const c of d.constraints()) {
-        if (!constraintPointRefs(c).every((p) => pmap.has(p)) || !constraintEntityRefs(c).every((e) => emap.has(e))) continue;
+        if (!constraintPointRefs(c).every((p) => pmap.has(p)) || !constraintEntityRefs(c).every((e) => ref(e) !== undefined)) {
+            continue;
+        }
         if (constraintPointRefs(c).length === 0 && constraintEntityRefs(c).length === 0) continue;
         const moved = remapConstraintPoints(c, pmap) as unknown as Record<string, unknown>;
         const out: Record<string, unknown> = { ...moved };
         delete out['id'];
-        for (const k of CONSTRAINT_ENTITY_KEYS[c.type]) out[k] = emap.get(moved[k] as Id);
+        for (const k of CONSTRAINT_ENTITY_KEYS[c.type]) out[k] = ref(moved[k] as Id);
         tx.addConstraint(out as unknown as NewConstraint);
     }
     // Groups whose entities are all copied, outermost first; inner ones nest inside.

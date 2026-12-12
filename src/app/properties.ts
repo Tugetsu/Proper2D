@@ -8,7 +8,10 @@ import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
 import { MIN_LENGTH } from '../core/tolerance';
-import type { Entity, EntityType, Id } from '../core/types';
+import type { Entity, EntityType, Id, PolylineEnt } from '../core/types';
+import { partLength } from '../core/geom';
+import { polyArea, polyLength, segPart } from '../core/poly';
+import { setClosed } from '../core/polyedit';
 import { fmtDegPlain, fmtNum } from './format';
 
 export interface PropField {
@@ -23,6 +26,8 @@ export interface PropField {
 const DEG = Math.PI / 180;
 
 const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: boolean }[]> = {
+    polyline: [{ key: 'vertices', label: 'Vertices', readonly: true }, { key: 'closed', label: 'Closed' },
+        { key: 'length', label: 'Total length', readonly: true }, { key: 'area', label: 'Area', readonly: true }],
     point: [{ key: 'x', label: 'X' }, { key: 'y', label: 'Y' }],
     line: [{ key: 'x1', label: 'Start X' }, { key: 'y1', label: 'Start Y' }, { key: 'x2', label: 'End X' },
         { key: 'y2', label: 'End Y' }, { key: 'length', label: 'Length' }, { key: 'angle', label: 'Angle' }],
@@ -72,7 +77,43 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 default: return L(2 * e.r);
             }
         }
+        case 'polyline': {
+            const m = /^v(\d+)([xy])$/.exec(key);
+            if (m) {
+                const p = P(d, e.v[Number(m[1]) - 1] ?? 0);
+                return L(m[2] === 'x' ? p.x : p.y);
+            }
+            const sm = /^s(\d+)$/.exec(key);
+            if (sm) {
+                const i = Number(sm[1]) - 1;
+                const part = segPart(d, e, i);
+                return (part.k === 'seg' ? 'Line ' : 'Arc R' + L(part.r) + ' ') + L(partLength(part));
+            }
+            switch (key) {
+                case 'vertices': return String(e.v.length);
+                case 'closed': return e.closed ? 'true' : 'false';
+                case 'length': return L(polyLength(d, e));
+                default: {
+                    const a = polyArea(d, e);
+                    return a === null ? '-' : L(a);
+                }
+            }
+        }
     }
+}
+
+// Vertex and segment rows of a single selected polyline (up to this many vertices).
+export const POLY_FIELD_LIMIT = 200;
+
+function polyFields(e: Readonly<PolylineEnt>): { key: string; label: string; readonly?: boolean }[] {
+    if (e.v.length > POLY_FIELD_LIMIT) return [];
+    const out: { key: string; label: string; readonly?: boolean }[] = [];
+    e.v.forEach((_, i) => {
+        out.push({ key: 'v' + (i + 1) + 'x', label: 'Vertex ' + (i + 1) + ' X' },
+            { key: 'v' + (i + 1) + 'y', label: 'Vertex ' + (i + 1) + ' Y' });
+        if (i < e.segs.length) out.push({ key: 's' + (i + 1), label: 'Segment ' + (i + 1), readonly: true });
+    });
+    return out;
 }
 
 const norm = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
@@ -108,7 +149,14 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
         value: common(ents.map((e) => e.construction)) });
     if (types.size === 1) {
         const t = ents[0]?.type ?? 'line';
-        for (const f of GEO_FIELDS[t]) {
+        const first = ents[0];
+        const extra = ents.length === 1 && first?.type === 'polyline' ? polyFields(first) : [];
+        for (const f of [...GEO_FIELDS[t], ...extra]) {
+            if (f.key === 'closed') {
+                fields.push({ key: 'closed', label: f.label, kind: 'bool',
+                    value: common(ents.map((e) => e.type === 'polyline' && e.closed)) });
+                continue;
+            }
             fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false,
                 value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
         }
@@ -133,6 +181,16 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
     evalNum: (s: string) => number): void {
     const list = [...ids];
     const label = 'Edit ' + key;
+    // A typed polyline vertex position is held while the solver moves what depends on it.
+    const vm = /^v(\d+)[xy]$/.exec(key);
+    const pin: Id[] = [];
+    if (vm) {
+        for (const id of list) {
+            const e = d.entity(id);
+            const p = e?.type === 'polyline' ? e.v[Number(vm[1]) - 1] : undefined;
+            if (p !== undefined) pin.push(p);
+        }
+    }
     d.transact(label, (tx) => {
         for (const id of list) {
             const e = d.entity(id);
@@ -140,7 +198,7 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
             if (e.locked) throw new Error('Entity ' + id + ' is locked');
             applyOne(tx, d, e, key, raw, evalNum);
         }
-    });
+    }, pin.length ? { pin } : {});
 }
 
 function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: string | boolean,
@@ -169,6 +227,10 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             return;
         }
         case 'construction': tx.updateEntity(e.id, { construction: raw === true || str === 'true' }); return;
+        case 'closed':
+            if (e.type !== 'polyline') break;
+            setClosed(tx, e.id, raw === true || str === 'true');
+            return;
         default: break;
     }
     const v = evalNum(str);
@@ -224,6 +286,14 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
                     return;
             }
             break;
+        }
+        case 'polyline': {
+            const m = /^v(\d+)([xy])$/.exec(key);
+            const pid = m ? e.v[Number(m[1]) - 1] : undefined;
+            if (!m || pid === undefined) break;
+            const p = P(d, pid);
+            if (m[2] === 'x') mv(pid, v, p.y); else mv(pid, p.x, v);
+            return; // Arc segments next to it follow through the solver (the vertex is pinned)
         }
         case 'circle': {
             const c = P(d, e.c);

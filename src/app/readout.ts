@@ -4,10 +4,12 @@ import { arcGeom, P } from '../core/entities';
 import type { Drawing } from '../core/drawing';
 import { dist } from '../core/geom';
 import { lineAngle } from '../core/entities';
-import type { Entity } from '../core/types';
+import { nearestSeg, polyArea, polyLength } from '../core/poly';
+import { segView, type Entity, type Pt } from '../core/types';
 import { fmtDeg, fmtNum } from './format';
 
-export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number): string[] {
+// `at`: cursor position; for a polyline it picks the segment shown.
+export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number, at?: Pt): string[] {
     const L = (v: number): string => fmtNum(v, precision);
     switch (e.type) {
         case 'line': {
@@ -24,6 +26,14 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
         case 'point': {
             const p = P(d, e.p);
             return ['X: ' + L(p.x), 'Y: ' + L(p.y)];
+        }
+        case 'polyline': {
+            const i = at ? nearestSeg(d, e, at) : 0;
+            const seg = entityReadout(d, segView(e, i), precision);
+            const out = ['Segment ' + (i + 1) + ' / ' + e.segs.length, ...seg, 'Total length: ' + L(polyLength(d, e))];
+            const area = polyArea(d, e);
+            if (area !== null) out.push('Area: ' + L(area));
+            return out;
         }
     }
 }

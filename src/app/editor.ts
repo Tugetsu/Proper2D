@@ -9,9 +9,10 @@ import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
 import {
-    CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX,
+    CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
+    SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
-import { entityPointIds, type Id, type Layer, type Param, type Pt } from '../core/types';
+import { entityPointIds, type Entity, type Id, type Layer, type Param, type Pt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -30,10 +31,18 @@ import {
 import { ask } from '../ui/dialog';
 import {
     Arc3PTool, ArcCPATool, Circle2PTool, Circle3PTool, CircleCPTool, CircleSizeTool, LineAngleTool, LineTool, PointTool,
-    RectangleTool,
 } from '../tools/draw';
+import {
+    AppendNodeTool, DeleteBetweenTool, DeleteNodeTool, InsertNodeTool, PolylineTool, PolyPickTool, SegmentTypeTool,
+    ShapeTool, SHAPES, StartPointTool, TrimSegmentsTool, type PolyHost,
+} from '../tools/poly';
+import {
+    arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, simplifyPoly, type JoinReport,
+} from '../core/polyedit';
+import { nearestSeg } from '../core/poly';
+import type { Tx } from '../core/drawing';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
-import type { Tool, ToolHost, ToolOption } from '../tools/tool';
+import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
@@ -92,12 +101,13 @@ interface BoxDrag {
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
 
-export class Editor implements ToolHost, ModifyHost {
+export class Editor implements ToolHost, ModifyHost, PolyHost {
     drawing: Drawing;
     readonly view = new View();
     selection = new Set<Id>();
     editGroup: Id | null = null; // Group being edited inside (double-click); others are dimmed
-    nudgeStep = 1; // Arrow-key nudge in mm (Shift: 10x)
+    arcLineCount = 8; // Arc segments to lines: line segments per arc (session)
+    nudgeSetting = 0; // Arrow-key nudge in mm (Shift: 10x); 0 = follow the minor grid spacing (app preference)
     alignToLast = false; // Align to the last selected object instead of the selection box
     readonly xf: Transformer = new Transformer(this);
     boxMode: BoxMode = 'scale'; // Selection box handles: scale, or rotate/skew (second click)
@@ -147,6 +157,7 @@ export class Editor implements ToolHost, ModifyHost {
     selectedPoints = new Set<Id>();
     editingDim: Id | null = null; // Dimension whose value editor is open
     showGlyphs = true;
+    overlays = { dir: false, start: false, order: false }; // VD, VS, VO (Phase 5)
     stateColors = true; // Draw entities in constraint state colors (fully constrained green, ...)
     lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
 
@@ -401,6 +412,12 @@ export class Editor implements ToolHost, ModifyHost {
 
     gridSpacing(): number {
         return gridSpacing(this.view.scale, undefined, this.drawing.settings.grid).minor;
+    }
+
+    // Effective nudge step in mm: the setting, or the minor grid spacing when it is 0 (auto),
+    // so the step grows with the zoom like the grid (owner, 2026-12-12).
+    get nudgeStep(): number {
+        return this.nudgeSetting > 0 ? this.nudgeSetting : this.gridSpacing();
     }
 
     private updateSnap(): void {
@@ -1010,6 +1027,11 @@ export class Editor implements ToolHost, ModifyHost {
                 this.enter();
                 return;
             case 'word':
+                if (this.tool?.word(r.word)) {
+                    if (this.activeTool()) this.updateSnap();
+                    this.changed();
+                    return;
+                }
                 if (this.runCommand(r.word)) return;
                 this.message('Unknown command "' + r.word + '"', 'error');
                 return;
@@ -1338,8 +1360,11 @@ export class Editor implements ToolHost, ModifyHost {
         }
         let best: Pick | null = null;
         let bd = Infinity;
-        for (const e of this.drawing.entities()) {
-            if (!this.isVisible(e.id) || !wants.some((w) => wantMatches(w, e.type))) continue;
+        // Elements: a polyline segment is picked as the line or arc it is (constraints on segments).
+        const items: Readonly<Entity>[] = wants.includes('any') ? [...this.drawing.entities(), ...this.drawing.elements()]
+            : [...this.drawing.elements()];
+        for (const e of items) {
+            if (!this.isVisible(this.drawing.ownerOf(e.id)) || !wants.some((w) => wantMatches(w, e.type))) continue;
             const dd = distToShape(world, entityShape(this.drawing, e));
             if (dd <= tol && dd < bd) {
                 bd = dd;
@@ -1481,13 +1506,199 @@ export class Editor implements ToolHost, ModifyHost {
     distribute(horizontal: boolean): void { this.quick(this.xf.distribute(horizontal)); }
 
     setNudgeStep(v: number): boolean {
-        if (!Number.isFinite(v) || v <= 0) {
-            this.message('Nudge step must be greater than zero', 'error');
+        if (!Number.isFinite(v) || v < 0) {
+            this.message('Nudge step must be zero (follow the grid) or greater', 'error');
             return false;
         }
-        this.nudgeStep = v;
-        this.message('Nudge step ' + fmtNum(v, this.drawing.settings.precision) + ' mm (Shift: 10x)');
+        this.nudgeSetting = v;
+        this.message(v === 0 ? 'Nudge step follows the grid (Shift: 10x)'
+            : 'Nudge step ' + fmtNum(v, this.drawing.settings.precision) + ' mm (Shift: 10x)');
         return true;
+    }
+
+    // ---- polylines (Phase 5) ----
+
+    // Polyline segment under a world point (pick radius).
+    polyAt(p: Pt): { id: Id; seg: number } | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        let best: { id: Id; seg: number } | null = null;
+        let bd = Infinity;
+        for (const e of this.drawing.entities()) {
+            if (e.type !== 'polyline' || !this.isSelectable(e.id)) continue;
+            const dd = distToShape(p, entityShape(this.drawing, e));
+            if (dd <= tol && dd < bd) {
+                bd = dd;
+                best = { id: e.id, seg: nearestSeg(this.drawing, e, p) };
+            }
+        }
+        return best;
+    }
+
+    // Polyline vertex under a world point (pick radius).
+    vertexAt(p: Pt): { id: Id; v: Id } | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        let best: { id: Id; v: Id } | null = null;
+        let bd = Infinity;
+        for (const e of this.drawing.entities()) {
+            if (e.type !== 'polyline' || !this.isSelectable(e.id)) continue;
+            for (const v of e.v) {
+                const dd = dist(P(this.drawing, v), p);
+                if (dd <= tol && dd < bd) {
+                    bd = dd;
+                    best = { id: e.id, v };
+                }
+            }
+        }
+        return best;
+    }
+
+    // Run a change; report a refusal. Returns true when it was committed.
+    runChange(label: string, fn: (tx: Tx) => void): boolean {
+        try {
+            this.drawing.transact(label, fn);
+            return true;
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        } finally {
+            this.changed();
+        }
+    }
+
+    selectedPolylines(): Id[] {
+        return [...this.selection].filter((id) => this.drawing.entity(id)?.type === 'polyline');
+    }
+
+    // A polyline command: on the selected polylines, or (none selected) on clicked ones.
+    private polyCommand(code: string, label: string, fn: (tx: Tx, id: Id) => void): void {
+        const ids = this.selectedPolylines();
+        if (ids.length) {
+            if (this.runChange(label, (tx) => { for (const id of ids) fn(tx, id); })) {
+                this.message(label + ': ' + ids.length + ' polyline' + (ids.length > 1 ? 's' : ''));
+            }
+            return;
+        }
+        this.startTool(new PolyPickTool(this, code, label, 'Click on a polyline', (id) =>
+            this.runChange(label, (tx) => { fn(tx, id); })), 'polyline');
+    }
+
+    // Explode XP: selected polylines become lines and arcs.
+    explodeSelection(): void {
+        const ids = this.selectedPolylines();
+        if (ids.length === 0) {
+            this.message('Select polylines to explode', 'error');
+            return;
+        }
+        let made: Id[] = [];
+        if (this.runChange('Explode', (tx) => { made = explodePolylines(tx, ids); })) {
+            this.setSelection(made);
+            this.message('Exploded ' + ids.length + ' polyline' + (ids.length > 1 ? 's' : '') + ' into ' + made.length
+                + ' entities');
+        }
+    }
+
+    // Join OC: the selection's connected lines, arcs and open polylines become polylines.
+    joinSelection(ids: Iterable<Id> = this.selection): JoinReport | null {
+        const list = [...ids];
+        if (list.length === 0) {
+            this.message('Select the entities to join', 'error');
+            return null;
+        }
+        let rep: JoinReport | null = null;
+        if (!this.runChange('Join', (tx) => { rep = joinEntities(tx, list); })) return null;
+        const r = rep as JoinReport | null;
+        if (!r) return null;
+        this.setSelection(r.polylines);
+        const parts = [r.polylines.length + ' polyline' + (r.polylines.length === 1 ? '' : 's') + ' made'];
+        if (r.unjoined.length) parts.push(r.unjoined.length + ' not connected to others (gap)');
+        if (r.branches) parts.push(r.branches + ' branch point' + (r.branches > 1 ? 's' : '') + ' (chains stop there)');
+        if (r.skipped.length) parts.push(r.skipped.length + ' skipped (circle, point, closed polyline or locked)');
+        this.message('Join: ' + parts.join('; '), r.unjoined.length || r.branches ? 'warn' : 'info');
+        return r;
+    }
+
+    // Chain of connected lines, arcs and open polylines through an entity (for OG): it
+    // follows ends shared (or within CONNECT_EQ) with exactly one other entity.
+    chainFrom(id: Id): Id[] {
+        const d = this.drawing;
+        const endsOf = (eid: Id): Id[] => {
+            const e = d.entity(eid);
+            if (!e) return [];
+            if (e.type === 'line') return [e.p1, e.p2];
+            if (e.type === 'arc') return [e.s, e.e];
+            if (e.type === 'polyline' && !e.closed) return [e.v[0] ?? 0, e.v[e.v.length - 1] ?? 0];
+            return [];
+        };
+        const cands = [...d.entities()].filter((e) => this.isSelectable(e.id) && endsOf(e.id).length === 2).map((e) => e.id);
+        const touching = (pid: Id, not: Id): Id[] => {
+            const p = P(d, pid);
+            return cands.filter((c) => c !== not && endsOf(c).some((q) => q === pid || dist(P(d, q), p) <= CONNECT_EQ));
+        };
+        if (!cands.includes(id)) return [];
+        const out = new Set<Id>([id]);
+        for (const start of endsOf(id)) {
+            let cur = id, pid = start;
+            for (let guard = 0; guard < cands.length; guard++) {
+                const next = touching(pid, cur);
+                if (next.length !== 1) break;
+                const n = next[0] ?? 0;
+                if (out.has(n)) break;
+                out.add(n);
+                const ends = endsOf(n);
+                const p = P(d, pid);
+                const far = ends.find((q) => q !== pid && dist(P(d, q), p) > CONNECT_EQ) ?? ends[1] ?? 0;
+                cur = n;
+                pid = far;
+            }
+        }
+        return [...out];
+    }
+
+    private registerPolyCommands(add: (id: string, label: string, run: () => void) => void,
+        tool: (id: string, cat: string, make: () => Tool) => void): void {
+        tool('oa', 'polyline', () => new InsertNodeTool(this));
+        tool('op', 'polyline', () => new AppendNodeTool(this));
+        tool('od', 'polyline', () => new DeleteNodeTool(this));
+        tool('ob', 'polyline', () => new DeleteBetweenTool(this));
+        tool('ot', 'polyline', () => new TrimSegmentsTool(this));
+        tool('or', 'polyline', () => new StartPointTool(this));
+        tool('ox', 'polyline', () => new SegmentTypeTool(this));
+        add('oe', 'Close polyline', () => { this.polyCommand('oe', 'Close polyline', (tx, id) => { setClosed(tx, id, true); }); });
+        add('oj', 'Open polyline', () => { this.polyCommand('oj', 'Open polyline', (tx, id) => { setClosed(tx, id, false); }); });
+        add('rv', 'Reverse', () => { this.polyCommand('rv', 'Reverse', (tx, id) => { reversePoly(tx, id); }); });
+        add('os', 'Simplify polyline', () => {
+            this.polyCommand('os', 'Simplify polyline', (tx, id) => { simplifyPoly(tx, id, SIMPLIFY_EQ); });
+        });
+        add('arclines', 'Arc segments to lines', () => {
+            void ask({ title: 'Arc segments to lines', text: 'Each arc segment of the polyline becomes this many line segments.',
+                field: { label: 'Line segments per arc', value: String(this.arcLineCount),
+                    options: [...new Set([2, 4, 8, 16, 32, 64, this.arcLineCount])].sort((a, b) => a - b)
+                        .map((n) => ({ id: String(n), label: String(n) })) },
+                buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
+                if (r.button !== 'ok') return;
+                let n: number;
+                try {
+                    n = this.evalExpr(r.value);
+                } catch (e) {
+                    this.message(e instanceof Error ? e.message : String(e), 'error');
+                    return;
+                }
+                if (!Number.isInteger(n) || n < 1 || n > 10000) {
+                    this.message('The number of line segments must be a whole number from 1 to 10000', 'error');
+                    return;
+                }
+                this.arcLineCount = n;
+                this.polyCommand('arclines', 'Arc segments to lines', (tx, id) => { arcsToLines(tx, id, n); });
+            });
+        });
+        add('xp', 'Explode', () => { this.explodeSelection(); });
+        add('vd', 'Direction overlay', () => { this.overlays.dir = !this.overlays.dir; });
+        add('vs', 'Start point overlay', () => { this.overlays.start = !this.overlays.start; });
+        add('vo', 'Draw order overlay', () => { this.overlays.order = !this.overlays.order; });
+        add('oc', 'Polyline from selection (join)', () => { this.joinSelection(); });
+        add('og', 'Polyline from segments', () => {
+            this.startTool(new SegmentsTool(this), 'polyline');
+        });
     }
 
     // ---- clipboard (internal; owner decision: copy asks for a reference point) ----
@@ -1589,7 +1800,11 @@ export class Editor implements ToolHost, ModifyHost {
         tool('lh', 'line', () => new LineAngleTool(this, 'h'));
         tool('lv', 'line', () => new LineAngleTool(this, 'v'));
         tool('la', 'line', () => new LineAngleTool(this, null));
-        tool('re', 'shape', () => new RectangleTool(this));
+        for (const code of Object.keys(SHAPES)) {
+            const def = SHAPES[code];
+            if (def) tool(code, 'shape', () => new ShapeTool(this, def));
+        }
+        tool('py', 'polyline', () => new PolylineTool(this));
         tool('ci', 'circle', () => new CircleCPTool(this));
         tool('cr', 'circle', () => new CircleSizeTool(this, false));
         tool('ca', 'circle', () => new CircleSizeTool(this, true));
@@ -1711,16 +1926,19 @@ export class Editor implements ToolHost, ModifyHost {
             });
         });
         add('nudgestep', 'Nudge step', () => {
-            const steps = ['0.01', '0.1', '0.5', '1', '2', '5', '10'];
-            const cur = String(this.nudgeStep);
+            const steps = ['0', '0.01', '0.1', '0.5', '1', '2', '5', '10', '100', '1000'];
+            const cur = String(this.nudgeSetting);
             if (!steps.includes(cur)) steps.push(cur);
-            void ask({ title: 'Nudge step', text: 'Arrow keys move the selection by this step; Shift+arrow by 10 steps.',
-                field: { label: 'Step (mm)', value: cur, options: steps.map((v) => ({ id: v, label: v + ' mm' })) },
+            void ask({ title: 'Nudge step', text: 'Arrow keys move the selection by this step; Shift+arrow by 10 steps.'
+                + ' Auto follows the grid spacing, which changes with the zoom.',
+                field: { label: 'Step (mm)', value: cur,
+                    options: steps.map((v) => ({ id: v, label: v === '0' ? 'Auto (grid)' : v + ' mm' })) },
                 buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
                 if (r.button === 'ok') this.setNudgeStep(Number(r.value));
                 this.changed();
             });
         });
+        this.registerPolyCommands(add, tool);
         add('kk', 'Enable / disable constraint', () => {
             const ids = [...this.selectedConstraints];
             const allOn = ids.every((id) => !this.drawing.constraint(id)?.disabled);
@@ -1762,7 +1980,7 @@ export class Editor implements ToolHost, ModifyHost {
         }
         const id = this.hover ?? (this.selection.size === 1 ? [...this.selection][0] ?? null : null);
         const e = id !== null ? this.drawing.entity(id) : undefined;
-        return e ? entityReadout(this.drawing, e, prec) : [];
+        return e ? entityReadout(this.drawing, e, prec, this.cursorWorld ?? undefined) : [];
     }
 }
 
@@ -1772,5 +1990,24 @@ function safeVars(src: string): Set<string> {
         return varsOf(src);
     } catch {
         return new Set();
+    }
+}
+
+// OG: click an entity; the chain of connected lines and arcs through it becomes a polyline.
+class SegmentsTool extends Tool {
+    readonly id = 'og';
+    readonly label = 'Polyline from segments';
+    constructor(private readonly ed: Editor) {
+        super(ed);
+    }
+    get prompt(): string { return 'Click on a line or arc of the chain'; }
+    point(p: Pt): void {
+        const id = this.ed.entityAt(p);
+        const chain = id !== null ? this.ed.chainFrom(id) : [];
+        if (chain.length === 0) {
+            this.ed.message('Click on a line, arc or open polyline', 'error');
+            return;
+        }
+        this.ed.joinSelection(chain);
     }
 }

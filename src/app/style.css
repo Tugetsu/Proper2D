@@ -90,6 +90,8 @@ button, input, select { font: inherit; color: inherit; }
 .anchor-cell.on { background: var(--accent); border-color: var(--accent); }
 .opt-tool { color: var(--fg2); min-width: 120px; }
 .opt input, .opt select { background: var(--bg); border: 1px solid var(--line); padding: 1px 4px; }
+button.opt-btn { background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; padding: 1px 8px; }
+button.opt-btn:hover { border-color: var(--fg2); }
 .tb-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
 .tb, .pal-cat, .pal-tool {
     width: 28px;

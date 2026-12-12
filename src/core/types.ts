@@ -58,7 +58,24 @@ export interface CircleEnt extends Attrs {
     r: number;
 }
 
-export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt;
+// Polyline segment (SPEC 4.1). Segment i runs from v[i] to v[i + 1] (the last segment of a
+// closed polyline back to v[0]). An arc segment keeps its center as a solver point and
+// turns counterclockwise (ccw) or clockwise from its start vertex to its end vertex
+// (owner decision 2026-12-12: center point instead of bulge). Segment ids share the id
+// space of entities: constraints refer to a segment as to a line or arc.
+export type PolySeg =
+    | { id: Id; k: 'line' }
+    | { id: Id; k: 'arc'; c: Id; ccw: boolean };
+
+export interface PolylineEnt extends Attrs {
+    id: Id;
+    type: 'polyline';
+    v: Id[]; // Vertex points, at least 2
+    segs: PolySeg[]; // closed ? v.length : v.length - 1 segments
+    closed: boolean;
+}
+
+export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt;
 export type EntityType = Entity['type'];
 
 export interface Layer {
@@ -108,6 +125,7 @@ export const ENTITY_POINT_KEYS: Readonly<Record<EntityType, readonly string[]>> 
     line: ['p1', 'p2'],
     arc: ['c', 's', 'e'],
     circle: ['c'],
+    polyline: [], // Vertices and arc centers are lists (v, segs[].c)
 };
 
 export function entityPointIds(e: Entity): Id[] {
@@ -116,6 +134,11 @@ export function entityPointIds(e: Entity): Id[] {
         case 'line': return [e.p1, e.p2];
         case 'arc': return [e.c, e.s, e.e];
         case 'circle': return [e.c];
+        case 'polyline': {
+            const out = [...e.v];
+            for (const g of e.segs) if (g.k === 'arc') out.push(g.c);
+            return out;
+        }
     }
 }
 
@@ -127,5 +150,29 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'line': return { ...e, p1: m(e.p1), p2: m(e.p2) };
         case 'arc': return { ...e, c: m(e.c), s: m(e.s), e: m(e.e) };
         case 'circle': return { ...e, c: m(e.c) };
+        case 'polyline': return { ...e, v: e.v.map(m), segs: e.segs.map((g) => (g.k === 'arc' ? { ...g, c: m(g.c) } : { ...g })) };
     }
 }
+
+// Vertex index at the start and end of segment i.
+export function segEnds(e: Readonly<PolylineEnt>, i: number): [Id, Id] {
+    const n = e.v.length;
+    return [e.v[i] ?? 0, e.v[(i + 1) % n] ?? 0];
+}
+
+// A polyline segment seen as a line or arc entity (same id as the segment, attributes of
+// the polyline). Arc views run counterclockwise, so a clockwise segment swaps its ends.
+export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt {
+    const g = e.segs[i];
+    if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
+    const [a, b] = segEnds(e, i);
+    const attrs: Attrs = {
+        layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, construction: e.construction,
+        locked: e.locked,
+    };
+    if (g.k === 'line') return { ...attrs, id: g.id, type: 'line', p1: a, p2: b };
+    return { ...attrs, id: g.id, type: 'arc', c: g.c, s: g.ccw ? a : b, e: g.ccw ? b : a };
+}
+
+// Geometric elements: entities, with polylines replaced by their segment views.
+export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt;

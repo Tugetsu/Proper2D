@@ -1,5 +1,6 @@
 // Remember the window layout (docks shown, right-dock panel order, collapsed panels,
-// minimized dock) and the view switches (auto-constraints, glyphs, state colors) between sessions. The storage is injected so it is testable.
+// minimized dock), the view switches (auto-constraints, glyphs, state colors) and the nudge step
+// between sessions. The storage is injected so it is testable.
 
 import { ALL_PANELS, type Editor, type PanelId } from './editor';
 
@@ -14,6 +15,7 @@ interface StoredLayout {
     auto?: Editor['solve']['auto']; // Auto-constraint switches (Phase 2)
     glyphs?: boolean;
     stateColors?: boolean;
+    nudge?: number; // Nudge step preference in mm, 0 = follow the grid (Phase 4 follow-up)
 }
 
 export interface KeyValueStore {
@@ -25,6 +27,7 @@ function snapshot(ed: Editor): StoredLayout {
     return {
         docks: { ...ed.docks }, order: [...ed.panelOrder], collapsed: [...ed.panelCollapsed], rightMin: ed.rightDockMin,
         auto: { ...ed.solve.auto }, glyphs: ed.showGlyphs, stateColors: ed.stateColors,
+        nudge: ed.nudgeSetting,
     };
 }
 
@@ -56,6 +59,7 @@ export function loadLayout(ed: Editor, store: KeyValueStore): void {
     }
     if (typeof l.glyphs === 'boolean') ed.showGlyphs = l.glyphs;
     if (typeof l.stateColors === 'boolean') ed.stateColors = l.stateColors;
+    if (typeof l.nudge === 'number' && Number.isFinite(l.nudge) && l.nudge >= 0) ed.nudgeSetting = l.nudge;
 }
 
 // Save the layout whenever it changes. Returns the unsubscribe function.

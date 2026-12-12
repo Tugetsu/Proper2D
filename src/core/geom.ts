@@ -38,7 +38,46 @@ export type Shape =
     | { k: 'point'; p: Pt }
     | { k: 'seg'; a: Pt; b: Pt }
     | { k: 'arc'; c: Pt; r: number; a0: number; sweep: number } // CCW from a0 by sweep (0, 2pi]
-    | { k: 'circle'; c: Pt; r: number };
+    | { k: 'circle'; c: Pt; r: number }
+    | { k: 'path'; parts: PathPart[]; closed: boolean }; // Polyline
+
+// Part of a path in path order. An arc part is stored CCW; rev = it is run from its end
+// back to its start (a clockwise polyline segment).
+export type PathPart =
+    | { k: 'seg'; a: Pt; b: Pt }
+    | { k: 'arc'; c: Pt; r: number; a0: number; sweep: number; rev: boolean };
+
+// Plain shapes of a shape (the parts of a path, else the shape itself).
+export function shapeParts(s: Shape): Shape[] {
+    return s.k === 'path' ? s.parts : [s];
+}
+
+// Start and end of a path part in path order.
+export function partStart(p: PathPart): Pt {
+    return p.k === 'seg' ? p.a : p.rev ? arcEnd(p) : arcStart(p);
+}
+export function partEnd(p: PathPart): Pt {
+    return p.k === 'seg' ? p.b : p.rev ? arcStart(p) : arcEnd(p);
+}
+
+export function partLength(p: PathPart): number {
+    return p.k === 'seg' ? dist(p.a, p.b) : p.r * p.sweep;
+}
+
+// Signed area enclosed by a closed path (CCW positive): shoelace over the chords plus
+// the circular segment of each arc (added when the arc bulges to the left of its chord).
+export function pathArea(parts: readonly PathPart[]): number {
+    let a = 0;
+    for (const p of parts) {
+        const s = partStart(p), e = partEnd(p);
+        a += (s.x * e.y - e.x * s.y) / 2;
+        if (p.k === 'arc') {
+            const seg = p.r * p.r * (p.sweep - Math.sin(p.sweep)) / 2;
+            a += p.rev ? -seg : seg;
+        }
+    }
+    return a;
+}
 
 export function arcStart(s: { c: Pt; r: number; a0: number }): Pt {
     return polar(s.c, s.r, s.a0);
@@ -103,6 +142,14 @@ export function closestOnCircle(p: Pt, c: Pt, r: number): Pt {
 
 export function closestOnShape(p: Pt, s: Shape): Pt {
     switch (s.k) {
+        case 'path': {
+            let best = s.parts[0] ? closestOnShape(p, s.parts[0]) : p;
+            for (const q of s.parts) {
+                const c = closestOnShape(p, q);
+                if (dist(p, c) < dist(p, best)) best = c;
+            }
+            return best;
+        }
         case 'point': return s.p;
         case 'seg': return closestOnSegment(p, s.a, s.b);
         case 'circle': return closestOnCircle(p, s.c, s.r);
@@ -181,11 +228,19 @@ function onExtent(q: Pt, s: Shape, t?: number): boolean {
         case 'arc': return angleOnArc(angleTo(s.c, q), s.a0, s.sweep, POINT_EQ / Math.max(s.r, POINT_EQ));
         case 'circle': return true;
         case 'point': return false;
+        case 'path': return s.parts.some((p) => onExtent(q, p));
     }
 }
 
 // Intersection points of two shapes (within their extents).
 export function intersect(s1: Shape, s2: Shape): Pt[] {
+    if (s1.k === 'path' || s2.k === 'path') {
+        const out: Pt[] = [];
+        for (const a of shapeParts(s1)) {
+            for (const b of shapeParts(s2)) for (const q of intersect(a, b)) if (!out.some((o) => samePt(o, q))) out.push(q);
+        }
+        return out;
+    }
     if (s1.k === 'point' || s2.k === 'point') return [];
     if (s1.k === 'seg' && s2.k === 'seg') {
         const r = lineLine(s1.a, s1.b, s2.a, s2.b);
@@ -220,6 +275,7 @@ export function tangentPoints(p: Pt, c: Pt, r: number): Pt[] {
 // For circles there are two (near and far); nearest first.
 export function perpendicularFeet(p: Pt, s: Shape): Pt[] {
     switch (s.k) {
+        case 'path': return s.parts.flatMap((q) => perpendicularFeet(p, q));
         case 'seg': return [projectOnLine(p, s.a, s.b).p];
         case 'arc':
         case 'circle': {
@@ -273,6 +329,13 @@ export function shapeBox(s: Shape): Box {
                 if (angleOnArc(a, s.a0, s.sweep)) boxAdd(b, polar(s.c, s.r, a));
             }
             break;
+        case 'path':
+            for (const q of s.parts) {
+                const qb = shapeBox(q);
+                boxAdd(b, { x: qb.minX, y: qb.minY });
+                boxAdd(b, { x: qb.maxX, y: qb.maxY });
+            }
+            break;
     }
     return b;
 }
@@ -291,6 +354,7 @@ export function shapeTouchesBox(s: Shape, b: Box): boolean {
     const sb = shapeBox(s);
     if (!boxesOverlap(sb, b)) return false;
     if (boxInside(sb, b)) return true;
+    if (s.k === 'path') return s.parts.some((q) => shapeTouchesBox(q, b));
     if (s.k === 'point') return pointInBox(s.p, b);
     const corners = [pt(b.minX, b.minY), pt(b.maxX, b.minY), pt(b.maxX, b.maxY), pt(b.minX, b.maxY)];
     if (s.k === 'seg' && (pointInBox(s.a, b) || pointInBox(s.b, b))) return true;

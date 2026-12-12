@@ -159,6 +159,7 @@ describe('quick modify (SPEC 6)', () => {
     it('arrow nudge moves by the step, Shift by 10 steps; the step is a setting', async () => {
         const l = line(0, 0, 10, 0);
         sel(l);
+        expect(ed.setNudgeStep(1)).toBe(true);
         ed.nudge(1, 0, false);
         await settle();
         near(ends(l)[0], { x: 1, y: 0 });
@@ -169,8 +170,19 @@ describe('quick modify (SPEC 6)', () => {
         ed.nudge(-1, 0, false);
         await settle();
         near(ends(l)[0], { x: 0.5, y: -10 });
-        expect(ed.setNudgeStep(0)).toBe(false);
+        expect(ed.setNudgeStep(-1)).toBe(false);
         expect(ed.drawing.undoLabel).toBe('Nudge');
+    });
+
+    it('nudge step 0 (default) follows the grid spacing, which grows with the zoom out', () => {
+        expect(ed.nudgeSetting).toBe(0);
+        ed.view.scale = 5; // 5 px/mm: minor grid 2 mm
+        expect(ed.nudgeStep).toBe(ed.gridSpacing());
+        const near = ed.nudgeStep;
+        ed.view.scale = 0.05; // House scale
+        expect(ed.nudgeStep).toBeGreaterThan(near * 50);
+        ed.setNudgeStep(2);
+        expect(ed.nudgeStep).toBe(2);
     });
 
     it('F5 turns +90 (counterclockwise) and F6 -90 about the selection center; FH / FV mirror', async () => {

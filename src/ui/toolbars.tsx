@@ -76,6 +76,14 @@ export function MainToolbar({ ed, run }: { ed: Editor; run: (id: string) => void
 function OptionField({ ed, o }: { ed: Editor; o: ToolOption }) {
     const [text, setText] = useState(o.value);
     useEffect(() => { setText(o.value); }, [o.value]);
+    if (o.kind === 'button') {
+        return (
+            <button class="opt opt-btn" data-opt={o.key} type="button" onClick={() => {
+                ed.setToolOption(o.key, '');
+                ed.changed();
+            }}>{o.label}</button>
+        );
+    }
     if (o.kind === 'choice') {
         return (
             <label class="opt">{o.label}{' '}

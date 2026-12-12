@@ -7,7 +7,7 @@ import { linetypeDef } from '../../core/linetypes';
 import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
-import type { Color, Entity, Group, Layer, Lineweight, Param, SolverPoint } from '../../core/types';
+import type { Color, Entity, Group, Layer, Lineweight, Param, PolySeg, SolverPoint } from '../../core/types';
 import { migrate, type RawFile } from './migrations';
 import { P2D_FORMAT, P2D_VERSION } from './writer';
 
@@ -87,8 +87,31 @@ const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', '
     'construction'];
 const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'construction', 'locked'];
 const GEO_KEYS: Record<string, readonly string[]> = {
-    point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'],
+    point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
 };
+
+function readSegs(o: Obj, where: string): PolySeg[] {
+    return arr(o, 'segs', where).map((g, i) => {
+        const w = where + '.segs[' + i + ']';
+        const k = str(g, 'k', w);
+        if (k === 'line') {
+            onlyKeys(g, ['id', 'k'], w);
+            return { id: id(g, 'id', w), k: 'line' };
+        }
+        if (k !== 'arc') fail(w, '"k" must be "line" or "arc"');
+        onlyKeys(g, ['id', 'k', 'c', 'ccw'], w);
+        return { id: id(g, 'id', w), k: 'arc', c: id(g, 'c', w), ccw: bool(g, 'ccw', w) };
+    });
+}
+
+function idList(o: Obj, k: string, where: string): number[] {
+    const v = o[k];
+    if (!Array.isArray(v)) fail(where, `"${k}" must be an array of point ids`);
+    return v.map((x) => {
+        if (typeof x !== 'number' || !Number.isInteger(x) || x <= 0) fail(where, `"${k}" must hold positive integer ids`);
+        return x;
+    });
+}
 
 function readLayer(o: Obj, where: string): Layer {
     onlyKeys(o, LAYER_KEYS, where);
@@ -128,6 +151,8 @@ function readEntity(o: Obj, where: string): Entity {
         case 'point': return { ...attrs, type, p: id(o, 'p', where) };
         case 'line': return { ...attrs, type, p1: id(o, 'p1', where), p2: id(o, 'p2', where) };
         case 'arc': return { ...attrs, type, c: id(o, 'c', where), s: id(o, 's', where), e: id(o, 'e', where) };
+        case 'polyline':
+            return { ...attrs, type, v: idList(o, 'v', where), segs: readSegs(o, where), closed: bool(o, 'closed', where) };
         default: {
             const r = num(o, 'r', where);
             if (!(r > 0)) fail(where, '"r" must be > 0');

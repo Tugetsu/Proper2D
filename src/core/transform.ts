@@ -152,6 +152,12 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
     for (const id of entityIds) if (d.entity(id)) ents.add(id);
     const pts = new Set<Id>();
     for (const id of ents) for (const p of entityPointIds(d.entity(id) ?? never())) pts.add(p);
+    // Constraints may refer to polyline segments: they move with their polyline.
+    const refs = new Set(ents);
+    for (const id of ents) {
+        const e = d.entity(id);
+        if (e?.type === 'polyline') for (const g of e.segs) refs.add(g.id);
+    }
     const plan: TransformPlan = {
         entities: [...ents], points: [...pts], replace: [], scaled: [], exprDims: [], dropOrient: [], dropOther: [],
         linking: [], refused: null, flipArcs: kind.mirrored, k: kind.k,
@@ -159,7 +165,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
     if (!kind.similarity) {
         for (const id of ents) {
             const e = d.entity(id);
-            if (e?.type === 'circle' || e?.type === 'arc') {
+            if (e?.type === 'circle' || e?.type === 'arc' || (e?.type === 'polyline' && e.segs.some((g) => g.k === 'arc'))) {
                 plan.refused = 'Circles and arcs can only be scaled uniformly (no stretch or skew)';
                 return plan;
             }
@@ -183,8 +189,8 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         const cp = constraintPointRefs(c);
         const ce = constraintEntityRefs(c);
         const involved = new Set(cp);
-        for (const e of ce) for (const p of entityPointIds(d.entity(e) ?? never())) involved.add(p);
-        const inside = cp.every((p) => pts.has(p)) && ce.every((e) => ents.has(e));
+        for (const e of ce) for (const p of entityPointIds(d.geo(e) ?? never())) involved.add(p);
+        const inside = cp.every((p) => pts.has(p)) && ce.every((e) => refs.has(e));
         if (!inside) {
             if ([...involved].some((p) => pts.has(p))) plan.linking.push(c.id);
             continue;
@@ -203,7 +209,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             continue;
         }
         if (kind.similarity ? !SIMILAR_OK.has(c.type) : !AFFINE_OK.has(c.type)) {
-            if (c.type === 'on' && d.entity(c.e)?.type === 'line') continue; // Point on a line: affine invariant
+            if (c.type === 'on' && d.geo(c.e)?.type === 'line') continue; // Point on a line: affine invariant
             if (!ref) plan.dropOther.push(c.id);
             continue;
         }
@@ -284,12 +290,15 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
         const e = d.entity(id);
         if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
         if (e?.type === 'arc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
+        if (e?.type === 'polyline' && plan.flipArcs && e.segs.some((g) => g.k === 'arc')) {
+            tx.updateEntity(id, { segs: e.segs.map((g) => (g.k === 'arc' ? { ...g, ccw: !g.ccw } : { ...g })) });
+        }
     }
     // Dimension labels turn with the geometry (offsets are relative to the anchor).
     for (const c of d.constraints()) {
         if (!isDim(c) || plan.linking.includes(c.id)) continue;
         const inside = constraintPointRefs(c).every((p) => plan.points.includes(p))
-            && constraintEntityRefs(c).every((e) => plan.entities.includes(e));
+            && constraintEntityRefs(c).every((e) => plan.entities.includes(d.ownerOf(e)));
         if (!inside) continue;
         const v = applyVec(m, { x: c.label[0], y: c.label[1] });
         tx.updateConstraint(c.id, { label: [v.x, v.y] });
@@ -310,5 +319,12 @@ export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>): Shape {
             const start = det(m) < 0 ? p1 : p0;
             return { k: 'arc', c, r: s.r * Math.sqrt(Math.abs(det(m))), a0: Math.atan2(start.y - c.y, start.x - c.x), sweep: s.sweep };
         }
+        case 'path': return {
+            k: 'path', closed: s.closed, parts: s.parts.map((q) => {
+                if (q.k === 'seg') return { k: 'seg', a: apply(m, q.a), b: apply(m, q.b) };
+                const t = transformShape({ k: 'arc', c: q.c, r: q.r, a0: q.a0, sweep: q.sweep }, m);
+                return t.k === 'arc' ? { ...t, rev: det(m) < 0 ? !q.rev : q.rev } : t as never;
+            }),
+        };
     }
 }

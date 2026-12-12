@@ -113,7 +113,7 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
     const drawMenu = page.getByRole('menu', { name: 'Draw' });
     await expect(drawMenu.getByRole('menuitem', { name: /Line from 2 points/ })).toBeEnabled();
-    await expect(drawMenu.getByRole('menuitem', { name: /^Polyline/ })).toBeDisabled();
+    await expect(drawMenu.getByRole('menuitem', { name: /^Ellipse/ })).toBeDisabled(); // Phase 7
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
     const modify = page.getByRole('menu', { name: 'Modify' });
@@ -382,7 +382,7 @@ test('autosave and recovery after reload', async ({ page }) => {
     await page.screenshot({ path: SHOTS + 'phase1-recovery.png' });
     await page.locator('[data-dlg=recover]').click();
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
-    expect(await ents(page)).toHaveLength(4);
+    expect(await ents(page)).toHaveLength(1); // RE: one closed polyline since Phase 5
     await expect(page).toHaveTitle(/^\*untitled\.p2d/);
     // Declining removes the record
     await page.goto(TEST_URL);

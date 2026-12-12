@@ -9,7 +9,7 @@ import {
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { evalExpr, isPlainNumber, type ParamValues } from '../core/expr';
-import type { Id, Pt } from '../core/types';
+import { entityPointIds, segView, type Id, type Pt } from '../core/types';
 import type { View } from './view';
 
 export const ANNOT_FONT = '11px ui-monospace, Consolas, monospace';
@@ -64,7 +64,8 @@ export function dimLabelPos(d: Drawing, c: Readonly<DimConstraint>): Pt {
 
 // Screen point next to an entity for its n-th glyph.
 function glyphPos(d: Drawing, v: View, eid: Id, n: number): Pt | null {
-    const e = d.entity(eid);
+    const g = d.geo(eid);
+    const e = g?.type === 'polyline' ? segView(g, 0) : g; // Whole polyline (fix entity): at its first segment
     if (!e) return null;
     const P = (id: Id): Pt | undefined => d.point(id);
     if (e.type === 'line') {
@@ -128,14 +129,14 @@ export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
     // Entities using a point (glyphs on points need a visible owner).
     const owners = new Map<Id, Id[]>();
     for (const e of d.entities()) {
-        for (const p of e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.c, e.s, e.e] : e.type === 'circle' ? [e.c] : [e.p]) {
+        for (const p of entityPointIds(e)) {
             const l = owners.get(p);
             if (l) l.push(e.id); else owners.set(p, [e.id]);
         }
     }
     const visibleC = (c: Readonly<Constraint>): boolean => {
         const ents = constraintEntityRefs(c);
-        if (ents.length) return ents.every((e) => o.visible(e));
+        if (ents.length) return ents.every((e) => o.visible(d.ownerOf(e)));
         return constraintPointRefs(c).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
     };
     for (const c of d.constraints()) {

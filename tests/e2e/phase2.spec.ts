@@ -72,7 +72,7 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     await expect.poll(() => page.evaluate(() => {
         const ed = window.__proper2d?.editor;
         return ed ? [...ed.drawing.entityIds()].map((id) => ed.solve.entityState(id)) : [];
-    })).toEqual(['full', 'full', 'full', 'full']);
+    })).toEqual(['full']); // RE: one closed polyline since Phase 5
     await page.waitForTimeout(100);
     await page.screenshot({ path: SHOTS + 'phase2-rectangle-full.png' });
     // A row click selects the constraint (also on the canvas).
@@ -81,9 +81,11 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     await expect(fixRow).toHaveClass(/sel/);
     // Distance on the determined top side: a reference dimension. Making it driving
     // would be redundant: refused, message, the involved rows flash.
-    await click(page, 30, 30);
-    await cmd(page, 'da');
+    await cmd(page, 'da'); // On the two top corners (a click selects the whole polyline)
+    await click(page, 0, 30);
+    await click(page, 60, 30);
     await page.getByTestId('dim-editor').press('Escape');
+    await page.keyboard.press('Escape');
     const ref = page.locator('[data-panel=constraints] tr[data-constraint]', { hasText: /^Distance/ });
     await expect(ref.locator('.measured')).toHaveText('(60.000)');
     await ref.locator('input[aria-label^="Driving"]').check();

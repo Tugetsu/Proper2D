@@ -41,8 +41,8 @@ The writer always produces the same text for the same drawing, so files diff wel
 | `groups` | array | Groups, sorted by id, see below |
 | `parts`, `images` | array | Empty in version 1 (later phases) |
 
-IDs are positive integers, unique across layers, points, entities, constraints and
-groups in one file.
+IDs are positive integers, unique across layers, points, entities, polyline segments,
+constraints and groups in one file.
 
 ### settings
 
@@ -77,6 +77,18 @@ locked`.
 | `line` | `p1`, `p2` | point ids |
 | `arc` | `c`, `s`, `e` | center, start, end point ids; CCW from `s` to `e`; radius = \|s - c\| |
 | `circle` | `c`, `r` | center point id, radius > 0 |
+| `polyline` | `v`, `segs`, `closed` | vertex point ids (at least 2); segments; closed flag |
+
+A polyline has `closed ? v.length : v.length - 1` segments; segment `i` runs from
+`v[i]` to `v[i + 1]` (the last one of a closed polyline back to `v[0]`). Each segment is
+`{"id", "k": "line"}` or `{"id", "k": "arc", "c", "ccw"}`: `c` is the arc's center point
+id, `ccw` true when the arc turns counterclockwise from its start vertex to its end
+vertex; the radius is the distance from `c` to the start vertex. Segment ids are unique
+in the same id space as entities, and constraints refer to a segment by its id as to a
+line or an arc. A closed polyline of 2 vertices needs an arc segment.
+
+Example: `{"id": 9, "type": "polyline", "layer": 1, "v": [2, 3, 4], "segs": [{"id": 10,
+"k": "line"}, {"id": 11, "k": "arc", "c": 5, "ccw": true}], "closed": false}`
 
 Attributes and defaults:
 
@@ -173,3 +185,4 @@ by the solver until enabled again. The key is absent for enabled constraints.
 
 - Version 1 (2026-12-11): layers, params, points, point/line/arc/circle entities.
   Groups added 2026-12-12 (Phase 4; the format stays open until Phase 7).
+  Polylines added 2026-12-12 (Phase 5).

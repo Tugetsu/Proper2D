@@ -91,10 +91,11 @@ describe('draw tools via command line', () => {
         close(lineEnds(last() as LineEnt)[1], { x: 10 * Math.cos(Math.PI / 6), y: 5 });
     });
 
-    it('RE makes four lines', () => {
+    it('RE makes one closed polyline of 4 corners (owner decision 2026-12-12)', () => {
         cmd('re', '0,0', '40,30');
-        expect(ents()).toHaveLength(4);
-        expect(ents().every((e) => e.type === 'line')).toBe(true);
+        expect(ents()).toHaveLength(1);
+        const e = ents()[0];
+        expect(e?.type === 'polyline' && e.closed && e.v.length === 4).toBe(true);
     });
 
     it('PO places points', () => {

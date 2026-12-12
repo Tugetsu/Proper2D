@@ -58,7 +58,7 @@ function pt(d: Drawing, id: Id): Pt {
 }
 
 function lineEnds(d: Drawing, id: Id): [Pt, Pt] {
-    const e = d.entity(id);
+    const e = d.geo(id);
     if (e?.type !== 'line') throw new Error('No line ' + id);
     return [pt(d, e.p1), pt(d, e.p2)];
 }
@@ -103,7 +103,7 @@ function drawDimGeometry(ctx: CanvasRenderingContext2D, d: Drawing, v: View, c: 
         }
         case 'rad':
         case 'dia': {
-            const e = d.entity(c.e);
+            const e = d.geo(c.e);
             if (!e || (e.type !== 'circle' && e.type !== 'arc')) return;
             const ctr = pt(d, e.c);
             const r = curveRadius(d, c.e);

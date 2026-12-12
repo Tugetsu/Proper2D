@@ -6,6 +6,7 @@ import {
 import type { Drawing } from './drawing';
 import type { Entity, Id, Layer, Pt } from './types';
 import { aciToHex } from './colors';
+import { polyShape } from './poly';
 
 export function P(d: Drawing, id: Id): Pt {
     const p = d.point(id);
@@ -37,6 +38,7 @@ export function entityShape(d: Drawing, e: Readonly<Entity>): Shape {
             const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
             return { k: 'arc', c: g.c, r: g.r, a0: g.a0, sweep: g.sweep };
         }
+        case 'polyline': return polyShape(d, e);
     }
 }
 
@@ -51,6 +53,11 @@ export function endPoints(s: Shape): Pt[] {
         case 'seg': return [s.a, s.b];
         case 'arc': return [arcStart(s), arcEnd(s)];
         case 'circle': return [];
+        case 'path': {
+            const out: Pt[] = [];
+            for (const q of s.parts) for (const p of endPoints(q)) if (!out.some((o) => o.x === p.x && o.y === p.y)) out.push(p);
+            return out;
+        }
     }
 }
 
@@ -58,11 +65,13 @@ export function midPoints(s: Shape): Pt[] {
     switch (s.k) {
         case 'seg': return [mid(s.a, s.b)];
         case 'arc': return [{ x: s.c.x + s.r * Math.cos(s.a0 + s.sweep / 2), y: s.c.y + s.r * Math.sin(s.a0 + s.sweep / 2) }];
+        case 'path': return s.parts.flatMap((q) => midPoints(q));
         default: return [];
     }
 }
 
 export function centerPoints(s: Shape): Pt[] {
+    if (s.k === 'path') return s.parts.flatMap((q) => centerPoints(q));
     return s.k === 'arc' || s.k === 'circle' ? [s.c] : [];
 }
 
@@ -98,5 +107,5 @@ export function isConstruction(e: Readonly<Entity>, layer: Readonly<Layer> | und
 }
 
 export const ENTITY_LABEL: Readonly<Record<Entity['type'], string>> = {
-    point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle',
+    point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle', polyline: 'Polyline',
 };

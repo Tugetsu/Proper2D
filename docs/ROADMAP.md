@@ -114,22 +114,23 @@ Files
 
 ## Phase 5 - Polylines and shapes
 
-- [ ] Polyline entity (line, arc segments; cubic segment type reserved for Phase 7)
-- [ ] Draw polyline PL: segment modes line / tangent arc / arc by radius / arc 3 points;
-      close; undo last segment
-- [ ] Shapes: Rectangle with size RS, Rectangle 3 points R3, rounded corners option,
+- [x] Polyline entity (line, arc segments; cubic segment type reserved for Phase 7)
+- [x] Draw polyline PY (QCAD PL; see DECISIONS 2026-12-12): segment modes line / tangent arc /
+      arc by radius / arc 3 points; close; undo last segment
+- [x] Shapes: Rectangle with size RS, Rectangle 3 points R3, rounded corners option,
       Polygon center-corner PG1, 2 points of side PG2, center-side PG3, side-side PG4,
       Star PT; optional auto-constraints (regular polygon stays regular)
-- [ ] Join / weld = polyline from selection OC (constraints mapped, gaps reported);
+- [x] Join / weld = polyline from selection OC (constraints mapped, gaps reported);
       polyline from segments OG
-- [ ] Explode XP (polyline to segments, constraints mapped back)
-- [ ] Polyline editing: insert node OA, append node OP, delete node OD, remove nodes
+- [x] Explode XP (polyline to segments, constraints mapped back)
+- [x] Polyline editing: insert node OA, append node OP, delete node OD, remove nodes
       between OB, trim segments OT, relocate start point OR, change segment type OX,
       arc to line segments, simplify OS, logically close OE / open OJ, reverse RV
-- [ ] Constraints on polyline vertices and segments
-- [ ] Cursor readout and property editor for polyline segments (segment + total length,
+- [x] Constraints on polyline vertices and segments
+- [x] Cursor readout and property editor for polyline segments (segment + total length,
       area when closed)
-- [ ] DXF import/export of LWPOLYLINE and 2D POLYLINE with bulges
+- [x] DXF import/export of LWPOLYLINE and 2D POLYLINE with bulges (export: 2D POLYLINE in R12;
+      LWPOLYLINE export with the R2000 writer, Phase 9; DECISIONS 2026-12-12)
 
 ## Phase 6 - Modify tools and construction draw tools
 
@@ -158,6 +159,7 @@ Files
 ## Phase 7 - Curves and text
 
 - [ ] Ellipse: center-point-ratio EP, ellipse arc EA, with radii EI, with diameters ED
+- [ ] Stretching circles / arcs makes ellipses; a modifier keeps them circles (DECISIONS 2026-12-12)
 - [ ] Spline: control points SP, fit points SL, insert/append/remove fit point NI/NA/NR,
       simplify NP
 - [ ] Bezier pen tool (click = corner node, drag = smooth node with handles; edit nodes
@@ -320,7 +322,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | Ellipse EP, EA, EI, ED | | 7 |
 | Ellipse parallel curve, inscribed in quadrilateral | EC, EG, EQ | - |
 | Spline control points, fit points, fit point editing, simplify | SP, SL, NI, NA, NR, NP | 7 |
-| Polyline draw, from segments, from selection (join/weld) | PL, OG, OC | 5 |
+| Polyline draw, from segments, from selection (join/weld) | PL (PY here), OG, OC | 5 |
 | Polyline node editing, trim, start point, segment type, arc to lines, simplify, close/open | OA, OP, OD, OB, OT, OR, OX, OS, OE, OJ | 5 |
 | Polyline offset | OQ | 6 |
 | Polyline boolean operations | OW | 11 |

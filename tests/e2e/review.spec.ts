@@ -65,8 +65,7 @@ test('status bar: fixed-width coordinates, abs/rel/polar, decimals field', async
 
 test('click moves relative zero; double click selects connected; context menu; selection info', async ({ page }) => {
     const errors = await boot(page);
-    await cmd(page, 're', '0,0', '40,30');
-    await page.keyboard.press('Escape');
+    await cmd(page, 'li', '0,0', '40,0', '40,30', '0,30', '0,0', '', ''); // Four connected lines
     await cmd(page, 'li', '100,0', '150,0', '', '');
     // Click on empty space in select mode moves the relative zero (grid snapped).
     const e = await at(page, 60, 60);

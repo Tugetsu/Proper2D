@@ -44,7 +44,7 @@ describe('relative zero', () => {
 
 describe('double click selects connected entities', () => {
     it('follows coinciding end points, not unconnected geometry', () => {
-        cmd('re', '0,0', '40,30');
+        cmd('li', '0,0', '40,0', '40,30', '0,30', '0,0', '', ''); // Four connected lines
         cmd('li', '100,0', '150,0', '', '');
         const ids = [...ed.drawing.entityIds()];
         const s = scr(20, 0);
@@ -147,6 +147,12 @@ describe('decimals and dock panels', () => {
         loadLayout(ed2b, store);
         expect(ed2b.solve.auto.hv).toBe(false);
         expect(ed2b.showGlyphs).toBe(false);
+        expect(ed2b.nudgeSetting).toBe(0);
+        ed.setNudgeStep(100); // Application preference (owner, 2026-12-12)
+        ed.changed();
+        const ed2c = new Editor();
+        loadLayout(ed2c, store);
+        expect(ed2c.nudgeSetting).toBe(100);
         mem.set(LAYOUT_KEY, '{broken');
         const ed3 = new Editor();
         loadLayout(ed3, store);

@@ -136,10 +136,10 @@ print(json.dumps(True))
 `, file);
         const data = parseDxf(readFileSync(file, 'utf8'));
         expect(data.unitMm).toBe(25.4);
-        expect(Object.fromEntries(data.unsupported)).toEqual({ TEXT: 1, LWPOLYLINE: 1 });
+        expect(Object.fromEntries(data.unsupported)).toEqual({ TEXT: 1 }); // LWPOLYLINE is read since Phase 5
         const d = new Drawing();
         const { report } = importDxf(d, data, data.unitMm ?? 1);
-        expect(report.entities).toBe(5);
+        expect(report.entities).toBe(6);
         const holes = d.layerByName('Holes');
         expect(holes?.color).toBe('#00ff00');
         expect(d.layerByName('Off')?.visible).toBe(false);

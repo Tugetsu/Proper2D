@@ -46,6 +46,11 @@ function entityRec(e: Readonly<Entity>): Val {
     const geo = e as unknown as Record<string, number>; // Point keys are numeric ids by type definition
     for (const k of ENTITY_POINT_KEYS[e.type]) r[k] = geo[k] ?? null;
     if (e.type === 'circle') r['r'] = e.r;
+    if (e.type === 'polyline') {
+        r['v'] = [...e.v];
+        r['segs'] = e.segs.map((g): Val => (g.k === 'line' ? { id: g.id, k: 'line' } : { id: g.id, k: 'arc', c: g.c, ccw: g.ccw }));
+        r['closed'] = e.closed;
+    }
     // Attributes only when not default (diff-friendly, matches the SPEC example).
     if (e.color !== DEFAULT_ATTRS.color) r['color'] = e.color;
     if (e.linetype !== DEFAULT_ATTRS.linetype) r['linetype'] = e.linetype;

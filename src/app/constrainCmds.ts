@@ -325,8 +325,8 @@ export class ConstraintCommands {
         }, (p) => {
             const [a, b] = p;
             if (!a) return false;
-            const ea = a.kind === 'entity' ? d.entity(a.id) : undefined;
-            const eb = b?.kind === 'entity' ? d.entity(b.id) : undefined;
+            const ea = a.kind === 'entity' ? d.geo(a.id) : undefined;
+            const eb = b?.kind === 'entity' ? d.geo(b.id) : undefined;
             if (!b) {
                 if (ea?.type === 'line') return this.addDim(L, this.pointDim('dist', ea.p1, ea.p2));
                 if (ea?.type === 'circle') return this.addDim('Diameter', this.dimRec({ type: 'dia', e: ea.id }));
@@ -363,7 +363,7 @@ export class ConstraintCommands {
     private angleRec(l1: Id, l2: Id): NewConstraint {
         const rec = this.dimRec({ type: 'ang', l1, l2, sgn: 1 });
         const d = this.ed.drawing;
-        const a = d.entity(l1), b = d.entity(l2);
+        const a = d.geo(l1), b = d.geo(l2);
         if (a?.type === 'line' && b?.type === 'line') {
             const s = signedAngle(angleTo(this.P(a.p1), this.P(a.p2)), angleTo(this.P(b.p1), this.P(b.p2)));
             if (s < 0 && rec.type === 'ang') rec.sgn = -1;

@@ -69,8 +69,10 @@ interface Cand {
 
 function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
     const out: { id: Id; s: Shape; d: number }[] = [];
-    for (const e of inp.drawing.entities()) {
-        if (!inp.snappable(e.id) || inp.exclude?.has(e.id)) continue;
+    // Elements: a polyline snaps segment by segment (ends, middles, arc centers).
+    for (const e of inp.drawing.elements()) {
+        const own = inp.drawing.ownerOf(e.id);
+        if (!inp.snappable(own) || inp.exclude?.has(own)) continue;
         const s = entityShape(inp.drawing, e);
         const d = distToShape(inp.cursor, s);
         if (d <= range) out.push({ id: e.id, s, d });

@@ -1,6 +1,6 @@
 // Bridge between the drawing and PlaneGCS (ported from prototype/src/solver.js).
-// No DOM. Entities connected through shared points and constraints form subsystems
-// (components); each is solved on its own and unconstrained ones are never sent to the
+// No DOM. Elements (entities; a polyline counts as its segments) connected through shared
+// points and constraints form subsystems (components); each is solved on its own and unconstrained ones are never sent to the
 // solver (SPEC 7.3). Fixed points are constants, so they do not connect components.
 
 import type { GcsWrapper, SketchPrimitive } from '@salusoft89/planegcs';
@@ -93,7 +93,7 @@ export function fixedPoints(d: Drawing): Set<Id> {
         if (c.disabled) continue;
         if (c.type === 'fix') out.add(c.p);
         else if (c.type === 'fixent') {
-            const e = d.entity(c.e);
+            const e = d.geo(c.e);
             if (e) for (const p of entityPointIds(e)) out.add(p);
         }
     }
@@ -107,7 +107,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
     for (const p of pins) fixed.add(p);
     const uf = new UnionFind();
     const E = (id: Id): string => 'e' + id;
-    for (const e of d.entities()) {
+    for (const e of d.elements()) {
         uf.find(E(e.id));
         for (const p of entityPointIds(e)) if (!fixed.has(p)) uf.union(E(e.id), 'p' + p);
     }
@@ -129,9 +129,12 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
         }
         return comp;
     };
-    for (const e of d.entities()) {
+    for (const e of d.elements()) {
         const comp = get(E(e.id));
         comp.entities.push(e.id);
+        // A polyline arc segment shares its vertices with the next segment: it is always
+        // solved, so a moved vertex takes the arc (its center) along (Phase 5).
+        if (e.type === 'arc' && d.ownerOf(e.id) !== e.id) comp.active = true;
         for (const p of entityPointIds(e)) {
             if (fixed.has(p)) {
                 if (!comp.fixedPoints.includes(p)) comp.fixedPoints.push(p);
@@ -163,7 +166,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
 export function freeDof(d: Drawing, comp: Component): number {
     let n = 2 * comp.points.length;
     for (const id of comp.entities) {
-        const e = d.entity(id);
+        const e = d.geo(id);
         if (e?.type === 'circle') n += 1;
         else if (e?.type === 'arc') n -= 1;
     }
@@ -192,7 +195,7 @@ function value(c: Readonly<Constraint>, values: ParamValues): number {
 }
 
 function ent(d: Drawing, id: Id): Readonly<Entity> {
-    const e = d.entity(id);
+    const e = d.geo(id);
     if (!e) throw new SolveError('Entity ' + id + ' missing', []);
     return e;
 }
@@ -306,7 +309,7 @@ export interface BuildOptions {
 export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opts: BuildOptions = {}): SketchPrimitive[] {
     const prims: SketchPrimitive[] = [];
     const fixed = new Set(comp.fixedPoints);
-    const testEnt = opts.fixEntity !== undefined ? d.entity(opts.fixEntity) : undefined;
+    const testEnt = opts.fixEntity !== undefined ? d.geo(opts.fixEntity) : undefined;
     if (testEnt) for (const p of entityPointIds(testEnt)) fixed.add(p);
     for (const pid of [...comp.points, ...comp.fixedPoints]) {
         const p = d.point(pid);
@@ -339,7 +342,7 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
             prims.push({ id: 't' + i + 'x', type: 'coordinate_x', p_id: PID(t.id), x: t.x, temporary: true });
             prims.push({ id: 't' + i + 'y', type: 'coordinate_y', p_id: PID(t.id), y: t.y, temporary: true });
         } else {
-            const e = d.entity(t.e);
+            const e = d.geo(t.e);
             if (e?.type === 'circle') prims.push({ id: 't' + i, type: 'circle_radius', c_id: EID(t.e), radius: t.r, temporary: true });
             else if (e?.type === 'arc') prims.push({ id: 't' + i, type: 'arc_radius', a_id: EID(t.e), radius: t.r, temporary: true });
         }
@@ -387,7 +390,7 @@ function degenerate(d: Drawing, comp: Component, points: Map<Id, Pt>, radii: Map
         return p && q ? Math.hypot(p.x - q.x, p.y - q.y) : Infinity;
     };
     for (const id of comp.entities) {
-        const e = d.entity(id);
+        const e = d.geo(id);
         if (e?.type === 'line' && len(e.p1, e.p2) < MIN_LENGTH) return 'line ' + id + ' would get zero length';
         if (e?.type === 'arc' && (len(e.c, e.s) < MIN_LENGTH || len(e.s, e.e) < MIN_LENGTH)) return 'arc ' + id + ' would collapse';
         if (e?.type === 'circle' && (radii.get(id) ?? e.r) < MIN_LENGTH) return 'circle ' + id + ' would get zero radius';
@@ -429,7 +432,7 @@ export class Solver {
             const p = d.point(id);
             return [id, p?.x, p?.y];
         });
-        const ents = comp.entities.map((id) => d.entity(id));
+        const ents = comp.entities.map((id) => d.geo(id));
         const cons = comp.constraints.map((id) => {
             const c = d.constraint(id);
             if (!c || !isDim(c)) return c;
@@ -509,7 +512,7 @@ export class Solver {
             const ents = constraintEntityRefs(c);
             let circle = false;
             for (const id of ents) {
-                const e = d.entity(id);
+                const e = d.geo(id);
                 if (!e) continue;
                 if (e.type === 'circle') circle = true;
                 for (const p of entityPointIds(e)) pts.add(p);
@@ -550,7 +553,7 @@ export class Solver {
         for (const id of comp.entities) {
             if (res.freePartial.has(id)) continue;
             if (clock() > deadline) return false;
-            const e = d.entity(id);
+            const e = d.geo(id);
             if (!e) {
                 res.freePartial.set(id, 0);
                 continue;
@@ -582,7 +585,11 @@ export class Solver {
             components: [], compOf: new Map(), dof: 0, ok: true, errors: [], conflicting: new Set(), redundant: new Set(),
         };
         comps.forEach((comp, i) => {
-            for (const e of comp.entities) a.compOf.set(e, i);
+            for (const e of comp.entities) {
+                a.compOf.set(e, i);
+                const own = d.ownerOf(e); // A polyline belongs to the component of its first segment
+                if (own !== e && !a.compOf.has(own)) a.compOf.set(own, i);
+            }
             if (!comp.active) {
                 const dof = freeDof(d, comp);
                 a.components.push({ comp, result: null, dof });
@@ -638,8 +645,8 @@ class SolvedView {
                     const p = r.points.get(id);
                     return p ? { id, x: p.x, y: p.y } : target.point(id);
                 };
-                if (prop === 'entity') return (id: Id) => {
-                    const e = target.entity(id);
+                if (prop === 'geo') return (id: Id) => {
+                    const e = target.geo(id);
                     const rr = r.radii.get(id);
                     return e?.type === 'circle' && rr !== undefined ? { ...e, r: rr } : e;
                 };

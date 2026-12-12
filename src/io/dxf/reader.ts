@@ -1,11 +1,12 @@
-// DXF ASCII reader, Phase 1 subset: LINE, ARC, CIRCLE, POINT in the ENTITIES section,
+// DXF ASCII reader: LINE, ARC, CIRCLE, POINT, LWPOLYLINE and 2D POLYLINE (with bulges,
+// Phase 5) in the ENTITIES section,
 // LAYER table (name, color, linetype, on/off, frozen, locked), $INSUNITS. Other entity
 // types are counted and reported. Import never creates constraints (SPEC 13). No DOM.
 
 import { aciToHex } from '../../core/colors';
 import type { Drawing } from '../../core/drawing';
 import { linetypeDef } from '../../core/linetypes';
-import { addArc, addCircle, addLine, addPointEntity } from '../../tools/create';
+import { addArc, addCircle, addLine, addPointEntity, addPolyline } from '../../tools/create';
 import type { Color, Id, Pt } from '../../core/types';
 import { INSUNITS_MM } from './common';
 
@@ -35,7 +36,8 @@ export type DxfEntity =
     | (Attrs & { type: 'line'; a: Pt; b: Pt })
     | (Attrs & { type: 'circle'; c: Pt; r: number })
     | (Attrs & { type: 'arc'; c: Pt; r: number; a0: number; a1: number }) // Degrees, CCW
-    | (Attrs & { type: 'point'; p: Pt });
+    | (Attrs & { type: 'point'; p: Pt })
+    | (Attrs & { type: 'poly'; pts: Pt[]; bulges: number[]; closed: boolean }); // bulges[i]: segment from pts[i]
 
 export interface DxfData {
     insunits: number | null; // null = not in file
@@ -93,6 +95,10 @@ export function parseDxf(text: string): DxfData {
             i = end;
             continue;
         }
+        if (section === 'ENTITIES' && code === 0 && val === 'POLYLINE') {
+            i = readPolyline(ps, i, data);
+            continue;
+        }
         if (section === 'ENTITIES' && code === 0) {
             const end = nextZero(ps, i + 1);
             readEntity(val, ps.slice(i + 1, end), data);
@@ -136,11 +142,9 @@ function readLayer(body: Pair[]): DxfLayer {
     };
 }
 
-function readEntity(type: string, body: Pair[], data: DxfData): void {
-    const g = new Map<number, string>();
+function readAttrs(body: Pair[], data: DxfData): Attrs {
     let layer = '0', color: Color = 'bylayer', linetype = 'bylayer';
     for (const [c, v] of body) {
-        if (!g.has(c)) g.set(c, v);
         if (c === 8) layer = v;
         else if (c === 62) {
             const n = parseInt(v, 10);
@@ -157,11 +161,87 @@ function readEntity(type: string, body: Pair[], data: DxfData): void {
             }
         }
     }
-    const attrs: Attrs = { layer, color, linetype };
+    return { layer, color, linetype };
+}
+
+// Extrusion (0,0,-1) mirrors the OCS X axis: x and the bulge sign flip.
+function polyEntity(attrs: Attrs, pts: Pt[], bulges: number[], closed: boolean, flip: boolean): DxfEntity {
+    return {
+        ...attrs, type: 'poly', closed, pts: flip ? pts.map((p) => ({ x: -p.x, y: p.y })) : pts,
+        bulges: flip ? bulges.map((b) => -b) : bulges,
+    };
+}
+
+// LWPOLYLINE: vertices are 10/20 pairs, each optionally followed by a 42 bulge.
+function readLwPolyline(body: Pair[], attrs: Attrs, data: DxfData): void {
+    const pts: Pt[] = [];
+    const bulges: number[] = [];
+    let flags = 0, flip = false;
+    for (const [c, v] of body) {
+        if (c === 70) flags = parseInt(v, 10);
+        else if (c === 230) flip = num(v) < 0;
+        else if (c === 10) {
+            pts.push({ x: num(v), y: 0 });
+            bulges.push(0);
+        } else if (c === 20 && pts.length) {
+            const p = pts[pts.length - 1];
+            if (p) p.y = num(v);
+        } else if (c === 42 && bulges.length) {
+            bulges[bulges.length - 1] = num(v);
+        }
+    }
+    data.entities.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
+}
+
+// POLYLINE ... VERTEX ... SEQEND. 3D polylines and meshes are reported as unsupported.
+// Returns the index after SEQEND.
+function readPolyline(ps: Pair[], start: number, data: DxfData): number {
+    let end = nextZero(ps, start + 1);
+    const head = ps.slice(start + 1, end);
+    const attrs = readAttrs(head, data);
+    let flags = 0, flip = false;
+    for (const [c, v] of head) {
+        if (c === 70) flags = parseInt(v, 10);
+        else if (c === 230) flip = num(v) < 0;
+    }
+    const pts: Pt[] = [];
+    const bulges: number[] = [];
+    while (end < ps.length && ps[end]?.[1] === 'VERTEX') {
+        const next = nextZero(ps, end + 1);
+        let x = 0, y = 0, b = 0, vf = 0;
+        for (const [c, v] of ps.slice(end + 1, next)) {
+            if (c === 10) x = num(v);
+            else if (c === 20) y = num(v);
+            else if (c === 42) b = num(v);
+            else if (c === 70) vf = parseInt(v, 10);
+        }
+        if ((vf & 16) === 0) { // 16: spline frame control point (not on the curve)
+            pts.push({ x, y });
+            bulges.push(b);
+        }
+        end = next;
+    }
+    if (ps[end]?.[1] === 'SEQEND') end = nextZero(ps, end + 1);
+    if ((flags & (8 | 16 | 64)) !== 0) {
+        const kind = (flags & 8) !== 0 ? 'POLYLINE (3D)' : 'POLYLINE (mesh)';
+        data.unsupported.set(kind, (data.unsupported.get(kind) ?? 0) + 1);
+        return end;
+    }
+    data.entities.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
+    return end;
+}
+
+function readEntity(type: string, body: Pair[], data: DxfData): void {
+    const g = new Map<number, string>();
+    for (const [c, v] of body) if (!g.has(c)) g.set(c, v);
+    const attrs = readAttrs(body, data);
     const n = (c: number): number => num(g.get(c));
     // Extrusion (0,0,-1): OCS X axis is mirrored (arcs, circles).
     const flip = n(230) < 0;
     switch (type) {
+        case 'LWPOLYLINE':
+            readLwPolyline(body, attrs, data);
+            return;
         case 'LINE':
             data.entities.push({ ...attrs, type: 'line', a: { x: n(10), y: n(20) }, b: { x: n(11), y: n(21) } });
             return;
@@ -228,6 +308,7 @@ export function importDxf(d: Drawing, data: DxfData, scale: number): { report: I
                     case 'circle': id = addCircle(tx, S(e.c), e.r * scale); break;
                     case 'arc': id = addArc(tx, S(e.c), e.r * scale, e.a0 * deg, e.a1 * deg); break;
                     case 'point': id = addPointEntity(tx, S(e.p)); break;
+                    case 'poly': id = addPolyline(tx, e.pts.map(S), e.bulges, e.closed); break;
                 }
             } catch {
                 report.skipped++;

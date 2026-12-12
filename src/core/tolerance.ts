@@ -66,3 +66,7 @@ export const TRANSFORM_EPS = 1e-9;
 // A constraint between fixed points is broken when solving it alone (points free) moves
 // a point farther than this (mm).
 export const FROZEN_EQ = 1e-7;
+
+// Simplify polyline (OS): largest distance of a removed vertex from the merged line, and
+// center / radius difference of merged arc segments, mm.
+export const SIMPLIFY_EQ = 1e-6;

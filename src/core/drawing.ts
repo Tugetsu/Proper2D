@@ -6,8 +6,8 @@ import {
     type NewConstraint,
 } from './constraints';
 import {
-    DEFAULT_ATTRS, entityPointIds, remapEntityPoints, type Attrs, type Entity, type EntityType, type Group, type Id, type Layer,
-    type Param, type Settings, type SolverPoint,
+    DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
+    type Group, type Id, type Layer, type Param, type PolylineEnt, type PolySeg, type Settings, type SolverPoint,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -15,7 +15,11 @@ export const LAYER0_NAME = '0';
 
 // Entity without id; attributes optional (defaults: ByLayer, current layer).
 type Geo<E> = Omit<E, 'id' | keyof Attrs>;
-export type NewEntity = { [K in EntityType]: Geo<Extract<Entity, { type: K }>> & Partial<Attrs> }[EntityType];
+// Polyline segment without a fixed id: a new id is given when it is missing or in use.
+export type NewSeg = { id?: Id; k: 'line' } | { id?: Id; k: 'arc'; c: Id; ccw: boolean };
+export type NewPolyline = Geo<Omit<PolylineEnt, 'segs'>> & { segs: NewSeg[] } & Partial<Attrs>;
+export type NewEntity = { [K in Exclude<EntityType, 'polyline'>]: Geo<Extract<Entity, { type: K }>> & Partial<Attrs> }[
+    Exclude<EntityType, 'polyline'>] | NewPolyline;
 
 // Entity record without its id, for re-inserting a copy.
 export function entityTemplate(e: Readonly<Entity>): NewEntity {
@@ -25,7 +29,8 @@ export function entityTemplate(e: Readonly<Entity>): NewEntity {
 }
 
 // Fields an update may change (type and id never change).
-export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e', Id>> & { r?: number };
+export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e', Id>> & { r?: number }
+    & { v?: Id[]; segs?: NewSeg[]; closed?: boolean }; // Polyline fields
 
 type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
@@ -102,6 +107,7 @@ export class Drawing {
     private listeners = new Set<Listener>();
     private active: Map<string, Change> | null = null;
     private hook: CommitHook | null = null;
+    private segIndex: Map<Id, { poly: Id; i: number }> | null = null; // Segment id -> polyline (cache)
 
     constructor(data?: DrawingData) {
         if (data) {
@@ -117,6 +123,7 @@ export class Drawing {
             for (const g of data.groups ?? []) this.grps.set(g.id, clone(g));
             let max = 0;
             for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps]) for (const id of m.keys()) max = Math.max(max, id);
+            for (const id of this.segMap().keys()) max = Math.max(max, id);
             this.nextIdValue = max + 1;
             this.checkIntegrity();
         } else {
@@ -135,6 +142,56 @@ export class Drawing {
     get nextId(): Id { return this.nextIdValue; }
 
     entity(id: Id): Readonly<Entity> | undefined { return this.ents.get(id); }
+
+    // Entity, or a polyline segment seen as a line or arc (what constraints refer to).
+    geo(id: Id): Readonly<Entity> | undefined {
+        const e = this.ents.get(id);
+        if (e) return e;
+        const s = this.segMap().get(id);
+        const p = s ? this.ents.get(s.poly) : undefined;
+        return s && p?.type === 'polyline' ? segView(p, s.i) : undefined;
+    }
+
+    // Polyline and index of a segment id.
+    segment(id: Id): { poly: Readonly<PolylineEnt>; i: number } | undefined {
+        const s = this.segMap().get(id);
+        const p = s ? this.ents.get(s.poly) : undefined;
+        return s && p?.type === 'polyline' ? { poly: p, i: s.i } : undefined;
+    }
+
+    // Entity that holds an element id (itself, or the polyline of a segment).
+    ownerOf(id: Id): Id {
+        return this.segMap().get(id)?.poly ?? id;
+    }
+
+    // Geometric elements in draw order: polylines are replaced by their segment views.
+    *elements(): IterableIterator<Readonly<Element>> {
+        for (const e of this.entities()) {
+            if (e.type === 'polyline') {
+                for (let i = 0; i < e.segs.length; i++) yield segView(e, i);
+            } else {
+                yield e;
+            }
+        }
+    }
+
+    private segMap(): Map<Id, { poly: Id; i: number }> {
+        if (!this.segIndex) {
+            const m = new Map<Id, { poly: Id; i: number }>();
+            for (const e of this.ents.values()) {
+                if (e.type === 'polyline') e.segs.forEach((g: PolySeg, i) => m.set(g.id, { poly: e.id, i }));
+            }
+            this.segIndex = m;
+        }
+        return this.segIndex;
+    }
+
+    // Is an id used by any record (entities, segments, points, layers, constraints, groups)?
+    /** @internal */
+    idInUse(id: Id): boolean {
+        return this.ents.has(id) || this.pts.has(id) || this.lays.has(id) || this.cons.has(id) || this.grps.has(id)
+            || this.segMap().has(id);
+    }
     point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
     constraint(id: Id): Readonly<Constraint> | undefined { return this.cons.get(id); }
@@ -314,6 +371,7 @@ export class Drawing {
     /** @internal */
     touch(rec: Rec): void {
         if (!this.active) throw new Error('Change outside a transaction');
+        if (rec.kind === 'entity') this.segIndex = null;
         const key = rec.kind + ':' + rec.id;
         if (!this.active.has(key)) this.active.set(key, { key, before: this.snapshot(rec), after: rec });
     }
@@ -375,6 +433,7 @@ export class Drawing {
     }
 
     private applyRec(rec: Rec): void {
+        if (rec.kind === 'entity') this.segIndex = null;
         switch (rec.kind) {
             case 'point':
                 if (rec.v) this.pts.set(rec.id, clone(rec.v)); else this.pts.delete(rec.id);
@@ -397,6 +456,23 @@ export class Drawing {
         }
     }
 
+    private checkPolyline(e: Readonly<PolylineEnt>, seen: Set<Id>): void {
+        const name = 'Polyline ' + e.id;
+        if (e.v.length < 2) throw new Error(name + ': needs at least 2 vertices');
+        const want = e.closed ? e.v.length : e.v.length - 1;
+        if (e.segs.length !== want) throw new Error(name + ': has ' + e.segs.length + ' segments, needs ' + want);
+        if (e.closed && e.v.length === 2 && e.segs.every((g) => g.k === 'line')) {
+            throw new Error(name + ': a closed polyline of 2 vertices needs an arc segment');
+        }
+        for (const g of e.segs) {
+            if (seen.has(g.id) || this.ents.has(g.id) || this.pts.has(g.id) || this.cons.has(g.id) || this.grps.has(g.id)
+                || this.lays.has(g.id)) {
+                throw new Error(name + ': segment id ' + g.id + ' is not unique');
+            }
+            seen.add(g.id);
+        }
+    }
+
     // Throws when references are broken. Runs at the end of every transaction.
     checkIntegrity(): void {
         if (!this.layerByName(LAYER0_NAME)) throw new Error('Layer "0" must exist');
@@ -408,6 +484,7 @@ export class Drawing {
             if (l.parent !== null && !this.lays.has(l.parent)) throw new Error('Layer parent missing: ' + l.name);
         }
         if (this.order.length !== this.ents.size) throw new Error('Entity order out of sync');
+        const segIds = new Set<Id>();
         for (const id of this.order) {
             const e = this.ents.get(id);
             if (!e) throw new Error('Entity ' + id + ' missing');
@@ -416,6 +493,7 @@ export class Drawing {
                 if (!this.pts.has(p)) throw new Error('Entity ' + id + ': point ' + p + ' missing');
             }
             if (e.type === 'circle' && !(e.r > 0)) throw new Error('Circle ' + id + ': radius must be > 0');
+            if (e.type === 'polyline') this.checkPolyline(e, segIds);
             const ids = entityPointIds(e);
             if (new Set(ids).size !== ids.length) throw new Error('Entity ' + id + ' uses the same point twice');
         }
@@ -467,9 +545,13 @@ export class Tx {
         r.pts.set(id, { id, x, y });
     }
 
-    addEntity(e: NewEntity): Id {
-        const id = this.d.allocId();
-        const full = { ...DEFAULT_ATTRS, layer: this.d.settings.currentLayer, ...e, id };
+    // `fixedId`: give the entity this id (it must be free), e.g. a polyline segment that
+    // becomes a line again (Explode keeps the ids constraints refer to).
+    addEntity(e: NewEntity, fixedId?: Id): Id {
+        if (fixedId !== undefined && this.d.idInUse(fixedId)) throw new Error('Id ' + fixedId + ' is in use');
+        const id = fixedId ?? this.d.allocId();
+        const full = { ...DEFAULT_ATTRS, layer: this.d.settings.currentLayer, ...e, id } as Entity;
+        if (full.type === 'polyline') full.segs = this.segIds(full.segs, new Set());
         this.d.touch({ kind: 'entity', id, v: null });
         this.d.touch({ kind: 'order', id: 0, v: [] });
         const r = this.d.raw();
@@ -482,8 +564,45 @@ export class Tx {
         const r = this.d.raw();
         const e = r.ents.get(id);
         if (!e) throw new Error('No entity ' + id);
+        const next = { ...e, ...patch, id, type: e.type } as Entity;
+        if (next.type === 'polyline' && e.type === 'polyline' && patch.segs) {
+            next.segs = this.segIds(patch.segs, new Set(e.segs.map((g) => g.id)));
+        }
         this.d.touch({ kind: 'entity', id, v: null });
-        r.ents.set(id, { ...e, ...patch, id, type: e.type } as Entity);
+        r.ents.set(id, next);
+        if (e.type === 'polyline' && next.type === 'polyline') this.dropGone(e, next);
+    }
+
+    // Ids for new segments: a given id is kept when it is free (or one of `own`, the
+    // segments the polyline had), else a new one is made.
+    private segIds(segs: readonly NewSeg[], own: ReadonlySet<Id>): PolySeg[] {
+        const taken = new Set<Id>();
+        return segs.map((g) => {
+            let sid = g.id;
+            if (sid === undefined || taken.has(sid) || (!own.has(sid) && this.d.idInUse(sid))) sid = this.d.allocId();
+            taken.add(sid);
+            return g.k === 'line' ? { id: sid, k: 'line' } : { id: sid, k: 'arc', c: g.c, ccw: g.ccw };
+        });
+    }
+
+    // After a polyline edit: points it no longer uses (and no other entity does) and the
+    // constraints on them or on removed segments are removed.
+    private dropGone(before: Readonly<PolylineEnt>, after: Readonly<PolylineEnt>): void {
+        const r = this.d.raw();
+        const segs = new Set(after.segs.map((g) => g.id));
+        const goneSegs = new Set(before.segs.map((g) => g.id).filter((g) => !segs.has(g)));
+        const pts = new Set(entityPointIds(after));
+        const cand = new Set(entityPointIds(before).filter((p) => !pts.has(p)));
+        for (const e of r.ents.values()) for (const p of entityPointIds(e)) cand.delete(p);
+        for (const p of cand) {
+            this.d.touch({ kind: 'point', id: p, v: null });
+            r.pts.delete(p);
+        }
+        for (const c of [...r.cons.values()]) {
+            if (constraintEntityRefs(c).some((x) => goneSegs.has(x)) || constraintPointRefs(c).some((p) => cand.has(p))) {
+                this.removeConstraint(c.id);
+            }
+        }
     }
 
     // Removes entities, the points no other entity uses, and the constraints that refer
@@ -493,9 +612,11 @@ export class Tx {
         const del = new Set(ids);
         if (del.size === 0) return;
         const candidates = new Set<Id>();
+        const refs = new Set(del); // Entity and segment ids constraints may refer to
         for (const id of del) {
             const e = r.ents.get(id);
             if (!e) throw new Error('No entity ' + id);
+            if (e.type === 'polyline') for (const g of e.segs) refs.add(g.id);
             for (const p of entityPointIds(e)) candidates.add(p);
             this.d.touch({ kind: 'entity', id, v: null });
             r.ents.delete(id);
@@ -509,10 +630,25 @@ export class Tx {
             r.pts.delete(p);
         }
         for (const c of [...r.cons.values()]) {
-            if (constraintEntityRefs(c).some((e) => del.has(e)) || constraintPointRefs(c).some((p) => candidates.has(p))) {
+            if (constraintEntityRefs(c).some((e) => refs.has(e)) || constraintPointRefs(c).some((p) => candidates.has(p))) {
                 this.removeConstraint(c.id);
             }
         }
+    }
+
+    // Remove entity records only: their points and the constraints on them stay (the
+    // caller puts new records in their place in the same transaction, e.g. Join, Explode).
+    removeEntityRecords(ids: Iterable<Id>): void {
+        const r = this.d.raw();
+        const del = new Set(ids);
+        for (const id of del) {
+            if (!r.ents.has(id)) throw new Error('No entity ' + id);
+            this.d.touch({ kind: 'entity', id, v: null });
+            r.ents.delete(id);
+        }
+        this.dropMembers(del);
+        this.d.touch({ kind: 'order', id: 0, v: [] });
+        this.d.setOrderRaw(r.order.filter((id) => !del.has(id)));
     }
 
     // Remove ids from their groups; groups left empty are removed too (and so on up).

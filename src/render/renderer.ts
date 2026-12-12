@@ -6,9 +6,9 @@ import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
-import type { Shape } from '../core/geom';
+import { partStart, type PathPart, type Shape } from '../core/geom';
 import { linetypeDef, patternLength } from '../core/linetypes';
-import { entityPointIds, type Pt } from '../core/types';
+import { entityPointIds, segView, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
 import type { View } from './view';
@@ -34,6 +34,7 @@ export const COLORS = {
     conflict: '#ff4b4b',
     redundant: '#ffa040',
     pick: 'rgba(255,176,0,0.6)', // Picked by a constraint tool
+    overlay: '#40d0ff', // Direction / start point / order overlays
     selBox: '#3d7bd9', // Selection box and its handles (SPEC 6)
     selBoxFill: '#0b1a33',
 } as const;
@@ -70,6 +71,26 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
             // Screen Y is flipped: world CCW is screen CW, so negate angles and draw counterclockwise.
             ctx.moveTo(c.x + r * Math.cos(-s.a0), c.y + r * Math.sin(-s.a0));
             ctx.arc(c.x, c.y, r, -s.a0, -(s.a0 + s.sweep), true);
+            break;
+        }
+        case 'path': {
+            // One continuous path, so dash patterns run on across the vertices.
+            s.parts.forEach((q, i) => {
+                if (i === 0) {
+                    const st = v.toScreen(partStart(q));
+                    ctx.moveTo(st.x, st.y);
+                }
+                if (q.k === 'seg') {
+                    const b = v.toScreen(q.b);
+                    ctx.lineTo(b.x, b.y);
+                    return;
+                }
+                const c = v.toScreen(q.c);
+                const r = q.r * v.scale;
+                if (q.rev) ctx.arc(c.x, c.y, r, -(q.a0 + q.sweep), -q.a0, false);
+                else ctx.arc(c.x, c.y, r, -q.a0, -(q.a0 + q.sweep), true);
+            });
+            if (s.closed) ctx.closePath();
             break;
         }
     }
@@ -109,6 +130,65 @@ function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
 }
 
 const NODE_HALF = 4; // Whole pixels: with the +0.5 center the outline is crisp
+
+// Path parts of an entity in its direction (line: p1 to p2, arc: CCW, polyline: its order).
+function directedParts(s: Shape): PathPart[] {
+    if (s.k === 'path') return s.parts;
+    if (s.k === 'seg') return [s];
+    if (s.k === 'arc') return [{ ...s, rev: false }];
+    return [];
+}
+
+const ARROW_PX = 6;
+
+// Overlays (VD direction arrows at segment middles, VS start point, VO draw order).
+function drawOverlays(ctx: CanvasRenderingContext2D, ed: Editor): void {
+    const o = ed.overlays;
+    if (!o.dir && !o.start && !o.order) return;
+    const v = ed.view, d = ed.drawing;
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COLORS.overlay;
+    ctx.fillStyle = COLORS.overlay;
+    ctx.font = '11px sans-serif';
+    let n = 0;
+    for (const e of d.entities()) {
+        n++;
+        if (!ed.isVisible(e.id)) continue;
+        const parts = directedParts(entityShape(d, e));
+        const first = parts[0];
+        if (o.dir) {
+            for (const q of parts) {
+                // Middle point and direction there.
+                let m: Pt, ang: number;
+                if (q.k === 'seg') {
+                    m = { x: (q.a.x + q.b.x) / 2, y: (q.a.y + q.b.y) / 2 };
+                    ang = Math.atan2(q.b.y - q.a.y, q.b.x - q.a.x);
+                } else {
+                    const am = q.a0 + q.sweep / 2;
+                    m = { x: q.c.x + q.r * Math.cos(am), y: q.c.y + q.r * Math.sin(am) };
+                    ang = am + (q.rev ? -Math.PI / 2 : Math.PI / 2);
+                }
+                const sm = v.toScreen(m);
+                const sa = -ang; // Screen Y is flipped
+                ctx.beginPath();
+                ctx.moveTo(sm.x + ARROW_PX * Math.cos(sa), sm.y + ARROW_PX * Math.sin(sa));
+                ctx.lineTo(sm.x + ARROW_PX * Math.cos(sa + 2.5), sm.y + ARROW_PX * Math.sin(sa + 2.5));
+                ctx.lineTo(sm.x + ARROW_PX * Math.cos(sa - 2.5), sm.y + ARROW_PX * Math.sin(sa - 2.5));
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+        if (!first) continue;
+        const sp = v.toScreen(partStart(first));
+        if (o.start) {
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, 5, 0, 2 * Math.PI);
+            ctx.stroke();
+        }
+        if (o.order) ctx.fillText(String(n), sp.x + 6, sp.y - 6);
+    }
+}
 
 function drawNodes(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], hover: Pt | null): void {
     ctx.setLineDash([]);
@@ -282,9 +362,12 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         const hov = ed.hover === e.id;
         ctx.globalAlpha = ed.isDimmed(e.id) ? DIMMED_ALPHA : 1; // Outside the group being edited
         const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
-        if (pickedEnts.has(e.id)) {
+        // Picked polyline segments (constraint tools) get the halo on that segment only.
+        const pickedParts = e.type === 'polyline' && s.k === 'path'
+            ? s.parts.filter((_, i) => pickedEnts.has(e.segs[i]?.id ?? 0)) : [];
+        if (pickedEnts.has(e.id) || pickedParts.length) {
             ctx.beginPath();
-            tracePath(ctx, v, s);
+            if (pickedParts.length) for (const q of pickedParts) tracePath(ctx, v, q); else tracePath(ctx, v, s);
             ctx.strokeStyle = COLORS.pick;
             ctx.lineWidth = w + 5;
             ctx.setLineDash([]);
@@ -299,15 +382,30 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             ctx.stroke();
             for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
         }
-        ctx.beginPath();
-        tracePath(ctx, v, s);
-        const state = ed.stateColors ? ed.solve.entityState(e.id) : 'free';
-        const flashing = flashEnts.has(e.id) || entityPointIds(e).some((p) => flashPts.has(p));
-        ctx.strokeStyle = flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
-            : state === 'full' ? COLORS.full : effectiveColor(e, layer);
+        const colorOf = (id: number, pts: readonly number[]): string => {
+            const state = ed.stateColors ? ed.solve.entityState(id) : 'free';
+            const flashing = flashEnts.has(id) || pts.some((p) => flashPts.has(p));
+            return flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
+                : state === 'full' ? COLORS.full : effectiveColor(e, layer);
+        };
         ctx.lineWidth = hov ? w + 1.5 : w;
         ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer), v.scale));
-        ctx.stroke();
+        // A polyline's segments are solved (and colored) one by one.
+        const segColors = e.type === 'polyline' && s.k === 'path'
+            ? e.segs.map((_, i) => { const sv = segView(e, i); return colorOf(sv.id, entityPointIds(sv)); }) : null;
+        if (segColors && s.k === 'path' && segColors.some((c) => c !== segColors[0])) {
+            s.parts.forEach((q, i) => {
+                ctx.beginPath();
+                tracePath(ctx, v, q);
+                ctx.strokeStyle = segColors[i] ?? effectiveColor(e, layer);
+                ctx.stroke();
+            });
+        } else {
+            ctx.beginPath();
+            tracePath(ctx, v, s);
+            ctx.strokeStyle = segColors?.[0] ?? colorOf(e.id, entityPointIds(e));
+            ctx.stroke();
+        }
     }
     ctx.globalAlpha = 1;
     for (const pid of picked.points) {
@@ -328,6 +426,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.fillRect(x - h, y - h, 2 * h, 2 * h);
         ctx.strokeRect(x - h, y - h, 2 * h, 2 * h);
     }
+    drawOverlays(ctx, ed);
     drawAnnots(ctx, ed, ed.annots(), now);
 
     const tool = ed.tool;

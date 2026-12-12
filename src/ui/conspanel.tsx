@@ -41,7 +41,9 @@ function CommitInput({ value, onCommit, label, testid, placeholder }: {
 function refsText(ed: Editor, c: Readonly<Constraint>): string {
     const d = ed.drawing;
     const ents = constraintEntityRefs(c).map((id) => {
-        const e = d.entity(id);
+        const sg = d.segment(id);
+        if (sg) return 'Segment ' + (sg.i + 1) + ' of polyline ' + sg.poly.id;
+        const e = d.geo(id);
         return (e ? ENTITY_LABEL[e.type] : 'Entity') + ' ' + id;
     });
     const pts = constraintPointRefs(c).map((id) => 'P' + id);

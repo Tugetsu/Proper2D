@@ -238,6 +238,54 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-12 - Window selection and groups - a window takes a group only when all its
   members are inside; a crossing selection takes it when any member is touched
   (Claude, Phase 4).
+- 2026-12-12 - Stretching circles and arcs (W / H without lock, side handles, skew) - the
+  user decides per drag: once ellipses exist (Phase 7) a stretch turns circles and arcs
+  into ellipses and ellipse arcs, and holding a modifier keeps them circles. Until then a
+  stretch is refused. The owner suggested Ctrl, but Ctrl already means "scale about the
+  center" (LightBurn); the key is settled in Phase 7 (owner).
+- 2026-12-12 - Nudge step - an application preference (kept with the window layout), not a
+  drawing setting. Default Auto: the step is the minor grid spacing, which follows the
+  zoom like the LibreCAD grid, so a house drawing nudges by metres and a part by
+  millimetres. A fixed step can still be chosen (owner).
+- 2026-12-12 - Polyline arc segments: bulge or center point? - each arc segment stores its
+  center as a normal solver point and its direction (ccw flag); the bulge is computed for
+  DXF. The center can be snapped, constrained and dimensioned like an arc center
+  (deviation from SPEC 4.1 "stores its bulge") - reason: one model for solver and snaps,
+  no hidden points created on demand (owner).
+- 2026-12-12 - What do the shape tools make? - one closed polyline for RE, RS, R3,
+  PG1-PG4 and PT (RE changes from 4 lines to a polyline); Explode XP gives separate
+  lines - reason: as QCAD / LightBurn, one object to select and cut (owner).
+- 2026-12-12 - Shape auto-constraints default - on (tool option can turn it off) (owner).
+- 2026-12-12 - Polyline command code (QCAD PL is "place line" here) - PP if free, else Y:
+  PP places a point, so the polyline tool is PY for now; command codes become adjustable
+  in the shortcut editor (Phase 12) - owner.
+- 2026-12-12 - DXF export of polylines while only the R12 writer exists - R12 has no
+  LWPOLYLINE, so polylines are written as 2D POLYLINE with VERTEX bulges and SEQEND;
+  LWPOLYLINE export comes with the R2000 writer (Phase 9). Import reads both - Claude.
+- 2026-12-12 - Constraints when polylines are edited - vertices and segments that stay
+  keep their ids, so their constraints stay; constraints on removed segments or points
+  are removed (as on delete); a kept segment whose length changes (insert node, trim,
+  simplify) gets its equal-length and midpoint constraints disabled, not deleted.
+  Explode XP gives each line / arc the id of its segment, so constraints carry over;
+  join OC reuses the ids the other way; fix-entity on a polyline becomes one per piece
+  - Claude.
+- 2026-12-12 - Delete node OD / remove nodes between OB - the two (or more) segments
+  around the removed nodes become one line segment, also when one was an arc - Claude.
+- 2026-12-12 - Escape in the polyline tool - Escape (like Enter) keeps what is drawn as an
+  open polyline when it has at least 2 points; in arc 3 points mode it first drops the
+  point on the arc. U undoes the last segment - Claude.
+- 2026-12-12 - Solver and polyline arcs - a constraint component that holds an arc
+  segment is always solved, so moving a vertex moves the arc's center with it and the
+  segment stays an arc - Claude.
+- 2026-12-12 - Constraints of polygons and stars - a construction circle (stars: two)
+  around a shared center point, every corner on its circle, all sides equal to the first;
+  rectangles get H/V (perpendicular / parallel when rotated), rounded corners tangent and
+  equal radii. A shape that has its own constraints gets no global auto H/V (that made
+  opposite hexagon sides redundant) - Claude.
+- 2026-12-12 - Polyline state color - a polyline is fully constrained (green) when all
+  its segments are, conflicting / redundant when any segment is - Claude.
+- 2026-12-12 - Codes without a QCAD code - arc segments to lines ARCLINES; overlays VD
+  direction, VS start point, VO draw order (View menu) - Claude.
 
 ## To verify before use
 

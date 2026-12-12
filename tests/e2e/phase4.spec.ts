@@ -54,9 +54,10 @@ const selBox = (page: Page): Promise<{ minX: number; minY: number; maxX: number;
         return ed.selectionBox();
     });
 
-// Rectangle 0,0 - 40,20 (auto-constraints on, as a user gets it), all selected, focus on the canvas.
+// Rectangle 0,0 - 40,20 of four lines (auto-constraints on, as a user gets it), all
+// selected, focus on the canvas. (RE makes one polyline since Phase 5.)
 async function rect(page: Page): Promise<void> {
-    await cmd(page, 're', '0,0', '40,20');
+    await cmd(page, 'li', '0,0', '40,0', '40,20', '0,20', '0,0', '');
     await page.keyboard.press('Escape');
     await click(page, 60, 40); // Empty spot: canvas has focus
     await page.keyboard.press('Control+a');
@@ -117,6 +118,8 @@ test('transform bar: W with lock and an expression, X of the anchor, rotate and 
 test('keys: arrows nudge (Shift 10x), F5 / F6 turn, Ctrl+G groups, double-click edits inside, Ctrl+Shift+G', async ({ page }) => {
     const errors = await boot(page);
     await rect(page);
+    // Nudge step follows the grid by default (owner decision 2026-12-12); 1 mm here.
+    await page.evaluate(() => window.__proper2d?.editor.setNudgeStep(1));
     await page.keyboard.press('ArrowRight');
     expect((await selBox(page))?.minX).toBeCloseTo(1, 9);
     await page.keyboard.press('Shift+ArrowUp');

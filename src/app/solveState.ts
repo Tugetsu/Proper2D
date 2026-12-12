@@ -102,6 +102,15 @@ export class SolveState {
         };
         for (const c of a.redundant) mark(c, 'redundant');
         for (const c of a.conflicting) mark(c, 'conflict');
+        // A polyline's state comes from its segments: conflict or redundant if any segment
+        // is, fully constrained if all are.
+        for (const e of d.entities()) {
+            if (e.type !== 'polyline') continue;
+            const st = e.segs.map((g) => this.states.get(g.id) ?? 'free');
+            const own = st.includes('conflict') ? 'conflict' : st.includes('redundant') ? 'redundant'
+                : st.every((x) => x === 'full') ? 'full' : null;
+            if (own) this.states.set(e.id, own);
+        }
     }
 
     entityState(id: Id): EntityState { return this.states.get(id) ?? 'free'; }

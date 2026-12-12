@@ -1,4 +1,5 @@
-// DXF R12 (AC1009) ASCII writer: LINE, ARC, CIRCLE, POINT; layers with ACI color and
+// DXF R12 (AC1009) ASCII writer: LINE, ARC, CIRCLE, POINT, 2D POLYLINE with bulges
+// (Phase 5); layers with ACI color and
 // linetype; LTYPE table. Exported: entities on visible, unfrozen, exportable,
 // non-construction layers that are not construction entities themselves (SPEC 14).
 
@@ -6,6 +7,7 @@ import type { Drawing } from '../../core/drawing';
 import { arcGeom, P } from '../../core/entities';
 import { hexToAci, nearestAci } from '../../core/colors';
 import { linetypeDef } from '../../core/linetypes';
+import { partBulge, polyParts } from '../../core/poly';
 import type { Entity, Id, Layer } from '../../core/types';
 import { dxfName, dxfNum } from './common';
 
@@ -131,6 +133,25 @@ export function writeDxfR12(d: Drawing): DxfExportResult {
                 const p = P(d, e.p);
                 common('POINT');
                 g(10, p.x); g(20, p.y); g(30, 0);
+                break;
+            }
+            case 'polyline': {
+                // R12 has no LWPOLYLINE: a 2D POLYLINE with VERTEX records and SEQEND.
+                const parts = polyParts(d, e);
+                common('POLYLINE');
+                g(66, '1');
+                g(10, 0); g(20, 0); g(30, 0);
+                g(70, e.closed ? '1' : '0');
+                e.v.forEach((pid, i) => {
+                    const p = P(d, pid);
+                    const part = parts[i];
+                    g(0, 'VERTEX');
+                    g(8, names.get(e.layer) ?? '0');
+                    g(10, p.x); g(20, p.y); g(30, 0);
+                    if (part && part.k === 'arc') g(42, partBulge(part));
+                });
+                g(0, 'SEQEND');
+                g(8, names.get(e.layer) ?? '0');
                 break;
             }
         }

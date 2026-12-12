@@ -91,7 +91,7 @@ export function remapConstraintPoints<C extends Constraint>(c: C, map: ReadonlyM
 // Read access needed to check and measure constraints (Drawing implements it).
 export interface GeoSource {
     point(id: Id): Readonly<Pt> | undefined;
-    entity(id: Id): Readonly<Entity> | undefined;
+    geo(id: Id): Readonly<Entity> | undefined; // Entity or polyline segment view
 }
 
 type Kind = 'line' | 'curve' | 'lcc' | 'any'; // lcc = line, circle or arc
@@ -124,12 +124,12 @@ export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string
     const kinds = ENTITY_KINDS[c.type];
     for (let i = 0; i < ents.length; i++) {
         const id = ents[i] ?? 0;
-        const e = d.entity(id);
+        const e = d.geo(id);
         if (!e) return name + ': entity ' + id + ' missing';
         if (!kindOk(e, kinds[i] ?? 'any')) return name + ': entity ' + id + ' (' + e.type + ') does not fit';
     }
     if (ents.length === 2 && ents[0] === ents[1]) return name + ': uses the same entity twice';
-    const e1 = d.entity(ents[0] ?? 0), e2 = d.entity(ents[1] ?? 0);
+    const e1 = d.geo(ents[0] ?? 0), e2 = d.geo(ents[1] ?? 0);
     if (c.type === 'tan' && e1?.type === 'line' && e2?.type === 'line') return name + ': two lines cannot be tangent';
     if (c.type === 'eq' && e1 && e2 && (e1.type === 'line') !== (e2.type === 'line')) {
         return name + ': equal needs two lines or two circles/arcs';
@@ -152,13 +152,13 @@ const P = (d: GeoSource, id: Id): Pt => {
 };
 
 function lineEnds(d: GeoSource, id: Id): [Pt, Pt] {
-    const e = d.entity(id);
+    const e = d.geo(id);
     if (e?.type !== 'line') throw new Error('Entity ' + id + ' is not a line');
     return [P(d, e.p1), P(d, e.p2)];
 }
 
 export function curveRadius(d: GeoSource, id: Id): number {
-    const e = d.entity(id);
+    const e = d.geo(id);
     if (e?.type === 'circle') return e.r;
     if (e?.type === 'arc') return arcGeom(P(d, e.c), P(d, e.s), P(d, e.e)).r;
     throw new Error('Entity ' + id + ' is not a circle or arc');
@@ -217,7 +217,7 @@ export function dimAnchor(d: GeoSource, c: Readonly<DimConstraint>): Pt {
         }
         case 'rad':
         case 'dia': {
-            const e = d.entity(c.e);
+            const e = d.geo(c.e);
             if (!e || (e.type !== 'circle' && e.type !== 'arc')) throw new Error('Entity ' + c.e + ' is not a circle or arc');
             return P(d, e.c);
         }

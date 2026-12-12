@@ -211,13 +211,13 @@ describe('solving through the editor commit hook', () => {
         expect(ln(d, l).b.x).toBeCloseTo(25, 9);
     });
 
-    it('auto-constraints from draw tools: shared corners and H/V for a rectangle', () => {
+    it('shape constraints: a rectangle polyline with H/V sides', () => {
         const ed = editor();
         ed.submit('re');
         ed.submit('0,0');
         ed.submit('40,20');
         const d = ed.drawing;
-        expect(d.entityCount).toBe(4);
+        expect(d.entityCount).toBe(1);
         expect(d.points.size).toBe(4);
         const types = d.constraints().map((c) => c.type).sort();
         expect(types).toEqual(['hor', 'hor', 'ver', 'ver']);

@@ -1,4 +1,5 @@
-// Phase 1 draw tools (QCAD codes): PO, LI, LH, LV, LA, RE, CI, CR, CA, C2, C3, AR, A3.
+// Phase 1 draw tools (QCAD codes): PO, LI, LH, LV, LA, CI, CR, CA, C2, C3, AR, A3 (RE is a
+// shape since Phase 5, tools/poly.ts).
 
 import { angleTo, arcFrom3, circleFrom3, dist, mid, polar, type Shape } from '../core/geom';
 import type { Pt } from '../core/types';
@@ -9,7 +10,7 @@ import { Tool, type ToolHost, type ToolOption } from './tool';
 const DEG = Math.PI / 180;
 
 // Run a drawing transaction; report errors. Returns true on success.
-function commit(host: ToolHost, label: string, fn: (tx: Parameters<Parameters<ToolHost['drawing']['transact']>[1]>[0]) => void): boolean {
+export function commit(host: ToolHost, label: string, fn: (tx: Parameters<Parameters<ToolHost['drawing']['transact']>[1]>[0]) => void): boolean {
     try {
         host.drawing.transact(label, fn, { auto: true });
         return true;
@@ -149,52 +150,6 @@ export class LineAngleTool extends Tool {
     override readout(): string[] {
         const e = this.cursor ? this.ends(this.cursor) : null;
         return e ? lenAng(this.host, e[0], e[1]) : [];
-    }
-}
-
-export class RectangleTool extends Tool {
-    readonly id = 're';
-    readonly label = 'Rectangle';
-    private c1: Pt | null = null;
-    get prompt(): string { return this.c1 ? 'Specify second corner' : 'Specify first corner'; }
-    override base(): Pt | null { return this.c1; }
-    private static corners(a: Pt, b: Pt): Pt[] {
-        return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
-    }
-    point(p: Pt): void {
-        if (!this.c1) {
-            this.c1 = p;
-            this.host.setRelZero(p);
-            return;
-        }
-        const a = this.c1;
-        if (Math.abs(p.x - a.x) === 0 || Math.abs(p.y - a.y) === 0) {
-            this.host.message('Rectangle has zero width or height', 'error');
-            return;
-        }
-        const cs = RectangleTool.corners(a, p);
-        const ok = commit(this.host, 'Rectangle', (tx) => {
-            for (let i = 0; i < 4; i++) addLine(tx, cs[i] ?? a, cs[(i + 1) % 4] ?? a);
-        });
-        if (ok) {
-            this.c1 = null;
-            this.host.setRelZero(p);
-        }
-    }
-    override escape(): boolean {
-        if (!this.c1) return false;
-        this.c1 = null;
-        return true;
-    }
-    override preview(): Shape[] {
-        if (!this.c1 || !this.cursor) return [];
-        const cs = RectangleTool.corners(this.c1, this.cursor);
-        return cs.map((c, i) => ({ k: 'seg', a: c, b: cs[(i + 1) % 4] ?? c }));
-    }
-    override readout(): string[] {
-        if (!this.c1 || !this.cursor) return [];
-        const w = Math.abs(this.cursor.x - this.c1.x), h = Math.abs(this.cursor.y - this.c1.y);
-        return [this.host.formatLength(w) + ' x ' + this.host.formatLength(h)];
     }
 }
 
