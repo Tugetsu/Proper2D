@@ -25,6 +25,7 @@ export interface Attrs {
     color: Color;
     linetype: Linetype;
     lineweight: Lineweight;
+    ltscale: number; // Linetype scale of this entity (dash lengths x this x the drawing's), > 0
     construction: boolean;
     locked: boolean;
 }
@@ -109,12 +110,14 @@ export interface Settings {
     precision: number; // Display decimals
     grid: number; // Fixed grid spacing in mm; 0 = adaptive
     currentLayer: Id;
+    ltscale: number; // Drawing linetype scale (DXF $LTSCALE), > 0
 }
 
 export const DEFAULT_ATTRS: Omit<Attrs, 'layer'> = {
     color: 'bylayer',
     linetype: 'bylayer',
     lineweight: 'bylayer',
+    ltscale: 1,
     construction: false,
     locked: false,
 };
@@ -167,8 +170,8 @@ export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt {
     if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
     const [a, b] = segEnds(e, i);
     const attrs: Attrs = {
-        layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, construction: e.construction,
-        locked: e.locked,
+        layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, ltscale: e.ltscale,
+        construction: e.construction, locked: e.locked,
     };
     if (g.k === 'line') return { ...attrs, id: g.id, type: 'line', p1: a, p2: b };
     return { ...attrs, id: g.id, type: 'arc', c: g.c, s: g.ccw ? a : b, e: g.ccw ? b : a };

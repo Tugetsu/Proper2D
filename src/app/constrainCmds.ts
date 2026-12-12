@@ -37,6 +37,7 @@ export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
     { code: 'ks', label: 'Symmetric', dim: false },
     { code: 'kf', label: 'Fix point', dim: false },
     { code: 'kx', label: 'Fix entity', dim: false },
+    { code: 'd', label: 'Smart dimension', dim: true },
     { code: 'da', label: 'Distance', dim: true },
     { code: 'dh', label: 'Horizontal distance', dim: true },
     { code: 'dv', label: 'Vertical distance', dim: true },
@@ -56,7 +57,7 @@ export class ConstraintCommands {
         for (const c of CONSTRAINT_COMMANDS) {
             add(c.code, c.label, () => { this.run(c.code); }, () => this.ed.solve.solver !== null);
         }
-        add('kd', 'Toggle driving / reference', () => { this.toggleDriving(); });
+        add('kd', 'Toggle measure only', () => { this.toggleDriving(); });
     }
 
     // ---- helpers ----
@@ -264,7 +265,8 @@ export class ConstraintCommands {
             }, false));
         };
         switch (code) {
-            case 'da': this.distance(code, L); return;
+            case 'd': this.distance(code, L); return; // Smart: picks the type (owner 2026-12-13)
+            case 'da': twoPts('dist'); return; // Forced: two points or a line's length
             case 'dh': twoPts('hdist'); return;
             case 'dv': twoPts('vdist'); return;
             case 'dp':
@@ -308,9 +310,9 @@ export class ConstraintCommands {
         return this.addDim(L, this.dimRec({ type: 'lldist', l1, l2 }));
     }
 
-    // Distance (DA) for whatever is picked: a line (its length; Enter after the first
-    // pick), two points, a point and a line (closest distance), two lines (distance or
-    // angle), a circle (diameter) or an arc (radius).
+    // Smart dimension (D) for whatever is picked: a line (its length; Enter after the
+    // first pick), two points, a point and a line (closest distance), two lines (distance
+    // when parallel, else angle), a circle (diameter) or an arc (radius).
     private distance(code: string, L: string): void {
         const d = this.ed.drawing;
         const flow = this.steps((p) => {
@@ -429,7 +431,7 @@ export class ConstraintCommands {
             this.ed.message('Select a dimension first', 'error');
             return;
         }
-        this.commit('Driving / reference', (tx) => {
+        this.commit('Measure only', (tx) => {
             for (const id of ids) {
                 const c = this.ed.drawing.constraint(id);
                 if (c && 'driving' in c) {

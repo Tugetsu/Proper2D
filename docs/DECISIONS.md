@@ -286,6 +286,26 @@ Append-only. Format: date - question - decision - reason.
   its segments are, conflicting / redundant when any segment is - Claude.
 - 2026-12-12 - Codes without a QCAD code - arc segments to lines ARCLINES; overlays VD
   direction, VS start point, VO draw order (View menu) - Claude.
+- 2026-12-13 - Snapping while modifying - dragging a node, moving the selection, dragging a
+  circle edge and the selection box handles snap like drawing does. Holding Ctrl turns
+  snapping off everywhere. On the box handles "scale / rotate around the center" moves
+  from Ctrl to Alt (changes the Phase 4 LightBurn-style key) - owner.
+- 2026-12-13 - Rotating a constrained shape - points held during a transform are only
+  temporary, so the redundancy check runs after the solve without them (five corners held
+  on one circle looked redundant and the rotation asked to drop the constraints) - owner
+  report, Claude fix.
+- 2026-12-13 - Dimensions that do not constrain - the value box gets a "Measure only"
+  checkbox; a measure-only dimension shows its value in parentheses, e.g. (10.24) - owner.
+- 2026-12-13 - Smart dimension - plain D picks the dimension from what is clicked (one line:
+  length, two parallel lines: distance, two lines at an angle: angle, circle: diameter,
+  arc: radius, two points: distance); DA, DH, DV, DP, DL, DR, DD, DN force one type. On the
+  canvas D shows the D list and Enter (or Space) runs D itself - owner (D), Claude (keys).
+- 2026-12-13 - Dash spacing - a drawing-wide linetype scale and a per-entity linetype scale
+  (as AutoCAD LTSCALE / CELTSCALE, written to DXF); dashes are never drawn solid when
+  zoomed out, they keep a minimum size on screen - owner.
+- 2026-12-13 - Groups as closed objects - idea: a group can be closed so its inner
+  constraints are hidden and it acts as one rigid object that can be constrained to other
+  groups; planned for the last phase (Phase 12, builds on Parts in Phase 8) - owner.
 
 ## To verify before use
 

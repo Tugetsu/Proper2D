@@ -25,7 +25,7 @@ import {
 } from '../tools/modify';
 import { ALIGN_LABEL, Transformer, type AlignMode } from './transformer';
 import {
-    anchorPoint, barTransform, dragTransform, HANDLE_HIT_PX, handleOffset, handles, isCorner, type BarField, type BoxMode, type Handle,
+    anchorPoint, barTransform, dragTransform, HANDLE_HIT_PX, handleOffset, handlePos, handles, isCorner, type BarField, type BoxMode, type Handle,
     type HandleId,
 } from './transformBox';
 import { ask } from '../ui/dialog';
@@ -141,6 +141,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     snapped: SnapResult | null = null; // Snapped + restricted while a tool wants a point
     boxDrag: BoxDrag | null = null;
     drag: Drag | null = null; // Dragging geometry or a dimension label
+    // Snapping of a drag: the anchor (grabbed node, or the cursor) follows the cursor and
+    // snaps; the dragged entities are not snap targets (owner 2026-12-13).
+    private dragSnap: { anchor: Pt; start: Pt; exclude: Set<Id> } | null = null;
 
     private downAt: { s: Pt; button: number; mods: Mods } | null = null;
     private panLast: Pt | null = null;
@@ -404,6 +407,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     }
 
     enter(): void {
+        if (this.runPendingKeys()) return;
         if (this.tool && !this.tool.enter()) this.exitTool();
         this.changed();
     }
@@ -524,6 +528,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
             this.changed();
             return;
         }
+        this.snapped = null;
         if (this.downAt && this.downAt.button === 0 && !this.tool && !this.panLast && !this.boxDrag && !this.drag &&
             dist(this.downAt.s, s) > CLICK_SLOP_PX) {
             const h = this.handleAt(this.downAt.s);
@@ -535,13 +540,17 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
                 return;
             }
             const what = this.dragAt(this.downAt.s);
-            if (what) this.drag = new Drag(this.drawing, this.solve, what, this.view.toWorld(this.downAt.s));
+            if (what) {
+                const start = this.view.toWorld(this.downAt.s);
+                this.drag = new Drag(this.drawing, this.solve, what, start);
+                this.dragSnap = this.dragSnapFor(what, start);
+            }
             else this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
         }
         if (this.drag) {
             this.cursorScreen = s;
             this.cursorWorld = this.view.toWorld(s);
-            this.drag.move(this.cursorWorld);
+            this.drag.move(this.dragTarget(this.cursorWorld, mods ?? this.downAt?.mods ?? NO_MODS));
             this.changed();
             return;
         }
@@ -713,10 +722,68 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
             this.message(e instanceof Error ? e.message : String(e), 'error');
         } finally {
             this.drag = null;
+            this.dragSnap = null;
+            this.snapped = null;
         }
         this.pruneSelection();
         this.solve.refresh(this.drawing);
         this.changed();
+    }
+
+    // Snap a point with the current snap mode, these entities excluded (null: free mode).
+    private snapWith(w: Pt, exclude: Set<Id>): SnapResult | null {
+        if (this.snapMode === 'free') return null;
+        return snap({
+            drawing: this.drawing, cursor: w, mode: this.snapMode, radius: this.view.px(this.snapRadiusPx),
+            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.isVisible(id), exclude,
+        });
+    }
+
+    // Selected entities and the entities of the selected groups (snap exclusion).
+    private selectionClosure(): Set<Id> {
+        return new Set(this.selection);
+    }
+
+    private dragSnapFor(what: DragKind, start: Pt): { anchor: Pt; start: Pt; exclude: Set<Id> } | null {
+        const d = this.drawing;
+        switch (what.kind) {
+            case 'label': return null;
+            case 'node': {
+                const exclude = new Set<Id>();
+                for (const e of d.entities()) if (entityPointIds(e).includes(what.point)) exclude.add(e.id);
+                return { anchor: P(d, what.point), start, exclude };
+            }
+            case 'radius': return { anchor: start, start, exclude: new Set([what.e]) };
+            case 'entities': {
+                // Anchor: the selected node nearest to the press (within the snap radius),
+                // so a corner can be dropped on a point; else the press point itself.
+                const r = this.view.px(this.snapRadiusPx);
+                let anchor = start, bd = r;
+                for (const pid of what.points) {
+                    const q = P(d, pid);
+                    const dd = dist(q, start);
+                    if (dd <= bd) {
+                        bd = dd;
+                        anchor = q;
+                    }
+                }
+                return { anchor, start, exclude: this.selectionClosure() };
+            }
+        }
+    }
+
+    // Cursor position for the drag after snapping its anchor (Ctrl: no snapping).
+    private dragTarget(w: Pt, mods: Mods): Pt {
+        const ds = this.dragSnap;
+        if (!ds || mods.ctrl) {
+            this.snapped = null;
+            return w;
+        }
+        const a = { x: ds.anchor.x + w.x - ds.start.x, y: ds.anchor.y + w.y - ds.start.y };
+        const sn = this.snapWith(a, ds.exclude);
+        this.snapped = sn;
+        if (!sn) return w;
+        return { x: ds.start.x + sn.p.x - ds.anchor.x, y: ds.start.y + sn.p.y - ds.anchor.y };
     }
 
     // Snap a world point with the given mode (no tool base, no restriction).
@@ -799,7 +866,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
         if (cons.length > 0) {
             const dims = cons.filter((c) => isDim(c));
             if (dims.length === 1 && cons.length === 1) out.push(item('Edit value', 'de'));
-            if (dims.length > 0) out.push(item('Driving / reference', 'kd'), item('Reset label position', 'dz'));
+            if (dims.length > 0) out.push(item('Measure only on / off', 'kd'), item('Reset label position', 'dz'));
             out.push(item(cons.every((c) => c.disabled) ? 'Enable' : 'Disable', 'kk'));
             out.push({ label: cons.length === 1 ? 'Delete constraint' : 'Delete constraints', cmd: 'er', enabled: has('er') });
         }
@@ -971,14 +1038,16 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     typeOnCanvas(ch: string): string | null {
         const c = ch.toLowerCase();
         const buf = this.keyBuffer + c;
-        if (this.commands.has(buf)) {
+        // Only short codes (QCAD two-letter, a few three-letter) are typed on the canvas;
+        // long command ids (menus) must not swallow the keys. A code that starts longer
+        // codes (D: smart dimension, DA, DH ...) waits; Enter or Space runs it.
+        const longer = [...this.commands.keys()].some((k) => k.length <= 3 && k.length > buf.length && k.startsWith(buf));
+        if (this.commands.has(buf) && !longer) {
             this.keyBuffer = '';
             this.runCommand(buf);
             return null;
         }
-        // Only short codes (QCAD two-letter, a few three-letter) are typed on the canvas;
-        // long command ids (menus) must not swallow the keys.
-        if ([...this.commands.keys()].some((k) => k.length <= 3 && k.startsWith(buf)) && /^[a-z]/.test(buf)) {
+        if ((longer || this.commands.has(buf)) && /^[a-z]/.test(buf)) {
             this.keyBuffer = buf;
             return null;
         }
@@ -991,8 +1060,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     keyHints(): { code: string; label: string }[] {
         const buf = this.keyBuffer;
         if (!buf) return [];
-        return [...this.commands.values()].filter((c) => c.id.startsWith(buf) && c.id.length === 2)
+        const own = this.commands.get(buf);
+        const list = [...this.commands.values()].filter((c) => c.id.startsWith(buf) && c.id.length === 2 && c.id !== buf)
             .map((c) => ({ code: c.id, label: c.label })).sort((a, b) => a.code.localeCompare(b.code));
+        return own ? [{ code: buf, label: own.label + ' (Enter)' }, ...list] : list;
+    }
+
+    // Enter or Space after a code that also starts longer codes (D) runs it.
+    runPendingKeys(): boolean {
+        const buf = this.keyBuffer;
+        if (!buf || !this.commands.has(buf)) return false;
+        this.keyBuffer = '';
+        this.runCommand(buf);
+        return true;
     }
 
     // Run a command from the key hint list.
@@ -1249,10 +1329,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     }
 
     // Set a dimension's value expression. Refused (message, false) when it does not
-    // evaluate, is not positive where it must be, or the solver rejects it.
-    setDimExpr(id: Id, raw: string): boolean {
+    // evaluate, is not positive where it must be, or the solver rejects it. `measureOnly`:
+    // the dimension becomes measure only (shows the value in parentheses, no constraint)
+    // and the typed value is not used (owner decision 2026-12-13).
+    setDimExpr(id: Id, raw: string, measureOnly = false): boolean {
         const c = this.drawing.constraint(id);
         if (!c || !isDim(c)) return false;
+        if (measureOnly) {
+            if (!c.driving) return true;
+            const expr = fmtNum(measureDim(this.drawing, c), this.drawing.settings.precision);
+            this.drawing.transact('Measure only', (tx) => { tx.updateConstraint(id, { driving: false, expr }); });
+            this.message('Dimension ' + id + ' is measure only');
+            return true;
+        }
         const expr = raw.trim();
         let v: number;
         try {
@@ -1417,11 +1506,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
     private moveHandle(w: Pt, mods: Mods): void {
         const xd = this.xdrag;
         if (!xd) return;
+        // Ctrl: no snapping (owner 2026-12-13). The handle's own point (the press was a few
+        // pixels outside it) is what snaps; the selection is not a target.
+        const hp = xd.h === 'center' ? xd.from : handlePos(xd.box, xd.h, xd.center);
+        const moved = { x: hp.x + w.x - xd.from.x, y: hp.y + w.y - xd.from.y };
+        const sn = mods.ctrl ? null : this.snapWith(moved, this.selectionClosure());
+        this.snapped = sn;
+        const to = sn ? { x: sn.p.x + xd.from.x - hp.x, y: sn.p.y + xd.from.y - hp.y } : w;
         if (xd.h === 'center') {
-            this.rotCenter = this.snapPoint(w, this.snapMode === 'free' ? 'free' : 'auto');
+            this.rotCenter = sn ? sn.p : w;
             return;
         }
-        xd.m = dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, w, mods);
+        xd.m = dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to, mods);
     }
 
     // Preview of a handle drag.
@@ -1513,6 +1609,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
         this.nudgeSetting = v;
         this.message(v === 0 ? 'Nudge step follows the grid (Shift: 10x)'
             : 'Nudge step ' + fmtNum(v, this.drawing.settings.precision) + ' mm (Shift: 10x)');
+        return true;
+    }
+
+    // Drawing linetype scale (owner decision 2026-12-13). Undoable drawing setting.
+    setLtscale(k: number): boolean {
+        if (!(k > 0) || !Number.isFinite(k)) {
+            this.message('Linetype scale must be greater than zero', 'error');
+            return false;
+        }
+        this.drawing.transact('Linetype scale', (tx) => { tx.setSettings({ ltscale: k }); });
+        this.message('Linetype scale ' + k);
+        this.changed();
         return true;
     }
 
@@ -1935,6 +2043,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
                     options: steps.map((v) => ({ id: v, label: v === '0' ? 'Auto (grid)' : v + ' mm' })) },
                 buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
                 if (r.button === 'ok') this.setNudgeStep(Number(r.value));
+                this.changed();
+            });
+        });
+        add('ltscale', 'Linetype scale', () => {
+            const vals = ['0.1', '0.25', '0.5', '1', '2', '5', '10', '25', '100'];
+            const cur = String(this.drawing.settings.ltscale);
+            if (!vals.includes(cur)) vals.push(cur);
+            void ask({ title: 'Linetype scale', text: 'Dash and gap lengths of all linetypes are multiplied by this'
+                + ' (each entity also has its own scale in the property editor). Written to DXF as $LTSCALE.',
+                field: { label: 'Scale', value: cur, options: vals.map((v) => ({ id: v, label: v })) },
+                buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
+                if (r.button === 'ok') this.setLtscale(Number(r.value));
                 this.changed();
             });
         });

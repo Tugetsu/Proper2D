@@ -29,7 +29,7 @@ const EXPECTED = `{
 "format": "proper2d",
 "version": 1,
 "units": "mm",
-"settings": {"precision": 3, "grid": 0, "currentLayer": 1},
+"settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
 "layers": [
 {"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false},
 {"id": 2, "name": "Cut \\u00e4", "parent": null, "color": "#ff0000", "linetype": "DASHED", "lineweight": 0.5, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}

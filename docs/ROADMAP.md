@@ -153,6 +153,10 @@ Files
 - [ ] Remaining snaps: reference SR, middle manual SN, distance SD, distance manual SH,
       intersection manual SY, coordinate SX, polar SO, X/Y from points PX/PY, lock SQ;
       restriction angle/length EL, lock relative zero RL
+- [ ] Owner feedback 2026-12-13: snapping while dragging (Ctrl = no snap, Alt = around
+      center on box handles); rotating a constrained shape keeps its constraints;
+      "Measure only" checkbox in the value box; smart dimension D; linetype scale
+      (drawing and entity), dashes never solid
 - [ ] Draw order: bring to front MF, send to back MB; detect duplicates MD, detect
       zero-length MZ; property painter PI
 
@@ -249,6 +253,9 @@ Files
 - [ ] Unsaved-changes prompts everywhere; recovery tested
 - [ ] User guide `docs/USER-GUIDE.md`
 - [ ] Optional: parameter sets/variants, CSV parameter import
+- [ ] Closed groups: a group hides its inner constraints and acts as one rigid object that
+      can be moved, transformed and constrained to other groups (owner idea 2026-12-13;
+      builds on Parts, Phase 8)
 
 ---
 

@@ -61,6 +61,8 @@ export function writeDxfR12(d: Drawing): DxfExportResult {
     g(70, '4');
     g(9, '$MEASUREMENT');
     g(70, '1');
+    g(9, '$LTSCALE');
+    g(40, d.settings.ltscale);
     g(0, 'ENDSEC');
 
     g(0, 'SECTION');
@@ -101,6 +103,7 @@ export function writeDxfR12(d: Drawing): DxfExportResult {
             g(0, type);
             g(8, names.get(e.layer) ?? '0');
             if (e.linetype !== 'bylayer') g(6, e.linetype);
+            if (e.ltscale !== 1) g(48, e.ltscale);
             if (e.color !== 'bylayer') {
                 g(62, String(typeof e.color === 'number' ? e.color : hexToAci(e.color) ?? nearestAci(e.color)));
             }

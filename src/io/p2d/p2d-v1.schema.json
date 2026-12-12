@@ -48,6 +48,10 @@
                 },
                 "currentLayer": {
                     "$ref": "#/$defs/id"
+                },
+                "ltscale": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
                 }
             }
         },
@@ -282,6 +286,10 @@
                 },
                 "locked": {
                     "type": "boolean"
+                },
+                "ltscale": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
                 }
             }
         },
@@ -315,6 +323,7 @@
                             "color",
                             "linetype",
                             "lineweight",
+                            "ltscale",
                             "construction",
                             "locked"
                         ]
@@ -347,6 +356,7 @@
                             "color",
                             "linetype",
                             "lineweight",
+                            "ltscale",
                             "construction",
                             "locked"
                         ]
@@ -384,6 +394,7 @@
                             "color",
                             "linetype",
                             "lineweight",
+                            "ltscale",
                             "construction",
                             "locked"
                         ]
@@ -417,6 +428,7 @@
                             "color",
                             "linetype",
                             "lineweight",
+                            "ltscale",
                             "construction",
                             "locked"
                         ]
@@ -503,6 +515,7 @@
                             "color",
                             "linetype",
                             "lineweight",
+                            "ltscale",
                             "construction",
                             "locked"
                         ]

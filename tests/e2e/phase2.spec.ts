@@ -88,7 +88,7 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     await page.keyboard.press('Escape');
     const ref = page.locator('[data-panel=constraints] tr[data-constraint]', { hasText: /^Distance/ });
     await expect(ref.locator('.measured')).toHaveText('(60.000)');
-    await ref.locator('input[aria-label^="Driving"]').check();
+    await ref.locator('input[aria-label^="Measure only"]').uncheck();
     await expect(page.locator('.cmd-log .msg.error').last()).toContainText('refused');
     await expect(page.locator('[data-panel=constraints] tr.conflict').first()).toBeVisible();
     await page.screenshot({ path: SHOTS + 'phase2-refused-flash.png' });

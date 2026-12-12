@@ -274,6 +274,24 @@ describe('shapes', () => {
         expect(ed.solve.analysis?.conflicting.size ?? 0).toBe(0);
     });
 
+    it('rotating a constrained odd polygon keeps all its constraints (owner report 2026-12-13)', async () => {
+        const ed = editor();
+        cmd(ed, 'pg1', 'n=5', 'cons=on', '0,0', '10,0');
+        ed.escape();
+        const d = ed.drawing;
+        const e = poly(d);
+        ed.setSelection([e.id]);
+        cmd(ed, 'rot+'); // Rotate 90 degrees about the selection box center (not the circle center)
+        await ed.pendingTransform;
+        expect(d.constraints().filter((c) => c.disabled)).toHaveLength(0);
+        const v = verts(d, e.id);
+        const circle = [...d.entities()].find((x) => x.type === 'circle');
+        if (circle?.type !== 'circle') throw new Error('circle');
+        const c = P(d, circle.c);
+        for (const p of v) expect(dist(p, c)).toBeCloseTo(circle.r, 6); // Corners still on the circle
+        expect(ed.solve.analysis?.redundant.size ?? 0).toBe(0);
+    });
+
     it('constraints off: no shape constraints or helpers (global auto H/V still applies)', () => {
         const ed = editor(false);
         cmd(ed, 'pg1', 'cons=off', '0,0', '10,0');

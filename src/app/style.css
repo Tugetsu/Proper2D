@@ -251,9 +251,24 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .dlg-buttons button:focus { outline: 1px solid var(--accent); }
 
 /* Phase 2: inline dimension editor, constraints and parameters panels */
-.dim-editor {
+.dim-editor-box {
     position: absolute;
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, -12px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    z-index: 5;
+}
+.dim-measure {
+    font-size: 11px;
+    color: #fff;
+    background: #0b1a33;
+    border: 1px solid #7cc4ff;
+    padding: 0 4px;
+    white-space: nowrap;
+}
+.dim-editor {
     width: 110px;
     padding: 1px 4px;
     color: #fff;

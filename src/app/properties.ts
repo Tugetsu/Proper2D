@@ -145,6 +145,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
     fields.push({ key: 'lineweight', label: 'Lineweight', kind: 'choice',
         value: common(ents.map((e) => String(e.lineweight))),
         choices: [{ id: 'bylayer', label: 'ByLayer' }, ...LINEWEIGHTS.map((w) => ({ id: String(w), label: String(w) }))] });
+    fields.push({ key: 'ltscale', label: 'Linetype scale', kind: 'text', value: common(ents.map((e) => String(e.ltscale))) });
     fields.push({ key: 'construction', label: 'Construction', kind: 'bool',
         value: common(ents.map((e) => e.construction)) });
     if (types.size === 1) {
@@ -224,6 +225,12 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             const w = evalNum(str);
             if (!(w >= 0)) throw new Error('Lineweight must be >= 0');
             tx.updateEntity(e.id, { lineweight: w });
+            return;
+        }
+        case 'ltscale': {
+            const k = evalNum(str);
+            if (!(k > 0)) throw new Error('Linetype scale must be greater than zero');
+            tx.updateEntity(e.id, { ltscale: k });
             return;
         }
         case 'construction': tx.updateEntity(e.id, { construction: raw === true || str === 'true' }); return;

@@ -79,7 +79,7 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                         <tr>
                             <th>Constraint</th>
                             <th>Value</th>
-                            <th title="Driving (unchecked: reference dimension)">Drv</th>
+                            <th title="Measure only: the dimension shows the value in parentheses and does not constrain">Meas</th>
                             <th title="Enabled (unchecked: disabled, ignored by the solver)">On</th>
                             <th />
                         </tr>
@@ -110,8 +110,8 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                                 </td>
                                 <td class="cdrv">
                                     {isDim(c) && (
-                                        <input type="checkbox" checked={c.driving} title="Driving (unchecked: reference)"
-                                            aria-label={'Driving ' + c.id} onChange={() => {
+                                        <input type="checkbox" checked={!c.driving} title="Measure only (does not constrain)"
+                                            aria-label={'Measure only ' + c.id} onChange={() => {
                                                 ed.selectedConstraints = new Set([c.id]);
                                                 ed.runCommand('kd');
                                             }} />

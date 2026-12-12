@@ -129,7 +129,7 @@ export class Drawing {
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
             this.lays.set(l0.id, l0);
-            this.sets = { precision: 3, grid: 0, currentLayer: l0.id };
+            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1 };
         }
     }
 

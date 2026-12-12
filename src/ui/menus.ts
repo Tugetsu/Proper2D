@@ -55,6 +55,7 @@ export const MENUS: Menu[] = [
         { label: 'Delete', cmd: 'er', key: 'Del', phase: 1 },
         'sep',
         { label: 'Convert drawing unit', phase: 9 },
+        { label: 'Linetype scale...', cmd: 'ltscale', phase: 6 },
         { label: 'Drawing preferences...', phase: 12 },
         { label: 'Application preferences...', phase: 12 },
     ] },
@@ -148,12 +149,12 @@ export const MENUS: Menu[] = [
         { label: 'Auto-constrain', phase: 11 },
     ] },
     { label: 'Dimension', items: [
-        { label: 'Distance', cmd: 'da', phase: 2 }, { label: 'Horizontal', cmd: 'dh', phase: 2 },
+        { label: 'Smart dimension', cmd: 'd', phase: 6 }, { label: 'Distance', cmd: 'da', phase: 2 }, { label: 'Horizontal', cmd: 'dh', phase: 2 },
         { label: 'Vertical', cmd: 'dv', phase: 2 }, { label: 'Point-line', cmd: 'dp', phase: 2 },
         { label: 'Line-line', cmd: 'dl', phase: 2 }, { label: 'Radius', cmd: 'dr', phase: 2 },
         { label: 'Diameter', cmd: 'dd', phase: 2 }, { label: 'Angle', cmd: 'dn', phase: 2 },
         'sep',
-        { label: 'Driving / reference', cmd: 'kd', phase: 2 }, { label: 'Reset label position', cmd: 'dz', phase: 2 },
+        { label: 'Measure only on / off', cmd: 'kd', phase: 2 }, { label: 'Reset label position', cmd: 'dz', phase: 2 },
         { label: 'Arc length', phase: 11 },
     ] },
     { label: 'Modify', items: [

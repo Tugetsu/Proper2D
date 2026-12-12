@@ -167,6 +167,23 @@ describe('dimensions', () => {
         expect(lastError()).toMatch(/Unknown parameter "w"/);
     });
 
+    it('"Measure only" in the value box: the dimension stops constraining and shows the measured value', () => {
+        cmd('li', '0,0', '30,40', '', '');
+        const [l] = ents();
+        ed.setSelection([l ?? 0]);
+        cmd('da');
+        const c = ed.drawing.constraints()[0] as DimConstraint;
+        expect(ed.setDimExpr(c.id, '80', true)).toBe(true); // Typed value ignored
+        const now = ed.drawing.constraint(c.id) as DimConstraint;
+        expect(now).toMatchObject({ driving: false, expr: '50' });
+        const L = line(l ?? 0);
+        expect(Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y)).toBeCloseTo(50, 9);
+        expect(ed.commands.get('kd')?.label).toBe('Toggle measure only');
+        // Typing a value again makes it constrain.
+        expect(ed.setDimExpr(c.id, '60')).toBe(true);
+        expect(ed.drawing.constraint(c.id)).toMatchObject({ driving: true, expr: '60' });
+    });
+
     it('a dimension on determined geometry becomes a reference dimension', () => {
         cmd('li', '0,0', '30,0', '', '');
         const [l] = ents();
@@ -421,13 +438,13 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         click(15, 22.5);
         click(30, 25);
         click(10, 0, { ...NO, shift: true });
-        cmd('da');
+        cmd('d'); // Smart dimension
         const c = ed.drawing.constraints().at(-1);
         expect(c?.type).toBe('pldist');
         expect(c?.type === 'pldist' ? [c.p, c.l] : []).toEqual([line(l3 ?? 0).e.p2, l1]);
     });
 
-    it('distance on picks: two points, a line (Enter = length), two lines, a circle, an arc', () => {
+    it('smart dimension D on picks: two points, a line (Enter = length), two lines, a circle, an arc', () => {
         cmd('li', '0,0', '40,0', '', '');
         cmd('li', '0,10', '40,10', '', '');
         cmd('ci', '100,0', '20');
@@ -438,7 +455,7 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         ed.escape();
         // Each dimension opens its value editor and ends the tool (Escape closes the editor).
         const da = (...pts: [number, number][]): void => {
-            cmd('da');
+            cmd('d');
             for (const [x, y] of pts) click(x, y);
         };
         da([20, 0]);
@@ -453,6 +470,42 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         da([200 + 30 * Math.SQRT1_2, 30 * Math.SQRT1_2]); // Arc (away from its nodes): radius
         ed.escape();
         expect(ed.drawing.constraints().map((c) => c.type)).toEqual(['dist', 'dist', 'lldist', 'dia', 'rad']);
+        // Two lines at an angle: angle.
+        cmd('li', '300,0', '340,0', '', '');
+        cmd('li', '300,50', '340,90', '', '');
+        da([320, 0], [320, 70]);
+        ed.escape();
+        expect(ed.drawing.constraints().at(-1)?.type).toBe('ang');
+    });
+
+    it('forced types: DA only takes points or a line (no circle); DH a horizontal distance', () => {
+        cmd('ci', '100,0', '20');
+        ed.escape();
+        cmd('da');
+        click(80, 0); // A circle is not a pick for DA
+        expect(ed.drawing.constraints()).toHaveLength(0);
+        expect(ed.tool?.id).toBe('da');
+        ed.escape();
+        cmd('li', '0,0', '40,30', '', '');
+        cmd('dh');
+        click(20, 15);
+        expect(ed.drawing.constraints().at(-1)).toMatchObject({ type: 'hdist', expr: '40' });
+    });
+
+    it('on the canvas D shows the D list with D itself; Enter or Space runs the smart dimension', () => {
+        ed.typeOnCanvas('d');
+        expect(ed.keyHints()[0]).toEqual({ code: 'd', label: 'Smart dimension (Enter)' });
+        expect(ed.tool).toBeNull();
+        ed.enter();
+        expect(ed.tool?.id).toBe('d');
+        ed.escape();
+        ed.typeOnCanvas('d');
+        expect(ed.runPendingKeys()).toBe(true); // Space
+        expect(ed.tool?.id).toBe('d');
+        ed.escape();
+        ed.typeOnCanvas('d');
+        ed.typeOnCanvas('h');
+        expect(ed.tool?.id).toBe('dh');
     });
 });
 

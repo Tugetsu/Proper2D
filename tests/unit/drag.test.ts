@@ -21,15 +21,16 @@ beforeEach(() => {
     ed.view.cx = 0;
     ed.view.cy = 0;
     ed.solve.auto = { coincident: true, on: false, mid: false, hv: false };
+    ed.setSnapMode('free'); // Drag mechanics; snapping while dragging has its own tests
 });
 
 const cmd = (...lines: string[]): void => { for (const l of lines) ed.submit(l); };
-function drag(from: Pt, to: Pt, steps = 4, end = true): void {
+function drag(from: Pt, to: Pt, steps = 4, end = true, mods: Mods = NO): void {
     const a = ed.view.toScreen(from), b = ed.view.toScreen(to);
-    ed.pointerMove(a.x, a.y);
-    ed.pointerDown(a.x, a.y, 0, NO);
-    for (let i = 1; i <= steps; i++) ed.pointerMove(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
-    if (end) ed.pointerUp(b.x, b.y, 0, NO);
+    ed.pointerMove(a.x, a.y, mods);
+    ed.pointerDown(a.x, a.y, 0, mods);
+    for (let i = 1; i <= steps; i++) ed.pointerMove(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps, mods);
+    if (end) ed.pointerUp(b.x, b.y, 0, mods);
 }
 const ents = (): Id[] => [...ed.drawing.entityIds()];
 const pt = (id: Id): Pt => {
@@ -164,3 +165,41 @@ describe('drag', () => {
 function lastErrorText(): string {
     return [...ed.messages].reverse().find((m) => m.level === 'error')?.text ?? '';
 }
+
+describe('snapping while dragging (owner 2026-12-13)', () => {
+    const CTRL: Mods = { shift: false, ctrl: true, alt: false };
+    beforeEach(() => { ed.setSnapMode('auto'); });
+
+    it('a dragged node snaps to an end point of other geometry; Ctrl turns snapping off', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        cmd('li', '60,23', '90,23', '', '');
+        const [l1] = ents();
+        ed.setSelection([l1 ?? 0]);
+        drag({ x: 40, y: 0 }, { x: 57, y: 21 }); // 3.6 px from (60, 23)
+        expect(lineEnds(l1 ?? 0)[1]).toMatchObject({ x: 60, y: 23 });
+        expect(ed.snapped).toBeNull(); // Marker gone after the drag
+        ed.drawing.undo();
+        ed.setSelection([l1 ?? 0]);
+        drag({ x: 40, y: 0 }, { x: 57, y: 21 }, 4, true, CTRL);
+        expect(lineEnds(l1 ?? 0)[1]).toMatchObject({ x: 57, y: 21 });
+    });
+
+    it('moving the selection snaps the grabbed point (the moved line is no target)', () => {
+        cmd('li', '0,0', '20,0', '', '');
+        cmd('li', '100,37', '120,37', '', '');
+        const [l1] = ents();
+        ed.setSelection([l1 ?? 0]);
+        ed.view.scale = 4; // The line's own end points are 40 px from the press: not the anchor
+        drag({ x: 10, y: 0 }, { x: 99, y: 38 }); // Grabbed at its middle; (100, 37) is 6 px away
+        expect(lineEnds(l1 ?? 0)[0]).toMatchObject({ x: 90, y: 37 });
+        expect(lineEnds(l1 ?? 0)[1]).toMatchObject({ x: 110, y: 37 });
+    });
+
+    it('a dragged node snaps to the grid in empty space', () => {
+        cmd('li', '0,0', '40,0', '', '');
+        const [l1] = ents();
+        ed.setSelection([l1 ?? 0]);
+        drag({ x: 40, y: 0 }, { x: 52, y: 18 });
+        expect(lineEnds(l1 ?? 0)[1]).toMatchObject({ x: 50, y: 20 });
+    });
+});

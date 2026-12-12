@@ -64,7 +64,7 @@ export const isCorner = (h: HandleId): boolean => h === 'nw' || h === 'ne' || h 
 
 export interface Mods {
     shift: boolean; // Scale: keep aspect ratio; rotate: snap to 15 degrees
-    ctrl: boolean; // Scale / rotate around the box center
+    alt: boolean; // Scale / rotate around the box center (Ctrl turns snapping off, owner 2026-12-13)
 }
 
 // Transform for dragging `h` from world point `from` to `to`. Null when it does not
@@ -73,7 +73,7 @@ export function dragTransform(b: Box, mode: BoxMode, h: HandleId, center: Pt, fr
     if (h === 'center') return null;
     const boxC = { x: cx(b), y: cy(b) };
     if (mode === 'scale') {
-        const anchor = m.ctrl ? boxC : handlePos(b, OPPOSITE[h], center);
+        const anchor = m.alt ? boxC : handlePos(b, OPPOSITE[h], center);
         const hp = handlePos(b, h, center);
         const moveX = h !== 'n' && h !== 's', moveY = h !== 'e' && h !== 'w';
         const span = (a: number, p: number): number | null => (Math.abs(p - a) < 1e-12 ? null : p - a);
@@ -89,7 +89,7 @@ export function dragTransform(b: Box, mode: BoxMode, h: HandleId, center: Pt, fr
         if (Math.abs(sx) < 1e-9 || Math.abs(sy) < 1e-9) return null;
         return scale(sx, sy, anchor);
     }
-    const c = m.ctrl ? boxC : center;
+    const c = m.alt ? boxC : center;
     if (isCorner(h)) {
         let a = Math.atan2(to.y - c.y, to.x - c.x) - Math.atan2(from.y - c.y, from.x - c.x);
         if (m.shift) a = Math.round(a / ROTATE_SNAP) * ROTATE_SNAP;

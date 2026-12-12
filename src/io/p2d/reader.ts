@@ -85,7 +85,7 @@ function lineweight(v: unknown, where: string): Lineweight {
 
 const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', 'visible', 'frozen', 'locked', 'export',
     'construction'];
-const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'construction', 'locked'];
+const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'ltscale', 'construction', 'locked'];
 const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
 };
@@ -102,6 +102,12 @@ function readSegs(o: Obj, where: string): PolySeg[] {
         onlyKeys(g, ['id', 'k', 'c', 'ccw'], w);
         return { id: id(g, 'id', w), k: 'arc', c: id(g, 'c', w), ccw: bool(g, 'ccw', w) };
     });
+}
+
+function positive(o: Obj, k: string, where: string): number {
+    const v = num(o, k, where);
+    if (!(v > 0)) fail(where, `"${k}" must be > 0`);
+    return v;
 }
 
 function idList(o: Obj, k: string, where: string): number[] {
@@ -144,6 +150,7 @@ function readEntity(o: Obj, where: string): Entity {
         color: 'color' in o ? color(o['color'], where) : 'bylayer',
         linetype: 'linetype' in o ? linetype(str(o, 'linetype', where), where, true) : 'bylayer',
         lineweight: 'lineweight' in o ? lineweight(o['lineweight'], where) : 'bylayer' as Lineweight,
+        ltscale: 'ltscale' in o ? positive(o, 'ltscale', where) : 1,
         construction: 'construction' in o ? bool(o, 'construction', where) : false,
         locked: 'locked' in o ? bool(o, 'locked', where) : false,
     };
@@ -228,12 +235,13 @@ export function validate(f: RawFile): DrawingData {
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
-    onlyKeys(so, ['precision', 'grid', 'currentLayer'], 'settings');
+    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale'], 'settings');
     const precision = num(so, 'precision', 'settings');
     if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
     const grid = num(so, 'grid', 'settings');
     if (grid < 0) fail('settings', '"grid" must be >= 0');
-    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings') };
+    const ltscale = 'ltscale' in so ? positive(so, 'ltscale', 'settings') : 1;
+    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale };
 
     const layers = arr(f, 'layers', 'file').map((o, i) => readLayer(o, `layers[${i}]`));
     const params: Param[] = arr(f, 'params', 'file').map((o, i) => {

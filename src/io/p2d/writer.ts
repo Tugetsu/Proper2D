@@ -55,6 +55,7 @@ function entityRec(e: Readonly<Entity>): Val {
     if (e.color !== DEFAULT_ATTRS.color) r['color'] = e.color;
     if (e.linetype !== DEFAULT_ATTRS.linetype) r['linetype'] = e.linetype;
     if (e.lineweight !== DEFAULT_ATTRS.lineweight) r['lineweight'] = e.lineweight;
+    if (e.ltscale !== DEFAULT_ATTRS.ltscale) r['ltscale'] = e.ltscale;
     if (e.construction) r['construction'] = true;
     if (e.locked) r['locked'] = true;
     return r;
@@ -86,7 +87,8 @@ export function writeP2d(d: Drawing): string {
         fmtString('format') + ': ' + fmtString(P2D_FORMAT),
         fmtString('version') + ': ' + String(P2D_VERSION),
         fmtString('units') + ': ' + fmtString('mm'),
-        fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer }),
+        fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer,
+            ltscale: s.ltscale }),
         arrayBlock('layers', [...d.layers.values()].sort((a, b) => a.id - b.id).map(layerRec)),
         arrayBlock('params', d.params.map((p) => ({ name: p.name, expr: p.expr }))),
         arrayBlock('points', [...d.points.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),

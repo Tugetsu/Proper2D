@@ -15,6 +15,7 @@ import { answerDialog, currentDialog } from '../../src/ui/dialog';
 const NO: Mods = { shift: false, ctrl: false, alt: false };
 const SHIFT: Mods = { shift: true, ctrl: false, alt: false };
 const CTRL: Mods = { shift: false, ctrl: true, alt: false };
+const ALT: Mods = { shift: false, ctrl: false, alt: true };
 
 let solver: Solver;
 beforeAll(async () => { solver = new Solver(await loadPlaneGcs()); });
@@ -390,8 +391,27 @@ describe('selection box handles (SPEC 6)', () => {
     }
     const by = (p: Pt, dx: number, dy: number): Pt => ({ x: p.x + dx, y: p.y - dy }); // World mm at scale 1
 
-    it('8 scale handles: a corner scales from the opposite corner, Shift keeps the aspect, Ctrl about the center', async () => {
+    it('a scale handle snaps: the corner lands on a point; Ctrl turns snapping off (owner 2026-12-13)', async () => {
+        const sq = square();
+        line(30, 25, 50, 25); // Its end (30, 25) is the snap target
+        ed.setSelection(sq);
+        const ne = handle('ne');
+        dragScreen(ne, by(ne, 9, 4)); // Corner (20, 20) dragged to (29, 24): 1.4 px from (30, 25)
+        await settle();
+        expect(ed.xf.selectionBox()).toEqual({ minX: 0, minY: 0, maxX: 30, maxY: 25 });
+        ed.drawing.undo();
+        ed.setSelection(sq);
+        const ne2 = handle('ne');
+        dragScreen(ne2, by(ne2, 9, 4), { shift: false, ctrl: true, alt: false });
+        await settle();
+        const b = ed.xf.selectionBox();
+        expect(b?.maxX).toBeCloseTo(29, 9);
+        expect(b?.maxY).toBeCloseTo(24, 9);
+    });
+
+    it('8 scale handles: a corner scales from the opposite corner, Shift keeps the aspect, Alt about the center', async () => {
         square();
+        ed.setSnapMode('free'); // Exact handle mechanics; snapping has its own test
         ed.runCommand('ta');
         expect(ed.boxView()?.handles).toHaveLength(8);
         const ne = handle('ne');
@@ -406,7 +426,7 @@ describe('selection box handles (SPEC 6)', () => {
         expect(b.minY).toBeCloseTo(-15, 9);
         expect(b.maxY).toBeCloseTo(45, 9); // Aspect kept
         const n = handle('n');
-        dragScreen(n, by(n, 0, 30), CTRL); // About the center y = 15: height 60 -> 120
+        dragScreen(n, by(n, 0, 30), ALT); // About the center y = 15: height 60 -> 120 (Alt since 2026-12-13)
         await settle();
         expect(box().minY).toBeCloseTo(-45, 9);
         expect(box().maxY).toBeCloseTo(75, 9);
@@ -441,6 +461,7 @@ describe('selection box handles (SPEC 6)', () => {
 
     it('a side handle in rotate mode skews; a drag inside the box moves the selection', async () => {
         const sq = square();
+        ed.setSnapMode('free'); // Exact handle mechanics; snapping has its own test
         ed.runCommand('ta');
         click(10, 0); // Second click on the selection
         expect(ed.boxMode).toBe('rotate');

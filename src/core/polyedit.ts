@@ -123,8 +123,8 @@ export function explodePolylines(tx: Tx, ids: Iterable<Id>): Id[] {
         });
         tx.removeEntityRecords([id]);
         const attrs = {
-            layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight,
-                construction: e.construction,
+            layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, ltscale: e.ltscale,
+            construction: e.construction,
             locked: e.locked,
         };
         const made: Id[] = [];
@@ -274,7 +274,7 @@ export function joinEntities(tx: Tx, ids: Iterable<Id>): JoinReport {
         tx.removeEntityRecords(oldIds);
         const pid = tx.addEntity({
             type: 'polyline', v, segs, closed, layer: first.layer, color: first.color, linetype: first.linetype,
-            lineweight: first.lineweight, construction: first.construction,
+            lineweight: first.lineweight, ltscale: first.ltscale, construction: first.construction,
         });
         for (const f of fixes) tx.replaceConstraint(f.id, { type: 'fixent', e: pid });
         rep.polylines.push(pid);

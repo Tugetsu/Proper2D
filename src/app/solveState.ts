@@ -263,7 +263,10 @@ export class SolveState {
             this.setFlash(ids, now);
             throw new SolveRejected('Change refused: ' + (a.errors[0] ?? 'the constraints cannot be solved'), ids);
         }
-        const red = newRedundant(a);
+        // Pinned points (a transform, a typed vertex) are held only for this solve: they can
+        // make satisfied constraints look redundant (5 corners pinned on one circle).
+        // Redundancy is judged after the solve, without the pins.
+        const red = pins ? [] : newRedundant(a);
         if (red.length) {
             this.setFlash(red, now);
             throw new SolveRejected('Change refused: redundant constraint' + (red.length > 1 ? 's ' : ' ') + red.join(', ') +
@@ -281,7 +284,19 @@ export class SolveState {
             }
         }
         // A pinned solve is not the drawing's normal analysis: the next refresh redoes it.
-        if (!pins) this.solver.adopt(d, values(), a);
+        if (!pins) {
+            this.solver.adopt(d, values(), a);
+            return;
+        }
+        const after = this.solver.analyze(d, values());
+        const red2 = after.ok ? newRedundant(after) : [];
+        if (!after.ok || red2.length) {
+            const ids = after.ok ? red2 : [...after.conflicting];
+            this.setFlash(ids, now);
+            throw new SolveRejected('Change refused: ' + (after.ok ? 'redundant constraint' + (ids.length > 1 ? 's ' : ' ')
+                + ids.join(', ') + ' (the geometry is already determined)' : after.errors[0] ?? 'the constraints cannot be solved'),
+            ids);
+        }
     }
 }
 

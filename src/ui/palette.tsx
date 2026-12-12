@@ -23,7 +23,7 @@ export const CATEGORIES: Category[] = [
     { id: 'shape', label: 'Shape', tools: ['re', 'rs', 'r3', 'pg1', 'pg2', 'pg3', 'pg4', 'pt'] },
     { id: 'text', label: 'Text', tools: [] },
     { id: 'image', label: 'Image', tools: [] },
-    { id: 'dimension', label: 'Dimension', tools: ['da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
+    { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx'] },
     { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
         'ay', 'ac', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',

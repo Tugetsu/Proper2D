@@ -7,7 +7,7 @@ import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
 import { partStart, type PathPart, type Shape } from '../core/geom';
-import { linetypeDef, patternLength } from '../core/linetypes';
+import { linetypeDef } from '../core/linetypes';
 import { entityPointIds, segView, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
@@ -40,7 +40,7 @@ export const COLORS = {
 } as const;
 
 const CONSTRUCTION_DASH = [6, 4];
-const MIN_DASH_PX = 2; // Patterns shorter than this on screen are drawn solid
+const MIN_DASH_PX = 3; // Shortest dash / gap on screen: a zoomed-out pattern grows to this (never solid)
 
 function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
     switch (s.k) {
@@ -96,11 +96,15 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
     }
 }
 
-function dashFor(linetype: string, scale: number): number[] {
+// Canvas dash list for a linetype; `scale` is px per pattern mm (view scale x drawing
+// and entity linetype scale). Zoomed out, the pattern keeps its shortest dash or gap at
+// MIN_DASH_PX instead of turning solid (owner decision 2026-12-13).
+export function dashFor(linetype: string, scale: number): number[] {
     const def = linetypeDef(linetype);
     if (!def || def.pattern.length === 0) return [];
-    if (patternLength(def.pattern) * scale < MIN_DASH_PX * def.pattern.length) return [];
-    return def.pattern.map((x) => (x === 0 ? 1 : Math.abs(x) * scale));
+    const parts = def.pattern.filter((x) => x !== 0).map((x) => Math.abs(x));
+    const f = Math.max(scale, MIN_DASH_PX / Math.min(...parts));
+    return def.pattern.map((x) => (x === 0 ? 1 : Math.abs(x) * f));
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
@@ -389,7 +393,8 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
                 : state === 'full' ? COLORS.full : effectiveColor(e, layer);
         };
         ctx.lineWidth = hov ? w + 1.5 : w;
-        ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer), v.scale));
+        ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer),
+            v.scale * d.settings.ltscale * e.ltscale));
         // A polyline's segments are solved (and colored) one by one.
         const segColors = e.type === 'polyline' && s.k === 'path'
             ? e.segs.map((_, i) => { const sv = segView(e, i); return colorOf(sv.id, entityPointIds(sv)); }) : null;

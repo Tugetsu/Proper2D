@@ -46,7 +46,9 @@ constraints and groups in one file.
 
 ### settings
 
-`{"precision": 3, "grid": 0, "currentLayer": 1}`
+`{"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1}`
+
+- `ltscale`: drawing linetype scale > 0 (DXF `$LTSCALE`); missing means 1.
 
 - `precision`: display decimals, 0..9.
 - `grid`: fixed grid spacing in mm, `0` = adaptive grid.
@@ -68,8 +70,8 @@ export, construction`.
 ### entities
 
 Key order: `id, type, layer`, the geometry keys of the type, then the attributes that
-differ from their defaults, in the order `color, linetype, lineweight, construction,
-locked`.
+differ from their defaults, in the order `color, linetype, lineweight, ltscale,
+construction, locked`.
 
 | type | Geometry keys | Notes |
 |---|---|---|
@@ -97,6 +99,7 @@ Attributes and defaults:
 | `color` | `"bylayer"` | `"bylayer"`, `"#rrggbb"`, or ACI index 1..255 |
 | `linetype` | `"bylayer"` | `"bylayer"` or a linetype name |
 | `lineweight` | `"bylayer"` | `"bylayer"` or mm >= 0 |
+| `ltscale` | `1` | linetype scale > 0 (DXF group 48); dash lengths x this x the drawing's |
 | `construction` | `false` | never exported |
 | `locked` | `false` | cannot be selected or changed |
 
@@ -154,7 +157,7 @@ by the solver until enabled again. The key is absent for enabled constraints.
     "format": "proper2d",
     "version": 1,
     "units": "mm",
-    "settings": {"precision": 3, "grid": 0, "currentLayer": 1},
+    "settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
     "layers": [
     {"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}
     ],
@@ -185,4 +188,5 @@ by the solver until enabled again. The key is absent for enabled constraints.
 
 - Version 1 (2026-12-11): layers, params, points, point/line/arc/circle entities.
   Groups added 2026-12-12 (Phase 4; the format stays open until Phase 7).
-  Polylines added 2026-12-12 (Phase 5).
+  Polylines added 2026-12-12 (Phase 5). Linetype scale (settings and entities) added
+  2026-12-13.

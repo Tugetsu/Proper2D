@@ -30,6 +30,7 @@ interface Attrs {
     layer: string;
     color: Color; // 'bylayer' | ACI | #rrggbb
     linetype: string; // 'bylayer' or known name
+    ltscale: number; // Entity linetype scale (group 48), 1 when absent
 }
 
 export type DxfEntity =
@@ -41,6 +42,7 @@ export type DxfEntity =
 
 export interface DxfData {
     insunits: number | null; // null = not in file
+    ltscale: number; // $LTSCALE (1 when absent)
     unitMm: number | null; // mm per unit, null = unknown (ask)
     layers: DxfLayer[];
     entities: DxfEntity[];
@@ -64,7 +66,8 @@ function pairs(text: string): Pair[] {
 export function parseDxf(text: string): DxfData {
     if (text.startsWith('AutoCAD Binary DXF')) throw new DxfError('Binary DXF is not supported yet');
     const ps = pairs(text);
-    const data: DxfData = { insunits: null, unitMm: null, layers: [], entities: [], unsupported: new Map(), warnings: [] };
+    const data: DxfData = { insunits: null, ltscale: 1, unitMm: null, layers: [], entities: [], unsupported: new Map(),
+        warnings: [] };
     let i = 0;
     const at = (k: number): Pair | undefined => ps[k];
     let section = '';
@@ -83,6 +86,12 @@ export function parseDxf(text: string): DxfData {
             continue;
         }
         if (code === 0 && val === 'EOF') break;
+        if (section === 'HEADER' && code === 9 && val === '$LTSCALE') {
+            const v = parseFloat(at(i + 1)?.[1] ?? '');
+            if (v > 0) data.ltscale = v;
+            i += 2;
+            continue;
+        }
         if (section === 'HEADER' && code === 9 && val === '$INSUNITS') {
             const v = parseInt(at(i + 1)?.[1] ?? '', 10);
             data.insunits = Number.isNaN(v) ? null : v;
@@ -143,9 +152,13 @@ function readLayer(body: Pair[]): DxfLayer {
 }
 
 function readAttrs(body: Pair[], data: DxfData): Attrs {
-    let layer = '0', color: Color = 'bylayer', linetype = 'bylayer';
+    let layer = '0', color: Color = 'bylayer', linetype = 'bylayer', ltscale = 1;
     for (const [c, v] of body) {
         if (c === 8) layer = v;
+        else if (c === 48) {
+            const k = parseFloat(v);
+            if (k > 0) ltscale = k;
+        }
         else if (c === 62) {
             const n = parseInt(v, 10);
             if (n >= 1 && n <= 255) color = n;
@@ -161,7 +174,7 @@ function readAttrs(body: Pair[], data: DxfData): Attrs {
             }
         }
     }
-    return { layer, color, linetype };
+    return { layer, color, linetype, ltscale };
 }
 
 // Extrusion (0,0,-1) mirrors the OCS X axis: x and the bulge sign flip.
@@ -314,7 +327,10 @@ export function importDxf(d: Drawing, data: DxfData, scale: number): { report: I
                 report.skipped++;
                 continue;
             }
-            tx.updateEntity(id, { layer: layerFor(e.layer), color: e.color, linetype: e.linetype });
+            // The file's $LTSCALE times the entity's scale, relative to this drawing's scale:
+            // the dashes look as they did in the file.
+            const lts = e.ltscale * data.ltscale / d.settings.ltscale;
+            tx.updateEntity(id, { layer: layerFor(e.layer), color: e.color, linetype: e.linetype, ltscale: lts });
             ids.push(id);
             report.entities++;
         }

@@ -141,6 +141,10 @@ export function App({ ed, actions, solver }: Props) {
                     return;
                 case ' ':
                     e.preventDefault();
+                    if (ed.runPendingKeys()) {
+                        ed.changed();
+                        return;
+                    }
                     ed.setSpace(true);
                     return;
                 default:

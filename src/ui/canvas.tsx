@@ -9,11 +9,14 @@ import { render } from '../render/renderer';
 const READOUT_OFFSET = 16;
 
 // Inline value editor at a dimension label (SPEC 7.2): Enter applies, Escape closes;
-// a refused value keeps the editor open with the text.
+// a refused value keeps the editor open with the text. "Measure only" makes the
+// dimension show its value in parentheses without constraining (owner 2026-12-13).
 function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     const c = ed.drawing.constraint(id);
     const [text, setText] = useState(c && isDim(c) ? c.expr : '');
+    const [measure, setMeasure] = useState(c && isDim(c) ? !c.driving : false);
     const input = useRef<HTMLInputElement>(null);
+    const box = useRef<HTMLDivElement>(null);
     useEffect(() => {
         input.current?.focus();
         input.current?.select();
@@ -25,21 +28,40 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
         ed.editingDim = null;
         ed.changed();
     };
+    const apply = (): void => {
+        if (ed.setDimExpr(id, text, measure)) close(); else ed.changed();
+    };
+    const keys = (e: KeyboardEvent): void => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            apply();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+        }
+    };
     return (
-        <input ref={input} class="dim-editor" data-testid="dim-editor" aria-label="Dimension value" value={text}
-            style={{ left: pos.x + 'px', top: pos.y + 'px' }}
-            onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
-            onBlur={close}
-            onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (ed.setDimExpr(id, text)) close(); else ed.changed();
-                } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    close();
-                }
-            }} />
+        <div ref={box} class="dim-editor-box" style={{ left: pos.x + 'px', top: pos.y + 'px' }}
+            onFocusOut={(e) => {
+                // Moving between the value and the checkbox keeps the editor open.
+                const to = e.relatedTarget as Node | null;
+                if (!to || !box.current?.contains(to)) close();
+            }}>
+            <input ref={input} class="dim-editor" data-testid="dim-editor" aria-label="Dimension value" value={text}
+                disabled={measure}
+                onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
+                onKeyDown={keys} />
+            <label class="dim-measure" title="Show the value in parentheses without constraining">
+                <input type="checkbox" data-testid="dim-measure" checked={measure} onKeyDown={keys}
+                    onChange={(e) => {
+                        const on = (e.target as HTMLInputElement).checked;
+                        setMeasure(on);
+                        if (!on) setTimeout(() => input.current?.focus(), 0);
+                    }} />
+                Measure only
+            </label>
+        </div>
     );
 }
 
