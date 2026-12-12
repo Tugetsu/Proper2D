@@ -13,9 +13,9 @@ export interface Category {
 
 export const CATEGORIES: Category[] = [
     { id: 'point', label: 'Point', tools: ['po'] },
-    { id: 'line', label: 'Line', tools: ['li', 'lh', 'lv', 'la'] },
-    { id: 'arc', label: 'Arc', tools: ['ar', 'a3'] },
-    { id: 'circle', label: 'Circle', tools: ['ci', 'cr', 'ca', 'c2', 'c3'] },
+    { id: 'line', label: 'Line', tools: ['li', 'lh', 'lv', 'la', 'lb', 'lp', 'lg', 'lt1', 'lt2', 'ln', 'lr', 'lo'] },
+    { id: 'arc', label: 'Arc', tools: ['ar', 'a3', 'ad', 'a2', 'al', 'ah', 'ao', 'ag', 'an', 'at'] },
+    { id: 'circle', label: 'Circle', tools: ['ci', 'cr', 'ca', 'c2', 'c3', 'cd', 'cc', 'cg', 'ct1', 'ctp', 'ct2', 'ctr', 'ct3'] },
     { id: 'ellipse', label: 'Ellipse', tools: [] },
     { id: 'spline', label: 'Spline / Bezier', tools: [] },
     { id: 'polyline', label: 'Polyline', tools: ['py', 'oc', 'og', 'xp', 'oa', 'op', 'od', 'ob', 'ot', 'or', 'ox',

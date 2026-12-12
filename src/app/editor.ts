@@ -47,6 +47,7 @@ import {
 } from '../tools/cut';
 import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
 import { PaintTool } from '../tools/paint';
+import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
 import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
@@ -1699,6 +1700,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('rn', 'modify', () => new RoundTool(this));
         tool('ch', 'modify', () => new ChamferTool(this));
         tool('pi', 'modify', () => new PaintTool(this));
+        for (const { cat, spec } of CONSTRUCT_SPECS) tool(spec.id, cat, () => new ConstructTool(this, spec));
         add('mf', 'Bring to front', () => { this.drawOrder(true); });
         add('mb', 'Send to back', () => { this.drawOrder(false); });
         add('md', 'Detect duplicates', () => {

@@ -344,6 +344,15 @@ Append-only. Format: date - question - decision - reason.
   start of the drawing's entity order (kept in the file). MD selects entities that repeat
   an earlier one (same geometry, also reversed); MZ selects zero-length ones; both work on
   the selection or, without one, on everything; Delete then removes them - Claude.
+- 2026-12-13 - Line, arc and circle variants (Phase 6) - they draw plain geometry (no
+  constraints, like QCAD; the usual auto H/V still applies). When several solutions exist
+  (tangents, circles through points, Apollonius CT3) the one whose outline is nearest the
+  cursor is previewed and a click draws it; a single solution is drawn at once. Tangent
+  circles are solved numerically (every touching variant, Newton from several starts).
+  LN is a line of the given length centered on the picked point, orthogonal to a line or
+  tangent to a circle; LO goes from a point to its foot on a line; LR starts at the picked
+  point on the line. Arc concentric with distance uses the code AO because AC is the
+  circular array since Phase 4 - Claude.
 
 ## To verify before use
 
