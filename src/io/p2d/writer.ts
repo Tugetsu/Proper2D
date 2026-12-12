@@ -87,7 +87,7 @@ export function writeP2d(d: Drawing): string {
         arrayBlock('points', [...d.points.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),
         arrayBlock('entities', [...d.entities()].map(entityRec)),
         arrayBlock('constraints', d.constraints().map(constraintRec)),
-        arrayBlock('groups', []),
+        arrayBlock('groups', d.groups().map((g) => ({ id: g.id, name: g.name, members: [...g.members] }))),
         arrayBlock('parts', []),
         arrayBlock('images', []),
     ];

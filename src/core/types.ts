@@ -75,6 +75,14 @@ export interface Layer {
     construction: boolean;
 }
 
+// Group (SPEC 10): members are entity ids or group ids (nested groups). Each entity
+// and group belongs to at most one group; a group has at least one member.
+export interface Group {
+    id: Id;
+    name: string;
+    members: Id[];
+}
+
 export interface Param {
     name: string;
     expr: string;

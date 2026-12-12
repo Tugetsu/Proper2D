@@ -58,3 +58,11 @@ export const LLDIST_PARALLEL_ANGLE = 1 * Math.PI / 180;
 // Solved values closer than this to the stored ones are not written back (keeps undo
 // entries small and avoids float noise churn).
 export const SOLVE_WRITE_EQ = 1e-12;
+
+// Transform classification (unitless matrix entries): rotation/mirror detection, axis
+// alignment, identity.
+export const TRANSFORM_EPS = 1e-9;
+
+// A constraint between fixed points is broken when solving it alone (points free) moves
+// a point farther than this (mm).
+export const FROZEN_EQ = 1e-7;

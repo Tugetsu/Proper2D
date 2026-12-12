@@ -219,7 +219,8 @@ export class SolveState {
         if (!this.solver) return;
         const before = this.analysis?.redundant ?? new Set<Id>();
         const values = (): ReadonlyMap<string, number> => evalParams(d.params).values;
-        let a = this.solver.analyze(d, values());
+        const pins = opts.pin?.length ? new Set(opts.pin) : undefined;
+        let a = this.solver.analyze(d, values(), pins);
         const newRedundant = (x: Analysis): Id[] => [...x.redundant].filter((id) => !before.has(id));
         // Auto-constraints that conflict or are redundant are dropped, not reported.
         for (let pass = 0; pass < 2 && autoIds.length && (!a.ok || newRedundant(a).length); pass++) {
@@ -270,7 +271,8 @@ export class SolveState {
                 if (e?.type === 'circle' && Math.abs(e.r - r) > SOLVE_WRITE_EQ) tx.updateEntity(id, { r });
             }
         }
-        this.solver.adopt(d, values(), a);
+        // A pinned solve is not the drawing's normal analysis: the next refresh redoes it.
+        if (!pins) this.solver.adopt(d, values(), a);
     }
 }
 

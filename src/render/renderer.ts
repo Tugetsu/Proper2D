@@ -1,6 +1,7 @@
 // Canvas 2D renderer. Reads the editor state; owns no state.
 
 import type { Editor } from '../app/editor';
+import { HANDLE_PX, handleOffset, isCorner } from '../app/transformBox';
 import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
@@ -33,6 +34,8 @@ export const COLORS = {
     conflict: '#ff4b4b',
     redundant: '#ffa040',
     pick: 'rgba(255,176,0,0.6)', // Picked by a constraint tool
+    selBox: '#3d7bd9', // Selection box and its handles (SPEC 6)
+    selBoxFill: '#0b1a33',
 } as const;
 
 const CONSTRUCTION_DASH = [6, 4];
@@ -191,6 +194,63 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
     ctx.stroke();
 }
 
+const DIMMED_ALPHA = 0.3;
+const SEL_BOX_PAD_PX = 4;
+
+// Selection box (dashed), its 8 handles (squares: scale; rotate mode: circles at the
+// corners, diamonds at the sides, and the rotation center) and a handle-drag preview.
+function drawSelectionBox(ctx: CanvasRenderingContext2D, ed: Editor): void {
+    const v = ed.view;
+    const pv = ed.xdragShapes();
+    if (pv.length) {
+        ctx.strokeStyle = COLORS.preview;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        for (const s of pv) tracePath(ctx, v, s);
+        ctx.stroke();
+    }
+    const bv = ed.boxView();
+    if (!bv) return;
+    const a = v.toScreen({ x: bv.box.minX, y: bv.box.maxY }), b = v.toScreen({ x: bv.box.maxX, y: bv.box.minY });
+    ctx.strokeStyle = COLORS.selBox;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    // Drawn a few pixels outside, so it never covers the geometry (a flat box lies on its line).
+    const pad = SEL_BOX_PAD_PX;
+    ctx.strokeRect(Math.round(a.x) - pad + 0.5, Math.round(a.y) - pad + 0.5, Math.round(b.x - a.x) + 2 * pad,
+        Math.round(b.y - a.y) + 2 * pad);
+    ctx.setLineDash([]);
+    const r = HANDLE_PX;
+    for (const h of bv.handles) {
+        const sp = v.toScreen(h.p);
+        const [ox, oy] = handleOffset(h.id);
+        const x = Math.round(sp.x + ox) + 0.5, y = Math.round(sp.y + oy) + 0.5;
+        ctx.fillStyle = COLORS.selBoxFill;
+        ctx.strokeStyle = COLORS.selBox;
+        ctx.beginPath();
+        if (h.id === 'center') {
+            ctx.arc(x, y, r, 0, 2 * Math.PI);
+            ctx.moveTo(x - r - 4, y);
+            ctx.lineTo(x + r + 4, y);
+            ctx.moveTo(x, y - r - 4);
+            ctx.lineTo(x, y + r + 4);
+        } else if (bv.mode === 'scale') {
+            ctx.rect(x - r, y - r, 2 * r, 2 * r);
+        } else if (isCorner(h.id)) {
+            ctx.arc(x, y, r, 0, 2 * Math.PI); // Rotate
+        } else {
+            ctx.moveTo(x, y - r - 1); // Skew
+            ctx.lineTo(x + r + 1, y);
+            ctx.lineTo(x, y + r + 1);
+            ctx.lineTo(x - r - 1, y);
+            ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+    }
+}
+
 export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, now = Date.now()): void {
     const v = ed.view;
     const d = ed.drawing;
@@ -220,6 +280,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         const s = entityShape(d, e);
         const sel = ed.selection.has(e.id);
         const hov = ed.hover === e.id;
+        ctx.globalAlpha = ed.isDimmed(e.id) ? DIMMED_ALPHA : 1; // Outside the group being edited
         const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
         if (pickedEnts.has(e.id)) {
             ctx.beginPath();
@@ -248,6 +309,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer), v.scale));
         ctx.stroke();
     }
+    ctx.globalAlpha = 1;
     for (const pid of picked.points) {
         const p = d.point(pid);
         if (p) nodes.push(p);
@@ -288,6 +350,8 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.stroke();
         if (ed.snapped) drawSnapMarker(ctx, v.toScreen(ed.snapped.p), ed.snapped.type);
     }
+
+    drawSelectionBox(ctx, ed);
 
     if (ed.boxDrag) {
         const a = ed.boxDrag.startScreen, b = ed.boxDrag.endScreen;

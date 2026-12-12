@@ -99,18 +99,18 @@ Files
 
 ## Phase 4 - Transform and groups (LightBurn style)
 
-- [ ] Selection box with 8 scale handles and move; second click toggles rotate/skew
+- [x] Selection box with 8 scale handles and move; second click toggles rotate/skew
       handles; movable rotation center; Shift/Ctrl modifiers (SPEC 6)
-- [ ] Transform bar: X, Y, W, H, lock aspect, angle, 3x3 anchor, rotate +-90,
+- [x] Transform bar: X, Y, W, H, lock aspect, angle, 3x3 anchor, rotate +-90,
       mirror H/V; expressions accepted
-- [ ] Arrow-key nudge (step setting, Shift = 10x)
-- [ ] Group Ctrl+G / ungroup Ctrl+Shift+G, nested groups, edit inside group (double-click)
-- [ ] Align (6 modes) and distribute (H/V); grid array and circular array
-- [ ] QCAD modify tools: Move/Copy MV (with copy count), Rotate RO, Scale SZ, Mirror MI,
+- [x] Arrow-key nudge (step setting, Shift = 10x)
+- [x] Group Ctrl+G / ungroup Ctrl+Shift+G, nested groups, edit inside group (double-click)
+- [x] Align (6 modes) and distribute (H/V); grid array and circular array
+- [x] QCAD modify tools: Move/Copy MV (with copy count), Rotate RO, Scale SZ, Mirror MI,
       Flip horizontal FH, Flip vertical FV, Move and rotate MR, Rotate two R2,
       Align reference points AE, Align MA; quick modify (arrow nudge, F5/F6 rotate)
-- [ ] Constraint policy under transforms (SPEC 6) with dialogs; tests for each rule
-- [ ] Selection reference point snap SK (box corners, side middles, center)
+- [x] Constraint policy under transforms (SPEC 6) with dialogs; tests for each rule
+- [x] Selection reference point snap SK (box corners, side middles, center)
 
 ## Phase 5 - Polylines and shapes
 

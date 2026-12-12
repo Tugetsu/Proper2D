@@ -117,7 +117,8 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
     const modify = page.getByRole('menu', { name: 'Modify' });
-    await expect(modify.getByRole('menuitem').first()).toBeDisabled();
+    await expect(modify.getByRole('menuitem', { name: /^Move \/ copy/ })).toBeEnabled(); // Phase 4
+    await expect(modify.getByRole('menuitem', { name: /^Trim/ }).first()).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await drawMenu.waitFor({ state: 'detached' });

@@ -7,7 +7,7 @@ import { linetypeDef } from '../../core/linetypes';
 import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
-import type { Color, Entity, Layer, Lineweight, Param, SolverPoint } from '../../core/types';
+import type { Color, Entity, Group, Layer, Lineweight, Param, SolverPoint } from '../../core/types';
 import { migrate, type RawFile } from './migrations';
 import { P2D_FORMAT, P2D_VERSION } from './writer';
 
@@ -223,15 +223,26 @@ export function validate(f: RawFile): DrawingData {
     });
     const entities = arr(f, 'entities', 'file').map((o, i) => readEntity(o, `entities[${i}]`));
     const constraints = arr(f, 'constraints', 'file').map((o, i) => readConstraint(o, `constraints[${i}]`));
-    for (const k of ['groups', 'parts', 'images']) {
+    const groups: Group[] = arr(f, 'groups', 'file').map((o, i) => {
+        const w = `groups[${i}]`;
+        onlyKeys(o, ['id', 'name', 'members'], w);
+        const ms = o['members'];
+        if (!Array.isArray(ms) || ms.length === 0) fail(w, '"members" must be a non-empty array of ids');
+        const members = ms.map((m) => {
+            if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) fail(w, '"members" must hold ids');
+            return m;
+        });
+        return { id: id(o, 'id', w), name: str(o, 'name', w), members };
+    });
+    for (const k of ['parts', 'images']) {
         if (arr(f, k, 'file').length > 0) fail('file', `"${k}" is not supported in this version yet`);
     }
     const seen = new Set<number>();
-    for (const r of [...layers, ...points, ...entities, ...constraints]) {
+    for (const r of [...layers, ...points, ...entities, ...constraints, ...groups]) {
         if (seen.has(r.id)) fail('file', `duplicate id ${r.id}`);
         seen.add(r.id);
     }
-    const data = { settings, layers, params, points, entities, constraints };
+    const data = { settings, layers, params, points, entities, constraints, groups };
     try {
         new Drawing(data); // Integrity check (references, layer 0, names)
     } catch (e) {

@@ -13,6 +13,7 @@ import { RightDock } from './dock';
 import { MenuBar } from './menubar';
 import { Palette } from './palette';
 import { MainToolbar, ToolOptionsBar } from './toolbars';
+import { TransformBar } from './transformBar';
 
 interface Props {
     ed: Editor;
@@ -22,6 +23,7 @@ interface Props {
 
 const CTRL_KEYS: Record<string, string> = {
     z: 'oo', y: 'uu', c: 'cp', x: 'cut', v: 'ps', a: 'ta', s: 'save', o: 'open', n: 'new', w: 'close', q: 'quit',
+    g: 'group', d: 'duplicate',
 };
 
 // Webview keys that would reload, print, search or zoom the page. The desktop app
@@ -33,6 +35,8 @@ export function blockedDesktopKey(e: { key: string; ctrlKey: boolean; metaKey: b
     if (!ctrl) return false;
     return ['r', 'p', 'f', 'g', 'u', 'j', 'h', 't', '+', '-', '=', '0'].includes(k) || (e.shiftKey && k === 'i');
 }
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 const isDesktop = (): boolean => document.body.dataset['desktop'] === '1';
 
@@ -85,12 +89,13 @@ export function App({ ed, actions, solver }: Props) {
             // Desktop: Ctrl+W and Ctrl+Q are ours; webview reload/print/find/zoom keys are off.
             if (isDesktop() && !CTRL_KEYS[k] && blockedDesktopKey(e)) {
                 e.preventDefault();
-                return;
+                if (e.key !== 'F5') return; // F5 still turns the selection (below)
             }
             if (ctrl && !e.altKey) {
                 let id = CTRL_KEYS[k];
                 if (k === 'z' && e.shiftKey) id = 'uu';
                 if (k === 's' && e.shiftKey) id = 'saveas';
+                if (k === 'g' && e.shiftKey) id = 'ungroup';
                 // Inside text fields leave clipboard and undo keys to the browser.
                 if (isTextTarget(e.target) && ['c', 'x', 'v', 'a', 'z', 'y'].includes(k)) return;
                 if (id) {
@@ -106,6 +111,19 @@ export function App({ ed, actions, solver }: Props) {
             }
             if (isTextTarget(e.target)) return;
             if (isControlTarget(e.target) && (e.key === ' ' || e.key === 'Enter' || e.key.startsWith('Arrow'))) return;
+            // Quick modify (SPEC 6): arrows nudge the selection, F5 / F6 turn it by 90 degrees.
+            const sel = !ed.tool && ed.selection.size > 0;
+            const arrow = ARROWS[e.key];
+            if (sel && arrow && !ctrl && !e.altKey) {
+                e.preventDefault();
+                ed.nudge(arrow[0], arrow[1], e.shiftKey);
+                return;
+            }
+            if (sel && (e.key === 'F5' || e.key === 'F6') && !ctrl) {
+                e.preventDefault();
+                ed.rotateQuarter(e.key === 'F5' ? 1 : -1);
+                return;
+            }
             switch (e.key) {
                 case 'Delete':
                     e.preventDefault();
@@ -159,6 +177,7 @@ export function App({ ed, actions, solver }: Props) {
         <div class="app">
             <MenuBar ed={ed} onCommand={run} />
             <MainToolbar ed={ed} run={run} />
+            <TransformBar ed={ed} run={run} />
             <ToolOptionsBar ed={ed} />
             <div class="main">
                 <aside class="dock left" aria-label="Left dock">

@@ -205,6 +205,39 @@ Append-only. Format: date - question - decision - reason.
   embind) creates functions with `new Function` at run time and fails without it; the
   app loads no remote content, so only its own bundled code can use it. Found by the
   desktop smoke test (Claude, Phase 3).
+- 2026-12-12 - Constraints that cannot follow a transform - disabled, not deleted
+  (owner preference from Phase 2, SPEC 7.1); the dialogs say "Drop" as SPEC 6 does and
+  explain that the constraints are disabled and can be enabled again (Claude, Phase 4).
+- 2026-12-12 - Non-uniform scale or skew of circles and arcs - refused with a message,
+  since they would have to become ellipses, which arrive in a later phase (Claude,
+  Phase 4; open question below).
+- 2026-12-12 - Which constraints survive a stretch or skew - parallel, midpoint, point
+  symmetry, fix, fix entity and point on a line; all others are dropped (disabled) with
+  the "Drop N orientation constraints" question, since stretch changes angles and
+  lengths (Claude, Phase 4).
+- 2026-12-12 - F5 / F6 - F5 rotates +90 (counterclockwise), F6 -90 (clockwise), about
+  the selection box center (Claude, Phase 4).
+- 2026-12-12 - MA and AE - MA (Align) asks for one of the six align modes; AE aligns two
+  source points to two target points, optionally scaling (Claude, Phase 4).
+- 2026-12-12 - Constraints between points that do not move - now checked: a constraint
+  whose points are all fixed in a solve (pinned by a transform, or locked) is tested on
+  its own; if it is broken, the solve is rejected. Before this, such constraints were
+  silently skipped by the solver (also in Phases 2 and 3) (Claude, Phase 4).
+- 2026-12-12 - Selection box handles - drawn 12 px outside the box so they never cover
+  nodes or entity ends; a drag anywhere inside the box moves the selection (Claude,
+  Phase 4).
+- 2026-12-12 - Transform bar angle - the field shows 0 and turns the selection by the
+  typed angle about the anchor (a selection has no stored angle) (Claude, Phase 4).
+- 2026-12-12 - Copies and groups - copies made by MV / RO / arrays / Ctrl+D duplicate
+  whole groups and the constraints among the copied entities; constraints to other
+  geometry are not copied (Claude, Phase 4).
+- 2026-12-12 - Click on an entity that is already selected - toggles the scale / rotate
+  handles (SPEC 6) and keeps the selection; before Phase 4 it selected only that entity.
+  To pick one entity out of a selection, press Escape first (or Ctrl+click to remove
+  others) (Claude, Phase 4).
+- 2026-12-12 - Window selection and groups - a window takes a group only when all its
+  members are inside; a crossing selection takes it when any member is touched
+  (Claude, Phase 4).
 
 ## To verify before use
 

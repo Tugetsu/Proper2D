@@ -1,0 +1,76 @@
+// Transform bar (SPEC 3 / 6, LightBurn style): X, Y of the anchor point, W, H, lock
+// aspect, angle, 3x3 anchor picker, rotate +-90, mirror H / V. Fields take expressions;
+// Enter or leaving the field applies the value through the transform engine.
+
+import { useEffect, useState } from 'preact/hooks';
+import type { Editor } from '../app/editor';
+import type { BarField } from '../app/transformBox';
+import { fmtNum } from '../app/format';
+import { Btn } from './toolbars';
+
+function BarInput({ ed, field, label, value, title }: {
+    ed: Editor; field: BarField; label: string; value: string; title: string;
+}) {
+    const [text, setText] = useState(value);
+    const [dirty, setDirty] = useState(false); // Typed and not applied yet
+    useEffect(() => { if (!dirty) setText(value); }, [value, dirty]);
+    // Apply typed text once; afterwards the field follows the selection again.
+    const commit = (): void => {
+        if (dirty && text.trim() !== '' && !ed.applyBar(field, text)) setText(value);
+        setDirty(false);
+        ed.changed();
+    };
+    const off = value === '';
+    return (
+        <label class="opt xf-field" title={title}>{label}{' '}
+            <input data-xf={field} value={text} size={9} disabled={off}
+                onInput={(e) => { setText((e.target as HTMLInputElement).value); setDirty(true); }}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commit();
+                    } else if (e.key === 'Escape') {
+                        setDirty(false);
+                        setText(value);
+                        (e.target as HTMLInputElement).blur();
+                    }
+                }} />
+        </label>
+    );
+}
+
+const ANCHOR_TITLE = ['Top left', 'Top', 'Top right', 'Left', 'Center', 'Right', 'Bottom left', 'Bottom', 'Bottom right'];
+
+export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => void }) {
+    const v = ed.barValues();
+    const prec = ed.drawing.settings.precision;
+    const f = (n: number | undefined): string => (n === undefined ? '' : fmtNum(n, prec));
+    const none = v === null;
+    return (
+        <div class="optionsbar xfbar" aria-label="Transform bar">
+            <span class="anchor-grid" role="radiogroup" aria-label="Anchor">
+                {ANCHOR_TITLE.map((t, i) => (
+                    <button key={i} type="button" role="radio" aria-checked={ed.barAnchor === i} title={'Anchor: ' + t}
+                        data-anchor={i} class={'anchor-cell' + (ed.barAnchor === i ? ' on' : '')}
+                        onClick={() => { ed.barAnchor = i; ed.changed(); }} />
+                ))}
+            </span>
+            <BarInput ed={ed} field="x" label="X" value={f(v?.x)} title="X of the anchor point (mm)" />
+            <BarInput ed={ed} field="y" label="Y" value={f(v?.y)} title="Y of the anchor point (mm)" />
+            <BarInput ed={ed} field="w" label="W" value={f(v?.w)} title="Width (mm); scales about the anchor" />
+            <BarInput ed={ed} field="h" label="H" value={f(v?.h)} title="Height (mm); scales about the anchor" />
+            <Btn icon={ed.lockAspect ? 'lock-on' : 'lock-off'} title="Lock aspect ratio" active={ed.lockAspect}
+                testid="xf-lock" onClick={() => { ed.lockAspect = !ed.lockAspect; ed.changed(); }} />
+            <BarInput ed={ed} field="angle" label="Angle" value={none ? '' : '0'}
+                title="Rotate by this angle (degrees, counterclockwise) about the anchor" />
+            <span class="tb-sep" />
+            <Btn icon="rot-ccw" title="Rotate 90 counterclockwise (F5)" disabled={none} testid="xf-rot+"
+                onClick={() => { run('rot+'); }} />
+            <Btn icon="rot-cw" title="Rotate 90 clockwise (F6)" disabled={none} testid="xf-rot-"
+                onClick={() => { run('rot-'); }} />
+            <Btn icon="fh" title="Mirror horizontally (FH)" disabled={none} testid="xf-fh" onClick={() => { run('fh'); }} />
+            <Btn icon="fv" title="Mirror vertically (FV)" disabled={none} testid="xf-fv" onClick={() => { run('fv'); }} />
+        </div>
+    );
+}

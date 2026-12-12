@@ -83,6 +83,11 @@ button, input, select { font: inherit; color: inherit; }
     flex-wrap: wrap;
 }
 .optionsbar { min-height: 28px; gap: 12px; }
+.xfbar { gap: 8px; }
+.xf-field input:disabled { opacity: 0.4; }
+.anchor-grid { display: inline-grid; grid-template-columns: repeat(3, 8px); gap: 1px; }
+.anchor-cell { width: 8px; height: 8px; padding: 0; border: 1px solid var(--line); background: var(--bg); }
+.anchor-cell.on { background: var(--accent); border-color: var(--accent); }
 .opt-tool { color: var(--fg2); min-width: 120px; }
 .opt input, .opt select { background: var(--bg); border: 1px solid var(--line); padding: 1px 4px; }
 .tb-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }

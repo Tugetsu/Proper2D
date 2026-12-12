@@ -15,12 +15,24 @@ import { entityPointIds, type Id, type Layer, type Param, type Pt } from '../cor
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
-import { DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
+import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
+import type { Shape } from '../core/geom';
+import { IDENTITY, transformShape, type Affine } from '../core/transform';
+import {
+    AlignRefTool, CircularArrayTool, GridArrayTool, MirrorTool, MoveRotateTool, MoveTool, RotateTool, RotateTwoTool,
+    ScaleTool, type ModifyHost,
+} from '../tools/modify';
+import { ALIGN_LABEL, Transformer, type AlignMode } from './transformer';
+import {
+    anchorPoint, barTransform, dragTransform, HANDLE_HIT_PX, handleOffset, handles, isCorner, type BarField, type BoxMode, type Handle,
+    type HandleId,
+} from './transformBox';
+import { ask } from '../ui/dialog';
 import {
     Arc3PTool, ArcCPATool, Circle2PTool, Circle3PTool, CircleCPTool, CircleSizeTool, LineAngleTool, LineTool, PointTool,
     RectangleTool,
 } from '../tools/draw';
-import { CopyRefTool, PasteTool, RelZeroTool, TwoCornerTool, type ClipData } from '../tools/misc';
+import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Tool, ToolHost, ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
@@ -78,10 +90,22 @@ interface BoxDrag {
     add: boolean; // Shift held: add to selection
 }
 
-export class Editor implements ToolHost {
+const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
+
+export class Editor implements ToolHost, ModifyHost {
     drawing: Drawing;
     readonly view = new View();
     selection = new Set<Id>();
+    editGroup: Id | null = null; // Group being edited inside (double-click); others are dimmed
+    nudgeStep = 1; // Arrow-key nudge in mm (Shift: 10x)
+    alignToLast = false; // Align to the last selected object instead of the selection box
+    readonly xf: Transformer = new Transformer(this);
+    boxMode: BoxMode = 'scale'; // Selection box handles: scale, or rotate/skew (second click)
+    rotCenter: Pt | null = null; // Rotation center (null: box center)
+    lockAspect = true; // Transform bar W/H
+    barAnchor = 4; // Transform bar anchor 0..8 (row by row from top left; 4 = center)
+    xdrag: { h: HandleId; from: Pt; box: Box; center: Pt; m: Affine | null } | null = null;
+    private selSig = '';
     hover: Id | null = null;
     hoverNode: Pt | null = null; // Node (point) of a selected entity under the cursor
     hoverAnnot: Id | null = null; // Constraint whose glyph / label is under the cursor
@@ -140,6 +164,7 @@ export class Editor implements ToolHost {
     }
 
     changed(): void {
+        this.syncBox();
         for (const fn of [...this.listeners]) fn();
     }
 
@@ -181,6 +206,7 @@ export class Editor implements ToolHost {
         this.drawing = d;
         this.fileName = fileName;
         this.selection.clear();
+        this.editGroup = null;
         this.hover = null;
         this.relZero = { x: 0, y: 0 };
         this.attachDrawing();
@@ -194,6 +220,36 @@ export class Editor implements ToolHost {
         for (const id of [...this.selectedConstraints]) if (!this.drawing.constraint(id)) this.selectedConstraints.delete(id);
         if (this.editingDim !== null && !this.drawing.constraint(this.editingDim)) this.editingDim = null;
         if (this.hover !== null && !this.drawing.entity(this.hover)) this.hover = null;
+        if (this.editGroup !== null && !this.drawing.group(this.editGroup)) this.editGroup = null;
+    }
+
+    // ---- groups in the selection (SPEC 5) ----
+
+    // The object a click on entity `id` selects: the outermost group below the group
+    // being edited, or the entity itself.
+    unitOf(id: Id): Id {
+        let cur = id;
+        for (let p = this.drawing.parentGroup(cur); p !== null && p !== this.editGroup; p = this.drawing.parentGroup(cur)) cur = p;
+        return cur;
+    }
+
+    unitEntities(u: Id): Id[] { return this.xf.unitEntities(u); }
+
+    // Entities of the units of these entities (whole groups).
+    expandUnits(ids: Iterable<Id>): Id[] {
+        const out = new Set<Id>();
+        for (const id of ids) for (const e of this.unitEntities(this.unitOf(id))) if (this.isSelectable(e)) out.add(e);
+        return [...out];
+    }
+
+    // Enter a group to edit its members (double-click); null leaves.
+    setEditGroup(g: Id | null): void {
+        this.editGroup = g !== null && this.drawing.group(g) ? g : null;
+        this.selection.clear();
+        this.selectedPoints.clear();
+        if (this.editGroup !== null) this.message('Editing group "' + (this.drawing.group(this.editGroup)?.name ?? '')
+            + '"; Esc leaves the group');
+        this.changed();
     }
 
     // Selected points must be nodes of selected entities.
@@ -255,8 +311,26 @@ export class Editor implements ToolHost {
     isSelectable(id: Id): boolean {
         const e = this.drawing.entity(id);
         const l = this.layerOf(id);
-        return !!e && !!l && !e.locked && l.visible && !l.frozen && !l.locked;
+        if (!e || !l || e.locked || !l.visible || l.frozen || l.locked) return false;
+        // Inside a group only its members can be picked.
+        return this.editGroup === null || this.editMembers().has(id);
     }
+
+    private editCache: { g: Id; rev: number; d: Drawing; ids: Set<Id> } | null = null;
+
+    // Entities of the group being edited (cached per drawing revision).
+    private editMembers(): ReadonlySet<Id> {
+        const g = this.editGroup;
+        if (g === null) return new Set();
+        const c = this.editCache;
+        if (c && c.g === g && c.rev === this.drawing.revision && c.d === this.drawing) return c.ids;
+        const ids = new Set(this.drawing.groupEntities(g));
+        this.editCache = { g, rev: this.drawing.revision, d: this.drawing, ids };
+        return ids;
+    }
+
+    // Dimmed while a group is edited (SPEC 5).
+    isDimmed(id: Id): boolean { return this.editGroup !== null && !this.editMembers().has(id); }
 
     // ---- tools ----
 
@@ -307,6 +381,10 @@ export class Editor implements ToolHost {
             if (!this.tool.escape()) this.exitTool();
         } else if (this.selectedPoints.size) {
             this.selectedPoints.clear(); // First Escape: the nodes, then the entities
+        } else if (this.editGroup !== null && this.selection.size === 0 && this.selectedConstraints.size === 0) {
+            const up = this.drawing.parentGroup(this.editGroup); // Then out of the edited group, one level
+            this.setEditGroup(up);
+            if (up === null) this.message('Left the group');
         } else {
             this.selection.clear();
             this.selectedConstraints.clear();
@@ -334,7 +412,7 @@ export class Editor implements ToolHost {
         const s = snap({
             drawing: this.drawing, cursor: this.cursorWorld, mode: this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
-            snappable: (id) => this.isVisible(id), exclude: this.tool.excluded(),
+            snappable: (id) => this.isVisible(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
         });
         const hasBase = this.tool.base() !== null;
         this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction) : s.p };
@@ -416,7 +494,7 @@ export class Editor implements ToolHost {
 
     // ---- pointer input (screen coordinates, CSS px) ----
 
-    pointerMove(sx: number, sy: number): void {
+    pointerMove(sx: number, sy: number, mods?: Mods): void {
         const s = { x: sx, y: sy };
         if (this.panLast) {
             this.view.panBy(sx - this.panLast.x, sy - this.panLast.y);
@@ -424,8 +502,21 @@ export class Editor implements ToolHost {
         }
         this.cursorScreen = s;
         this.cursorWorld = this.view.toWorld(s);
+        if (this.xdrag) {
+            this.moveHandle(this.cursorWorld, mods ?? this.downAt?.mods ?? NO_MODS);
+            this.changed();
+            return;
+        }
         if (this.downAt && this.downAt.button === 0 && !this.tool && !this.panLast && !this.boxDrag && !this.drag &&
             dist(this.downAt.s, s) > CLICK_SLOP_PX) {
+            const h = this.handleAt(this.downAt.s);
+            const bv = h ? this.boxView() : null;
+            if (h && bv) {
+                this.xdrag = { h, from: this.view.toWorld(this.downAt.s), box: bv.box, center: bv.center, m: null };
+                this.moveHandle(this.cursorWorld, mods ?? this.downAt.mods);
+                this.changed();
+                return;
+            }
             const what = this.dragAt(this.downAt.s);
             if (what) this.drag = new Drag(this.drawing, this.solve, what, this.view.toWorld(this.downAt.s));
             else this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
@@ -481,6 +572,16 @@ export class Editor implements ToolHost {
             this.endDrag(false);
             return;
         }
+        if (this.xdrag) {
+            const xd = this.xdrag;
+            this.xdrag = null;
+            if (xd.h !== 'center' && xd.m) {
+                const label = this.boxMode === 'scale' ? 'Scale' : isCorner(xd.h) ? 'Rotate' : 'Skew';
+                this.runTransform(xd.m, label, 0);
+            }
+            this.changed();
+            return;
+        }
         if (!down || down.button !== button) return;
         if (button === 2) {
             // Right click: in a tool finish like Enter (owner decision); otherwise open the
@@ -495,7 +596,7 @@ export class Editor implements ToolHost {
             } else {
                 const id = this.entityAt(this.view.toWorld(s));
                 if (id !== null && !this.selection.has(id)) {
-                    this.selection = new Set([id]);
+                    this.selection = new Set(this.expandUnits([id]));
                     this.selectedConstraints.clear();
                 }
             }
@@ -510,7 +611,12 @@ export class Editor implements ToolHost {
             const a = this.view.toWorld(bd.startScreen), b = this.view.toWorld(s);
             const box = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
             const crossing = s.x < bd.startScreen.x; // Right-to-left = crossing
-            const ids = this.entitiesInBox(box, crossing);
+            const hit = this.entitiesInBox(box, crossing);
+            // Groups: crossing takes a group when any member is touched, a window only
+            // when all its members are inside.
+            const inBox = new Set(hit);
+            const ids = this.expandUnits(hit).filter((id) => crossing || this.unitEntities(this.unitOf(id))
+                .every((m) => inBox.has(m) || !this.isSelectable(m)));
             if (!bd.add) this.selection.clear();
             for (const id of ids) this.selection.add(id);
             this.changed();
@@ -568,9 +674,14 @@ export class Editor implements ToolHost {
         const node = this.nodeAt(w);
         if (node) return { kind: 'node', point: node.id };
         const id = this.entityAt(w);
-        if (id === null || !this.selection.has(id)) return null;
-        const e = this.drawing.entity(id);
-        if (this.selection.size === 1 && (e?.type === 'circle' || e?.type === 'arc')) return { kind: 'radius', e: id };
+        const e = id !== null ? this.drawing.entity(id) : undefined;
+        if (id !== null && this.selection.has(id) && this.selection.size === 1 && (e?.type === 'circle' || e?.type === 'arc')) {
+            return { kind: 'radius', e: id };
+        }
+        // A press on a selected entity or anywhere inside the selection box moves the selection.
+        const bv = this.boxView();
+        const inBox = bv !== null && w.x >= bv.box.minX && w.x <= bv.box.maxX && w.y >= bv.box.minY && w.y <= bv.box.maxY;
+        if ((id === null || !this.selection.has(id)) && !inBox) return null;
         return { kind: 'entities', points: pointsOf(this.drawing, this.selection) };
     }
 
@@ -612,6 +723,11 @@ export class Editor implements ToolHost {
         }
         const id = this.entityAt(this.view.toWorld({ x: sx, y: sy }));
         if (id === null) return;
+        const u = this.unitOf(id);
+        if (this.drawing.group(u)) { // Double-click a group: edit inside it
+            this.setEditGroup(u);
+            return;
+        }
         const chain = this.connectedTo(id);
         if (!mods.shift) this.selection.clear();
         for (const c of chain) this.selection.add(c);
@@ -790,14 +906,24 @@ export class Editor implements ToolHost {
 
     clickSelect(world: Pt, mods: Mods): void {
         const id = this.entityAt(world);
+        const unit = id === null ? [] : this.expandUnits([id]); // A member of a group selects the group
+        if (id !== null && !mods.shift && !mods.ctrl && unit.every((u) => this.selection.has(u))) {
+            // A second click on the selection toggles scale / rotate-skew handles (SPEC 6).
+            this.syncBox();
+            this.boxMode = this.boxMode === 'scale' ? 'rotate' : 'scale';
+            this.changed();
+            return;
+        }
         if (id === null) {
             if (!mods.shift && !mods.ctrl) this.selection.clear();
         } else if (mods.ctrl) {
-            if (this.selection.has(id)) this.selection.delete(id); else this.selection.add(id);
+            if (this.selection.has(id)) for (const u of unit) this.selection.delete(u);
+            else for (const u of unit) this.selection.add(u);
         } else if (mods.shift) {
-            this.selection.add(id);
+            for (const u of unit) this.selection.delete(u); // Re-add: becomes the last selected object
+            for (const u of unit) this.selection.add(u);
         } else {
-            this.selection = new Set([id]);
+            this.selection = new Set(unit);
         }
         this.prunePoints();
         this.changed();
@@ -833,7 +959,9 @@ export class Editor implements ToolHost {
             this.runCommand(buf);
             return null;
         }
-        if ([...this.commands.keys()].some((k) => k.startsWith(buf)) && /^[a-z]/.test(buf)) {
+        // Only short codes (QCAD two-letter, a few three-letter) are typed on the canvas;
+        // long command ids (menus) must not swallow the keys.
+        if ([...this.commands.keys()].some((k) => k.length <= 3 && k.startsWith(buf)) && /^[a-z]/.test(buf)) {
             this.keyBuffer = buf;
             return null;
         }
@@ -1221,6 +1349,147 @@ export class Editor implements ToolHost {
         return best;
     }
 
+    // ---- selection box and transform bar (SPEC 6) ----
+
+    // Selection changed: back to scale handles and the default rotation center.
+    private syncBox(): void {
+        if (this.selection.size === 0 && this.selSig === '') return;
+        const sig = [...this.selection].sort((a, b) => a - b).join(',');
+        if (sig === this.selSig) return;
+        this.selSig = sig;
+        this.boxMode = 'scale';
+        this.rotCenter = null;
+    }
+
+    // The selection box with its handles, when shown (select mode with a selection).
+    boxView(): { box: Box; mode: BoxMode; center: Pt; handles: Handle[] } | null {
+        if (this.tool || this.selection.size === 0) return null;
+        this.syncBox();
+        const box = this.xf.selectionBox();
+        if (!box) return null;
+        const center = this.rotCenter ?? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+        return { box, mode: this.boxMode, center, handles: handles(box, this.boxMode, center) };
+    }
+
+    handleAt(s: Pt): HandleId | null {
+        const bv = this.boxView();
+        if (!bv) return null;
+        let best: HandleId | null = null;
+        let bd = HANDLE_HIT_PX;
+        // The center marker wins over a handle at the same place.
+        for (const h of [...bv.handles].reverse()) {
+            const sp = this.view.toScreen(h.p);
+            const [ox, oy] = handleOffset(h.id);
+            const d = dist({ x: sp.x + ox, y: sp.y + oy }, s);
+            if (d <= bd) {
+                bd = d;
+                best = h.id;
+            }
+        }
+        return best;
+    }
+
+    private moveHandle(w: Pt, mods: Mods): void {
+        const xd = this.xdrag;
+        if (!xd) return;
+        if (xd.h === 'center') {
+            this.rotCenter = this.snapPoint(w, this.snapMode === 'free' ? 'free' : 'auto');
+            return;
+        }
+        xd.m = dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, w, mods);
+    }
+
+    // Preview of a handle drag.
+    xdragShapes(): Shape[] {
+        const m = this.xdrag?.m;
+        return m ? this.selectionShapes().map((s) => transformShape(s, m)) : [];
+    }
+
+    // Transform bar values for the anchor point (null: nothing selected).
+    barValues(): { x: number; y: number; w: number; h: number } | null {
+        const b = this.selection.size ? this.xf.selectionBox() : null;
+        if (!b) return null;
+        const a = anchorPoint(b, this.barAnchor);
+        return { x: a.x, y: a.y, w: b.maxX - b.minX, h: b.maxY - b.minY };
+    }
+
+    // Apply a typed transform bar value (expression; angle in degrees, turns by it).
+    applyBar(field: BarField, src: string): boolean {
+        const b = this.selection.size ? this.xf.selectionBox() : null;
+        if (!b) {
+            this.message('Nothing selected', 'error');
+            return false;
+        }
+        let v: number;
+        try {
+            v = this.evalExpr(src);
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        }
+        const m = barTransform(b, this.barAnchor, field, v, this.lockAspect);
+        if (!m) {
+            this.message(field === 'w' || field === 'h' ? 'Size must be greater than zero (and the selection must have '
+                + 'that size)' : 'Cannot apply that value', 'error');
+            return false;
+        }
+        this.runTransform(m, field === 'angle' ? 'Rotate' : field === 'w' || field === 'h' ? 'Scale' : 'Move', 0);
+        return true;
+    }
+
+    // ---- transforms (SPEC 6) ----
+
+    selectionShapes(): Shape[] { return shapesOf(this.drawing, this.selection); }
+    selectionBox(): Box | null { return this.xf.selectionBox(); }
+    selectionCenter(): Pt | null { return this.xf.selectionCenter(); }
+
+    // SK snap candidates: corners, side middles and center of the selection box.
+    selectionRefPoints(): Pt[] {
+        const b = this.selection.size ? this.xf.selectionBox() : null;
+        return b ? boxRefPoints(b) : [];
+    }
+
+    // Promise of the last transform started from a tool or key (tests wait for it).
+    pendingTransform: Promise<boolean> = Promise.resolve(false);
+
+    runTransform(m: Affine, label: string, copies: number, list?: Affine[]): void {
+        const ids = [...this.selection].filter((id) => this.drawing.entity(id));
+        if (ids.length === 0) {
+            this.message('Nothing selected', 'error');
+            return;
+        }
+        this.pendingTransform = (list ? this.xf.copiesWith(ids, list, label) : this.xf.transform(ids, m, label, copies))
+            .finally(() => { this.solve.refresh(this.drawing); this.changed(); });
+    }
+
+    // Start a modify tool; it needs a selection first (QCAD style: select, then modify).
+    private modifyTool(make: () => Tool): void {
+        if (![...this.selection].some((id) => this.drawing.entity(id))) {
+            this.message('Select the entities to modify first', 'error');
+            return;
+        }
+        this.startTool(make(), 'modify');
+    }
+
+    private quick(p: Promise<boolean>): void {
+        this.pendingTransform = p.finally(() => { this.solve.refresh(this.drawing); this.changed(); });
+    }
+
+    nudge(dx: number, dy: number, big: boolean): void { this.quick(this.xf.nudge(dx, dy, big)); }
+    rotateQuarter(dir: 1 | -1): void { this.quick(this.xf.quarter(dir)); }
+    align(mode: AlignMode): void { this.quick(this.xf.align(mode)); }
+    distribute(horizontal: boolean): void { this.quick(this.xf.distribute(horizontal)); }
+
+    setNudgeStep(v: number): boolean {
+        if (!Number.isFinite(v) || v <= 0) {
+            this.message('Nudge step must be greater than zero', 'error');
+            return false;
+        }
+        this.nudgeStep = v;
+        this.message('Nudge step ' + fmtNum(v, this.drawing.settings.precision) + ' mm (Shift: 10x)');
+        return true;
+    }
+
     // ---- clipboard (internal; owner decision: copy asks for a reference point) ----
 
     copy(cut: boolean): void {
@@ -1401,6 +1670,57 @@ export class Editor implements ToolHost {
         auto('xam', 'mid', 'midpoint');
         auto('xah', 'hv', 'horizontal / vertical');
         add('dz', 'Reset label position', () => { this.resetLabels(); });
+        // Modify (QCAD codes, SPEC 6).
+        const mod = (code: string, make: () => Tool): void => {
+            add(code, make().label, () => { this.modifyTool(make); });
+        };
+        mod('mv', () => new MoveTool(this));
+        mod('ro', () => new RotateTool(this));
+        mod('sz', () => new ScaleTool(this));
+        mod('mi', () => new MirrorTool(this));
+        mod('mr', () => new MoveRotateTool(this));
+        mod('r2', () => new RotateTwoTool(this));
+        mod('ae', () => new AlignRefTool(this));
+        mod('ay', () => new GridArrayTool(this));
+        mod('ac', () => new CircularArrayTool(this));
+        add('fh', 'Flip horizontal', () => { this.quick(this.xf.flip(true)); });
+        add('fv', 'Flip vertical', () => { this.quick(this.xf.flip(false)); });
+        add('rot+', 'Rotate 90 degrees counterclockwise', () => { this.rotateQuarter(1); });
+        add('rot-', 'Rotate 90 degrees clockwise', () => { this.rotateQuarter(-1); });
+        add('group', 'Group', () => { this.xf.group(); });
+        add('duplicate', 'Duplicate', () => {
+            const ids = [...this.selection].filter((id) => this.drawing.entity(id));
+            if (ids.length === 0) this.message('Nothing selected', 'error');
+            else this.quick(this.xf.copiesWith(ids, [IDENTITY], 'Duplicate'));
+        });
+        add('ungroup', 'Ungroup', () => { this.xf.ungroup(); });
+        add('leavegroup', 'Leave group', () => { this.setEditGroup(null); });
+        for (const m of Object.keys(ALIGN_LABEL) as AlignMode[]) add('align-' + m, ALIGN_LABEL[m], () => { this.align(m); });
+        add('dist-h', 'Distribute horizontally', () => { this.distribute(true); });
+        add('dist-v', 'Distribute vertically', () => { this.distribute(false); });
+        add('alignlast', 'Toggle align to last selected', () => {
+            this.alignToLast = !this.alignToLast;
+            this.message('Align to ' + (this.alignToLast ? 'the last selected object' : 'the selection box'));
+        });
+        add('ma', 'Align', () => {
+            void ask({ title: 'Align', text: 'Align the selected objects to '
+                + (this.alignToLast ? 'the last selected object.' : 'the selection box.'), field: { label: 'Mode',
+                value: 'left', options: (Object.keys(ALIGN_LABEL) as AlignMode[]).map((m) => ({ id: m, label: ALIGN_LABEL[m] })) },
+            buttons: [{ id: 'ok', label: 'Align' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
+                if (r.button === 'ok') this.align(r.value as AlignMode);
+            });
+        });
+        add('nudgestep', 'Nudge step', () => {
+            const steps = ['0.01', '0.1', '0.5', '1', '2', '5', '10'];
+            const cur = String(this.nudgeStep);
+            if (!steps.includes(cur)) steps.push(cur);
+            void ask({ title: 'Nudge step', text: 'Arrow keys move the selection by this step; Shift+arrow by 10 steps.',
+                field: { label: 'Step (mm)', value: cur, options: steps.map((v) => ({ id: v, label: v + ' mm' })) },
+                buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
+                if (r.button === 'ok') this.setNudgeStep(Number(r.value));
+                this.changed();
+            });
+        });
         add('kk', 'Enable / disable constraint', () => {
             const ids = [...this.selectedConstraints];
             const allOn = ids.every((id) => !this.drawing.constraint(id)?.disabled);

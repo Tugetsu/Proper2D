@@ -16,21 +16,22 @@ import type { Id, Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
-    'tangential' | 'auto';
+    'tangential' | 'reference' | 'auto';
 export type SnapType = Exclude<SnapMode, 'auto'>;
 
 export const SNAP_CODES: Readonly<Record<SnapMode, string>> = {
     free: 'sf', grid: 'sg', end: 'se', middle: 'sm', center: 'sc', on: 'st', intersection: 'si',
-    perpendicular: 'su', tangential: 'sb', auto: 'sa',
+    perpendicular: 'su', tangential: 'sb', reference: 'sk', auto: 'sa',
 };
 
 export const SNAP_LABEL: Readonly<Record<SnapMode, string>> = {
     free: 'Free', grid: 'Grid', end: 'End', middle: 'Middle', center: 'Center', on: 'On entity',
-    intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential', auto: 'Auto',
+    intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential',
+    reference: 'Selection reference points', auto: 'Auto',
 };
 
-export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'intersection', 'middle', 'center', 'perpendicular',
-    'tangential', 'on', 'grid'];
+export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'intersection', 'middle', 'center', 'reference',
+    'perpendicular', 'tangential', 'on', 'grid'];
 
 export const DEFAULT_SNAP_RADIUS_PX = 10;
 export const EXCLUSIVE_RANGE = 5; // Exclusive modes search this many snap radii around the cursor
@@ -50,6 +51,15 @@ export interface SnapInput {
     base: Pt | null; // Reference point for perpendicular / tangential (last point of the tool)
     snappable: (id: Id) => boolean; // Visible and not frozen
     exclude?: ReadonlySet<Id>; // Entities being edited / previewed
+    refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
+}
+
+// Reference points of a box: 4 corners, 4 side middles, center (SPEC 6, SK snap).
+export function boxRefPoints(b: { minX: number; minY: number; maxX: number; maxY: number }): Pt[] {
+    const xs = [b.minX, (b.minX + b.maxX) / 2, b.maxX], ys = [b.minY, (b.minY + b.maxY) / 2, b.maxY];
+    const out: Pt[] = [];
+    for (const y of ys) for (const x of xs) out.push({ x, y });
+    return out;
 }
 
 interface Cand {
@@ -110,6 +120,8 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             }
             return c;
         }
+        case 'reference':
+            return (inp.refPoints ?? []).map((p) => ({ p, entity: null }));
         case 'tangential': {
             if (!inp.base) return [];
             for (const e of ents) {

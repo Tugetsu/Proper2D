@@ -38,10 +38,11 @@ The writer always produces the same text for the same drawing, so files diff wel
 | `points` | array | Solver points `{id, x, y}` shared by entities |
 | `entities` | array | Geometry, see below |
 | `constraints` | array | Constraints and dimensions, sorted by id, see below |
-| `groups`, `parts`, `images` | array | Empty in version 1 (later phases) |
+| `groups` | array | Groups, sorted by id, see below |
+| `parts`, `images` | array | Empty in version 1 (later phases) |
 
-IDs are positive integers, unique across layers, points, entities and constraints in one
-file.
+IDs are positive integers, unique across layers, points, entities, constraints and
+groups in one file.
 
 ### settings
 
@@ -126,6 +127,15 @@ Dimension keys:
 `"disabled": true` marks a constraint that a newer one overrode: it is kept but ignored
 by the solver until enabled again. The key is absent for enabled constraints.
 
+### groups
+
+`{"id": 40, "name": "Group 1", "members": [12, 13, 41]}`
+
+- `members`: entity ids and group ids (nested groups), in order; at least one.
+- A member belongs to at most one group, and a group never contains itself
+  (directly or through nested groups).
+- Deleting the last member of a group deletes the group.
+
 ## Example
 
     {
@@ -162,3 +172,4 @@ by the solver until enabled again. The key is absent for enabled constraints.
 ## History
 
 - Version 1 (2026-12-11): layers, params, points, point/line/arc/circle entities.
+  Groups added 2026-12-12 (Phase 4; the format stays open until Phase 7).

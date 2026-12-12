@@ -1,0 +1,314 @@
+// Affine transforms of selections (SPEC 6) and the constraint policy under them.
+// An Affine maps (x, y) to (a x + c y + e, b x + d y + f). No DOM.
+
+import {
+    constraintEntityRefs, constraintPointRefs, isDim, type Constraint, type NewConstraint,
+} from './constraints';
+import type { Drawing, Tx } from './drawing';
+import type { Shape } from './geom';
+import { TRANSFORM_EPS } from './tolerance';
+import { entityPointIds, type Id, type Pt } from './types';
+
+export interface Affine {
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+    e: number;
+    f: number;
+}
+
+export const IDENTITY: Readonly<Affine> = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+
+export function translate(dx: number, dy: number): Affine {
+    return { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy };
+}
+
+// Linear part m applied about a fixed point.
+function about(m: Omit<Affine, 'e' | 'f'>, o: Pt): Affine {
+    return { ...m, e: o.x - m.a * o.x - m.c * o.y, f: o.y - m.b * o.x - m.d * o.y };
+}
+
+// CCW rotation by `ang` radians about `o`.
+export function rotate(ang: number, o: Pt = { x: 0, y: 0 }): Affine {
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    // Exact values for multiples of 90 degrees keep H/V geometry exact.
+    const snap = (v: number): number => (Math.abs(v) < 1e-15 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-15 ? Math.sign(v) : v);
+    const c = snap(cs), s = snap(sn);
+    return about({ a: c, b: s, c: -s, d: c }, o);
+}
+
+export function scale(sx: number, sy: number = sx, o: Pt = { x: 0, y: 0 }): Affine {
+    return about({ a: sx, b: 0, c: 0, d: sy }, o);
+}
+
+// Skew: x' = x + kx (y - o.y), y' = y + ky (x - o.x).
+export function skew(kx: number, ky: number, o: Pt = { x: 0, y: 0 }): Affine {
+    return about({ a: 1, b: ky, c: kx, d: 1 }, o);
+}
+
+// Mirror across the line through p and q.
+export function mirror(p: Pt, q: Pt): Affine {
+    const dx = q.x - p.x, dy = q.y - p.y;
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) throw new Error('Mirror line needs two different points');
+    const ux = dx * dx / l2, uy = dy * dy / l2, uxy = dx * dy / l2;
+    const snap = (v: number): number => (Math.abs(v) < 1e-15 ? 0 : v);
+    return about({ a: snap(ux - uy), b: snap(2 * uxy), c: snap(2 * uxy), d: snap(uy - ux) }, p);
+}
+
+// m2 after m1.
+export function compose(m2: Readonly<Affine>, m1: Readonly<Affine>): Affine {
+    return {
+        a: m2.a * m1.a + m2.c * m1.b,
+        b: m2.b * m1.a + m2.d * m1.b,
+        c: m2.a * m1.c + m2.c * m1.d,
+        d: m2.b * m1.c + m2.d * m1.d,
+        e: m2.a * m1.e + m2.c * m1.f + m2.e,
+        f: m2.b * m1.e + m2.d * m1.f + m2.f,
+    };
+}
+
+export function apply(m: Readonly<Affine>, p: Readonly<Pt>): Pt {
+    return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+}
+
+// Linear part only (vectors, label offsets).
+export function applyVec(m: Readonly<Affine>, v: Readonly<Pt>): Pt {
+    return { x: m.a * v.x + m.c * v.y, y: m.b * v.x + m.d * v.y };
+}
+
+export const det = (m: Readonly<Affine>): number => m.a * m.d - m.b * m.c;
+
+export function isIdentity(m: Readonly<Affine>): boolean {
+    return Math.abs(m.a - 1) < TRANSFORM_EPS && Math.abs(m.d - 1) < TRANSFORM_EPS && Math.abs(m.b) < TRANSFORM_EPS
+        && Math.abs(m.c) < TRANSFORM_EPS && Math.abs(m.e) < TRANSFORM_EPS && Math.abs(m.f) < TRANSFORM_EPS;
+}
+
+// How an axis maps under an axis-aligned linear part: to which axis, sign and factor.
+export interface AxisMap {
+    to: 'x' | 'y';
+    sign: 1 | -1;
+    k: number;
+}
+
+export interface TransformKind {
+    similarity: boolean; // Angles kept (rotation, uniform scale, mirror)
+    k: number; // Uniform scale factor (similarity) or sqrt(|det|)
+    mirrored: boolean; // Orientation reversed (det < 0)
+    // Axis-aligned linear part (signed permutation times positive diagonal): where the
+    // x and y axes go. Null for any other rotation or skew.
+    axes: { x: AxisMap; y: AxisMap } | null;
+}
+
+export function classify(m: Readonly<Affine>): TransformKind {
+    const dt = det(m);
+    if (Math.abs(dt) < TRANSFORM_EPS) throw new Error('The transform flattens the geometry (zero size)');
+    const k = Math.sqrt(Math.abs(dt));
+    const tol = TRANSFORM_EPS * Math.max(1, k);
+    // Columns (images of the unit axes) orthogonal and of equal length.
+    const similarity = Math.abs(m.a * m.c + m.b * m.d) < tol && Math.abs(Math.hypot(m.a, m.b) - Math.hypot(m.c, m.d)) < tol;
+    const sg = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
+    let axes: TransformKind['axes'] = null;
+    if (Math.abs(m.b) < tol && Math.abs(m.c) < tol) {
+        axes = { x: { to: 'x', sign: sg(m.a), k: Math.abs(m.a) }, y: { to: 'y', sign: sg(m.d), k: Math.abs(m.d) } };
+    } else if (Math.abs(m.a) < tol && Math.abs(m.d) < tol) {
+        axes = { x: { to: 'y', sign: sg(m.b), k: Math.abs(m.b) }, y: { to: 'x', sign: sg(m.c), k: Math.abs(m.c) } };
+    }
+    return { similarity, k, mirrored: dt < 0, axes };
+}
+
+// ---- constraint policy ----
+
+// Constraints kept by any similarity transform (values of distance dimensions scale).
+const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'fix',
+    'fixent', 'ang', 'dist', 'pldist', 'lldist', 'rad', 'dia']);
+// Constraints kept by any affine transform.
+const AFFINE_OK: ReadonlySet<string> = new Set(['par', 'mid', 'symp', 'fix', 'fixent']);
+const ORIENT: ReadonlySet<string> = new Set(['hor', 'ver', 'horp', 'verp', 'hdist', 'vdist']);
+const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia']);
+
+export interface TransformPlan {
+    entities: Id[];
+    points: Id[]; // Points that move
+    replace: { id: Id; c: NewConstraint }[]; // Orientation constraints converted (H <-> V ...)
+    scaled: { id: Id; expr: string }[]; // Driving dimensions whose value changes (plain numbers)
+    exprDims: Id[]; // Driving dimensions that would change but hold an expression: refused
+    dropOrient: Id[]; // Orientation constraints that cannot follow the rotation / skew
+    dropOther: Id[]; // Other inside constraints a non-uniform scale or skew breaks
+    linking: Id[]; // Constraints between moved and unmoved geometry (solved with the moved points pinned)
+    refused: string | null; // The transform cannot be done at all (reason)
+    flipArcs: boolean; // Mirror: arcs swap start and end
+    k: number; // Uniform scale factor (radii)
+}
+
+const PLAIN = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
+const fmt = (v: number): string => String(Number(v.toPrecision(12)));
+
+// Plan the transform of these entities: which constraints stay, change or must go.
+export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<Affine>): TransformPlan {
+    const kind = classify(m);
+    const ents = new Set<Id>();
+    for (const id of entityIds) if (d.entity(id)) ents.add(id);
+    const pts = new Set<Id>();
+    for (const id of ents) for (const p of entityPointIds(d.entity(id) ?? never())) pts.add(p);
+    const plan: TransformPlan = {
+        entities: [...ents], points: [...pts], replace: [], scaled: [], exprDims: [], dropOrient: [], dropOther: [],
+        linking: [], refused: null, flipArcs: kind.mirrored, k: kind.k,
+    };
+    if (!kind.similarity) {
+        for (const id of ents) {
+            const e = d.entity(id);
+            if (e?.type === 'circle' || e?.type === 'arc') {
+                plan.refused = 'Circles and arcs can only be scaled uniformly (no stretch or skew)';
+                return plan;
+            }
+        }
+    }
+    const scaleDim = (c: Readonly<Constraint>, f: number, replaceWith?: NewConstraint): void => {
+        if (!isDim(c) || !c.driving || Math.abs(f - 1) < TRANSFORM_EPS) {
+            if (replaceWith) plan.replace.push({ id: c.id, c: replaceWith });
+            return;
+        }
+        if (!PLAIN.test(c.expr)) {
+            plan.exprDims.push(c.id);
+            return;
+        }
+        const expr = fmt(Number(c.expr) * f);
+        if (replaceWith && isDimNew(replaceWith)) plan.replace.push({ id: c.id, c: { ...replaceWith, expr } as NewConstraint });
+        else plan.scaled.push({ id: c.id, expr });
+    };
+    for (const c of d.constraints()) {
+        if (c.disabled) continue;
+        const cp = constraintPointRefs(c);
+        const ce = constraintEntityRefs(c);
+        const involved = new Set(cp);
+        for (const e of ce) for (const p of entityPointIds(d.entity(e) ?? never())) involved.add(p);
+        const inside = cp.every((p) => pts.has(p)) && ce.every((e) => ents.has(e));
+        if (!inside) {
+            if ([...involved].some((p) => pts.has(p))) plan.linking.push(c.id);
+            continue;
+        }
+        const ref = isDim(c) && !c.driving;
+        if (ORIENT.has(c.type)) {
+            const ax = kind.axes;
+            if (!ax) {
+                if (!ref) plan.dropOrient.push(c.id);
+                continue;
+            }
+            const conv = convertOrient(c, ax);
+            if (conv === null) continue; // Unchanged
+            const f = c.type === 'hdist' ? ax.x.k : c.type === 'vdist' ? ax.y.k : 1;
+            scaleDim(c, f, conv);
+            continue;
+        }
+        if (kind.similarity ? !SIMILAR_OK.has(c.type) : !AFFINE_OK.has(c.type)) {
+            if (c.type === 'on' && d.entity(c.e)?.type === 'line') continue; // Point on a line: affine invariant
+            if (!ref) plan.dropOther.push(c.id);
+            continue;
+        }
+        if (c.type === 'ang' && kind.mirrored) {
+            plan.replace.push({ id: c.id, c: { ...withoutId(c), sgn: c.sgn === 1 ? -1 : 1 } });
+            continue;
+        }
+        if (LENGTH_DIMS.has(c.type)) scaleDim(c, kind.k);
+    }
+    return plan;
+}
+
+function never(): never { throw new Error('Drawing reference missing'); }
+
+function withoutId<C extends Constraint>(c: C): Omit<C, 'id'> {
+    const o: Partial<C> = { ...c };
+    delete o.id;
+    return o as Omit<C, 'id'>;
+}
+
+const isDimNew = (c: NewConstraint): c is NewConstraint & { expr: string } => 'expr' in c;
+
+// H/V-type constraint under an axis-aligned map; null when it stays as it is.
+function convertOrient(c: Readonly<Constraint>, ax: { x: AxisMap; y: AxisMap }): NewConstraint | null {
+    const base = withoutId(c) as unknown as Record<string, unknown>;
+    const along = (t: string): AxisMap => (t === 'hor' || t === 'horp' || t === 'hdist' ? ax.x : ax.y);
+    const mp = along(c.type);
+    const horizontalNow = mp.to === 'x';
+    let type = c.type;
+    if (c.type === 'hor' || c.type === 'ver') type = horizontalNow ? 'hor' : 'ver';
+    else if (c.type === 'horp' || c.type === 'verp') type = horizontalNow ? 'horp' : 'verp';
+    else if (c.type === 'hdist' || c.type === 'vdist') type = horizontalNow ? 'hdist' : 'vdist';
+    const out: Record<string, unknown> = { ...base, type };
+    // A signed distance changes sign when its axis flips: swap the points.
+    if ((c.type === 'hdist' || c.type === 'vdist') && mp.sign < 0) {
+        out['a'] = c.b;
+        out['b'] = c.a;
+    }
+    if (type === c.type && out['a'] === base['a']) return isDim(c) ? (out as unknown as NewConstraint) : null;
+    return out as unknown as NewConstraint;
+}
+
+export interface TransformChoices {
+    scaleDims: boolean; // User accepted changed dimension values
+    drop: boolean; // User accepted disabling the constraints that cannot follow
+    dropLinking: boolean; // Disable linking constraints instead of solving them
+}
+
+// What the plan needs the user to accept (empty: nothing to ask).
+export function planQuestions(p: TransformPlan): { scaleDims: number; drop: number } {
+    return { scaleDims: p.scaled.length + p.replace.filter((r) => isDimNew(r.c)).length, drop: p.dropOrient.length
+        + p.dropOther.length };
+}
+
+// Apply a plan in a transaction. Constraints that cannot follow are disabled (kept in
+// the drawing, owner decision 2026-12-12). Returns the ids of disabled constraints.
+export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan, ch: TransformChoices): Id[] {
+    if (plan.refused) throw new Error(plan.refused);
+    if (plan.exprDims.length) {
+        throw new Error('Scaling would change dimension' + (plan.exprDims.length > 1 ? 's ' : ' ') + plan.exprDims.join(', ')
+            + ', which hold an expression');
+    }
+    const q = planQuestions(plan);
+    if (q.scaleDims && !ch.scaleDims) throw new Error('Scaling changes ' + q.scaleDims + ' driving dimension value(s)');
+    if (q.drop && !ch.drop) throw new Error(q.drop + ' constraint(s) cannot follow this transform');
+    const d = tx.drawing;
+    const off = [...plan.dropOrient, ...plan.dropOther, ...(ch.dropLinking ? plan.linking : [])];
+    for (const id of off) tx.updateConstraint(id, { disabled: true });
+    for (const r of plan.replace) tx.replaceConstraint(r.id, r.c);
+    for (const s of plan.scaled) tx.updateConstraint(s.id, { expr: s.expr });
+    for (const id of plan.points) {
+        const p = d.point(id);
+        if (!p) continue;
+        const q2 = apply(m, p);
+        tx.movePoint(id, q2.x, q2.y);
+    }
+    for (const id of plan.entities) {
+        const e = d.entity(id);
+        if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
+        if (e?.type === 'arc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
+    }
+    // Dimension labels turn with the geometry (offsets are relative to the anchor).
+    for (const c of d.constraints()) {
+        if (!isDim(c) || plan.linking.includes(c.id)) continue;
+        const inside = constraintPointRefs(c).every((p) => plan.points.includes(p))
+            && constraintEntityRefs(c).every((e) => plan.entities.includes(e));
+        if (!inside) continue;
+        const v = applyVec(m, { x: c.label[0], y: c.label[1] });
+        tx.updateConstraint(c.id, { label: [v.x, v.y] });
+    }
+    return off;
+}
+
+// Shape under a transform (previews). Circles and arcs use the uniform factor sqrt(|det|).
+export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>): Shape {
+    switch (s.k) {
+        case 'point': return { k: 'point', p: apply(m, s.p) };
+        case 'seg': return { k: 'seg', a: apply(m, s.a), b: apply(m, s.b) };
+        case 'circle': return { k: 'circle', c: apply(m, s.c), r: s.r * Math.sqrt(Math.abs(det(m))) };
+        case 'arc': {
+            const c = apply(m, s.c);
+            const p0 = apply(m, { x: s.c.x + s.r * Math.cos(s.a0), y: s.c.y + s.r * Math.sin(s.a0) });
+            const p1 = apply(m, { x: s.c.x + s.r * Math.cos(s.a0 + s.sweep), y: s.c.y + s.r * Math.sin(s.a0 + s.sweep) });
+            const start = det(m) < 0 ? p1 : p0;
+            return { k: 'arc', c, r: s.r * Math.sqrt(Math.abs(det(m))), a0: Math.atan2(start.y - c.y, start.x - c.x), sweep: s.sweep };
+        }
+    }
+}

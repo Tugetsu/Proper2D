@@ -130,7 +130,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         };
         const move = (e: PointerEvent): void => {
             const p = local(e);
-            ed.pointerMove(p.x, p.y);
+            ed.pointerMove(p.x, p.y, mods(e));
         };
         const up = (e: PointerEvent): void => {
             const p = local(e);

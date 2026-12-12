@@ -77,7 +77,9 @@ test('click moves relative zero; double click selects connected; context menu; s
     await page.mouse.dblclick(r.x, r.y);
     await expect(page.locator('[data-status=sel]')).toHaveText('4 selected, length 140');
     await page.screenshot({ path: SHOTS + 'review-connected-selection.png' });
-    // Two lines: angle between them
+    // Two lines: angle between them (Escape first: a click on the selection toggles the
+    // rotate handles since Phase 4).
+    await page.keyboard.press('Escape');
     const l1 = await at(page, 20, 30);
     await page.mouse.click(l1.x, l1.y);
     await page.keyboard.down('Shift');

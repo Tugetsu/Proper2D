@@ -10,7 +10,7 @@ import {
 import type { Drawing } from '../core/drawing';
 import { arcGeom } from '../core/entities';
 import { evalExpr, type ParamValues } from '../core/expr';
-import { MIN_LENGTH } from '../core/tolerance';
+import { MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
 import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
 
 const DEG = Math.PI / 180;
@@ -84,6 +84,8 @@ class UnionFind {
     }
 }
 
+const NO_PINS: ReadonlySet<Id> = new Set();
+
 // Points kept constant: fix constraints and all points of fixed entities.
 export function fixedPoints(d: Drawing): Set<Id> {
     const out = new Set<Id>();
@@ -98,8 +100,11 @@ export function fixedPoints(d: Drawing): Set<Id> {
     return out;
 }
 
-export function partition(d: Drawing): Component[] {
+// `pins`: points held where they are for this solve (a transformed selection, SPEC 6).
+// Constraints among pinned points only are checked, not solved (Solver.frozenBroken).
+export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Component[] {
     const fixed = fixedPoints(d);
+    for (const p of pins) fixed.add(p);
     const uf = new UnionFind();
     const E = (id: Id): string => 'e' + id;
     for (const e of d.entities()) {
@@ -473,6 +478,7 @@ export class Solver {
         const r1 = runOnce(this.gcs, prims);
         const r2 = runOnce(this.gcs, r1.out);
         const conflicting = toConIds(r2.conflicting.length ? r2.conflicting : r1.conflicting);
+        for (const id of this.frozenBroken(d, comp, values)) if (!conflicting.includes(id)) conflicting.push(id);
         const redundant = toConIds(r2.redundant).filter((id) => !conflicting.includes(id));
         const ex = extract(r2.out, comp);
         const degen = ex.finite ? degenerate(d, comp, ex.points, ex.radii) : null;
@@ -488,6 +494,43 @@ export class Solver {
         };
         if (ok && r2.dof === 0) res.entityFree = new Map(comp.entities.map((id) => [id, 0]));
         return res;
+    }
+
+    // Constraints whose points are all fixed have no unknowns, so the solver ignores
+    // them. Check each one: solved alone with its points free, it must not move them.
+    private frozenBroken(d: Drawing, comp: Component, values: ParamValues): Id[] {
+        if (comp.fixedPoints.length === 0) return [];
+        const fixed = new Set(comp.fixedPoints);
+        const out: Id[] = [];
+        for (const cid of comp.constraints) {
+            const c = d.constraint(cid);
+            if (!c) continue;
+            const pts = new Set(constraintPointRefs(c));
+            const ents = constraintEntityRefs(c);
+            let circle = false;
+            for (const id of ents) {
+                const e = d.entity(id);
+                if (!e) continue;
+                if (e.type === 'circle') circle = true;
+                for (const p of entityPointIds(e)) pts.add(p);
+            }
+            if (circle || pts.size === 0 || ![...pts].every((p) => fixed.has(p))) continue;
+            const mini: Component = { entities: ents, points: [...pts], fixedPoints: [], constraints: [cid], active: true };
+            let r: Pass;
+            try {
+                r = runOnce(this.gcs, buildPrims(d, mini, values));
+            } catch {
+                out.push(cid);
+                continue;
+            }
+            const ex = extract(r.out, mini);
+            const moved = [...ex.points].some(([id, q]) => {
+                const p0 = d.point(id);
+                return !p0 || Math.hypot(q.x - p0.x, q.y - p0.y) > FROZEN_EQ;
+            });
+            if (moved || !OK_STATUS(r.status)) out.push(cid);
+        }
+        return out;
     }
 
     private name(d: Drawing, id: Id): string {
@@ -533,8 +576,8 @@ export class Solver {
     }
 
     // Analyze the whole drawing: solve every active component (cached).
-    analyze(d: Drawing, values: ParamValues): Analysis {
-        const comps = partition(d);
+    analyze(d: Drawing, values: ParamValues, pins?: ReadonlySet<Id>): Analysis {
+        const comps = partition(d, pins);
         const a: Analysis = {
             components: [], compOf: new Map(), dof: 0, ok: true, errors: [], conflicting: new Set(), redundant: new Set(),
         };

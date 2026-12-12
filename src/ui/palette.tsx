@@ -24,16 +24,19 @@ export const CATEGORIES: Category[] = [
     { id: 'image', label: 'Image', tools: [] },
     { id: 'dimension', label: 'Dimension', tools: ['da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx'] },
-    { id: 'modify', label: 'Modify', tools: [] },
+    { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
+        'ay', 'ac', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
+        'align-bottom', 'dist-h', 'dist-v'] },
     { id: 'info', label: 'Info', tools: [] },
     { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },
-    { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'en', 'eo', 'eh',
+    { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'sk', 'en', 'eo', 'eh',
         'ev', 'rz'] },
 ];
 
 const SNAP_TOOL_ICON: Record<string, string> = {
     sa: 'snap-auto', sf: 'snap-free', sg: 'snap-grid', se: 'snap-end', sm: 'snap-middle', sc: 'snap-center',
-    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', en: 'restrict-off',
+    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sk: 'snap-reference',
+    en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw',
     eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
 };
 

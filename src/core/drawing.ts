@@ -6,7 +6,8 @@ import {
     type NewConstraint,
 } from './constraints';
 import {
-    DEFAULT_ATTRS, entityPointIds, remapEntityPoints, type Attrs, type Entity, type EntityType, type Id, type Layer, type Param, type Settings, type SolverPoint,
+    DEFAULT_ATTRS, entityPointIds, remapEntityPoints, type Attrs, type Entity, type EntityType, type Group, type Id, type Layer,
+    type Param, type Settings, type SolverPoint,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -31,6 +32,7 @@ type Rec =
     | { kind: 'entity'; id: Id; v: Entity | null }
     | { kind: 'layer'; id: Id; v: Layer | null }
     | { kind: 'constraint'; id: Id; v: Constraint | null }
+    | { kind: 'group'; id: Id; v: Group | null }
     | { kind: 'order'; id: 0; v: Id[] }
     | { kind: 'params'; id: 0; v: Param[] }
     | { kind: 'settings'; id: 0; v: Settings };
@@ -59,6 +61,7 @@ export interface TransactOptions {
     hook?: boolean; // false: skip the commit hook (interactive drag previews)
     auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
     enable?: readonly Id[]; // Constraints enabled by this change (they win like new ones)
+    pin?: readonly Id[]; // Points the solver must not move in this commit (transformed selection)
 }
 
 export interface DrawingData {
@@ -68,6 +71,7 @@ export interface DrawingData {
     points: SolverPoint[];
     entities: Entity[]; // In draw order
     constraints: Constraint[];
+    groups?: Group[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -85,6 +89,7 @@ export class Drawing {
     private order: Id[] = [];
     private lays = new Map<Id, Layer>();
     private cons = new Map<Id, Constraint>();
+    private grps = new Map<Id, Group>();
     private prms: Param[] = [];
     private sets: Settings;
     private nextIdValue = 1;
@@ -109,8 +114,9 @@ export class Drawing {
                 this.order.push(e.id);
             }
             for (const c of data.constraints) this.cons.set(c.id, clone(c));
+            for (const g of data.groups ?? []) this.grps.set(g.id, clone(g));
             let max = 0;
-            for (const m of [this.pts, this.ents, this.lays, this.cons]) for (const id of m.keys()) max = Math.max(max, id);
+            for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps]) for (const id of m.keys()) max = Math.max(max, id);
             this.nextIdValue = max + 1;
             this.checkIntegrity();
         } else {
@@ -132,6 +138,40 @@ export class Drawing {
     point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
     constraint(id: Id): Readonly<Constraint> | undefined { return this.cons.get(id); }
+    group(id: Id): Readonly<Group> | undefined { return this.grps.get(id); }
+
+    // Groups in id order.
+    groups(): Readonly<Group>[] { return [...this.grps.values()].sort((a, b) => a.id - b.id); }
+
+    // The group that directly contains an entity or group, or null.
+    parentGroup(id: Id): Id | null {
+        for (const g of this.grps.values()) if (g.members.includes(id)) return g.id;
+        return null;
+    }
+
+    // The outermost group containing an entity or group (itself when it is a top-level
+    // group), or null for an ungrouped entity.
+    topGroup(id: Id): Id | null {
+        let top: Id | null = this.grps.has(id) ? id : null;
+        let cur = id;
+        for (let p = this.parentGroup(cur); p !== null; p = this.parentGroup(cur)) {
+            top = p;
+            cur = p;
+        }
+        return top;
+    }
+
+    // All entities in a group, nested groups included, in draw order.
+    groupEntities(id: Id): Id[] {
+        const out = new Set<Id>();
+        const walk = (g: Id): void => {
+            for (const m of this.grps.get(g)?.members ?? []) {
+                if (this.grps.has(m)) walk(m); else out.add(m);
+            }
+        };
+        walk(id);
+        return this.order.filter((e) => out.has(e));
+    }
     get entityCount(): number { return this.order.length; }
     get constraintCount(): number { return this.cons.size; }
 
@@ -167,6 +207,7 @@ export class Drawing {
             points: [...this.pts.values()].sort((a, b) => a.id - b.id),
             entities: [...this.entities()],
             constraints: this.constraints(),
+            groups: this.groups(),
         });
     }
 
@@ -303,12 +344,12 @@ export class Drawing {
     /** @internal */
     raw(): {
         pts: Map<Id, SolverPoint>; ents: Map<Id, Entity>; order: Id[]; lays: Map<Id, Layer>;
-        cons: Map<Id, Constraint>; prms: Param[]; sets: Settings;
+        cons: Map<Id, Constraint>; grps: Map<Id, Group>; prms: Param[]; sets: Settings;
     } {
         if (!this.active) throw new Error('Change outside a transaction');
         return {
-            pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, cons: this.cons, prms: this.prms,
-            sets: this.sets,
+            pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, cons: this.cons, grps: this.grps,
+            prms: this.prms, sets: this.sets,
         };
     }
 
@@ -326,6 +367,7 @@ export class Drawing {
             case 'entity': return { kind: 'entity', id: rec.id, v: clone(this.ents.get(rec.id) ?? null) };
             case 'layer': return { kind: 'layer', id: rec.id, v: clone(this.lays.get(rec.id) ?? null) };
             case 'constraint': return { kind: 'constraint', id: rec.id, v: clone(this.cons.get(rec.id) ?? null) };
+            case 'group': return { kind: 'group', id: rec.id, v: clone(this.grps.get(rec.id) ?? null) };
             case 'order': return { kind: 'order', id: 0, v: [...this.order] };
             case 'params': return { kind: 'params', id: 0, v: clone(this.prms) };
             case 'settings': return { kind: 'settings', id: 0, v: clone(this.sets) };
@@ -345,6 +387,9 @@ export class Drawing {
                 break;
             case 'constraint':
                 if (rec.v) this.cons.set(rec.id, clone(rec.v)); else this.cons.delete(rec.id);
+                break;
+            case 'group':
+                if (rec.v) this.grps.set(rec.id, clone(rec.v)); else this.grps.delete(rec.id);
                 break;
             case 'order': this.order = [...rec.v]; break;
             case 'params': this.prms = clone(rec.v); break;
@@ -377,6 +422,22 @@ export class Drawing {
         for (const c of this.cons.values()) {
             const err = constraintProblem(this, c);
             if (err) throw new Error(err);
+        }
+        const owner = new Map<Id, Id>();
+        for (const g of this.grps.values()) {
+            if (g.members.length === 0) throw new Error('Group ' + g.id + ' is empty');
+            for (const m of g.members) {
+                if (!this.ents.has(m) && !this.grps.has(m)) throw new Error('Group ' + g.id + ': member ' + m + ' missing');
+                if (owner.has(m)) throw new Error('Member ' + m + ' is in groups ' + String(owner.get(m)) + ' and ' + g.id);
+                owner.set(m, g.id);
+            }
+        }
+        for (const g of this.grps.keys()) {
+            const seen = new Set<Id>();
+            for (let cur: Id | undefined = g; cur !== undefined; cur = owner.get(cur)) {
+                if (seen.has(cur)) throw new Error('Group ' + g + ' contains itself');
+                seen.add(cur);
+            }
         }
     }
 }
@@ -439,6 +500,7 @@ export class Tx {
             this.d.touch({ kind: 'entity', id, v: null });
             r.ents.delete(id);
         }
+        this.dropMembers(del);
         this.d.touch({ kind: 'order', id: 0, v: [] });
         this.d.setOrderRaw(r.order.filter((id) => !del.has(id)));
         for (const e of r.ents.values()) for (const p of entityPointIds(e)) candidates.delete(p);
@@ -451,6 +513,82 @@ export class Tx {
                 this.removeConstraint(c.id);
             }
         }
+    }
+
+    // Remove ids from their groups; groups left empty are removed too (and so on up).
+    private dropMembers(gone: ReadonlySet<Id>): void {
+        const r = this.d.raw();
+        let next = new Set<Id>(gone);
+        while (next.size > 0) {
+            const emptied = new Set<Id>();
+            for (const g of [...r.grps.values()]) {
+                if (!g.members.some((m) => next.has(m))) continue;
+                this.d.touch({ kind: 'group', id: g.id, v: null });
+                const members = g.members.filter((m) => !next.has(m));
+                if (members.length === 0) {
+                    r.grps.delete(g.id);
+                    emptied.add(g.id);
+                } else r.grps.set(g.id, { ...g, members });
+            }
+            next = emptied;
+        }
+    }
+
+    // New group of entities and/or groups; members leave their current group and the
+    // new group takes the place of the first one there.
+    addGroup(name: string, members: readonly Id[]): Id {
+        const r = this.d.raw();
+        if (members.length === 0) throw new Error('A group needs members');
+        const id = this.d.allocId();
+        const parent = this.d.parentGroup(members[0] ?? 0);
+        const set = new Set(members);
+        for (const g of [...r.grps.values()]) {
+            if (!g.members.some((m) => set.has(m))) continue;
+            this.d.touch({ kind: 'group', id: g.id, v: null });
+            const ms = g.members.filter((m) => !set.has(m));
+            if (g.id === parent) ms.push(id);
+            r.grps.set(g.id, { ...g, members: ms });
+        }
+        this.d.touch({ kind: 'group', id, v: null });
+        r.grps.set(id, { id, name, members: [...set] });
+        this.dropEmpty();
+        return id;
+    }
+
+    updateGroup(id: Id, patch: Partial<Omit<Group, 'id'>>): void {
+        const r = this.d.raw();
+        const g = r.grps.get(id);
+        if (!g) throw new Error('No group ' + id);
+        this.d.touch({ kind: 'group', id, v: null });
+        r.grps.set(id, { ...g, ...structuredClone(patch), id });
+    }
+
+    // Ungroup: the members take the group's place in its parent (or become top level).
+    removeGroup(id: Id): void {
+        const r = this.d.raw();
+        const g = r.grps.get(id);
+        if (!g) throw new Error('No group ' + id);
+        const parent = this.d.parentGroup(id);
+        this.d.touch({ kind: 'group', id, v: null });
+        r.grps.delete(id);
+        if (parent !== null) {
+            const p = r.grps.get(parent);
+            if (p) {
+                this.d.touch({ kind: 'group', id: parent, v: null });
+                const ms = p.members.flatMap((m) => (m === id ? g.members : [m]));
+                r.grps.set(parent, { ...p, members: ms });
+            }
+        }
+    }
+
+    private dropEmpty(): void {
+        const r = this.d.raw();
+        const empty = new Set([...r.grps.values()].filter((g) => g.members.length === 0).map((g) => g.id));
+        for (const id of empty) {
+            this.d.touch({ kind: 'group', id, v: null });
+            r.grps.delete(id);
+        }
+        if (empty.size) this.dropMembers(empty);
     }
 
     addConstraint(c: NewConstraint): Id {
@@ -467,6 +605,16 @@ export class Tx {
         this.d.touch({ kind: 'constraint', id, v: null });
         const next = { ...c, ...structuredClone(patch), id, type: c.type } as Constraint;
         if (next.disabled !== true) delete next.disabled; // Stored only when set
+        r.cons.set(id, next);
+    }
+
+    // Replace a constraint's record (type may change), keeping its id.
+    replaceConstraint(id: Id, c: NewConstraint): void {
+        const r = this.d.raw();
+        if (!r.cons.has(id)) throw new Error('No constraint ' + id);
+        this.d.touch({ kind: 'constraint', id, v: null });
+        const next = { ...structuredClone(c), id };
+        if (next.disabled !== true) delete next.disabled;
         r.cons.set(id, next);
     }
 
