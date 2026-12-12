@@ -41,6 +41,10 @@ import {
 } from '../core/polyedit';
 import { nearestSeg } from '../core/poly';
 import type { Tx } from '../core/drawing';
+import {
+    AutoTrimTool, BreakGapTool, BreakManualTool, BreakOutTool, ClipTool, DivideTool, LengthenTool, splitEntities,
+    StretchTool, TrimBothTool, TrimTool, type CutHost,
+} from '../tools/cut';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
@@ -101,7 +105,7 @@ interface BoxDrag {
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
 
-export class Editor implements ToolHost, ModifyHost, PolyHost {
+export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
     readonly view = new View();
     selection = new Set<Id>();
@@ -658,6 +662,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
         if (this.tool) {
             this.updateSnap();
             if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p);
+            else if (!this.tool.wantsPoint) {
+                // Entity picks (trim, lengthen ...) take the raw cursor position.
+                this.tool.point(this.cursorWorld);
+                this.changed();
+            }
             return;
         }
         // Constraint glyph or dimension label: select the constraint.
@@ -1624,6 +1633,53 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
         return true;
     }
 
+    // ---- cut tools (Phase 6) ----
+
+    cutters(): Readonly<Entity>[] {
+        return [...this.drawing.entities()].filter((e) => this.isVisible(e.id));
+    }
+
+    targets(): Id[] {
+        const sel = [...this.selection].filter((id) => this.isSelectable(id));
+        return sel.length ? sel : this.drawing.entityIds().filter((id) => this.isSelectable(id));
+    }
+
+    runEdit(label: string, fn: (tx: Tx, pin: Id[]) => void): boolean {
+        const pin: Id[] = [];
+        try {
+            this.drawing.transact(label, (tx) => { fn(tx, pin); }, { pin });
+            return true;
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            return false;
+        } finally {
+            this.changed();
+        }
+    }
+
+    private registerCutCommands(add: (id: string, label: string, run: () => void) => void,
+        tool: (id: string, cat: string, make: () => Tool) => void): void {
+        tool('rm', 'modify', () => new TrimTool(this));
+        tool('tm', 'modify', () => new TrimBothTool(this));
+        tool('le', 'modify', () => new LengthenTool(this));
+        tool('ax', 'modify', () => new AutoTrimTool(this));
+        tool('di', 'modify', () => new DivideTool(this));
+        tool('d2', 'modify', () => new BreakOutTool(this));
+        tool('b2', 'modify', () => new BreakManualTool(this));
+        tool('d3', 'modify', () => new BreakGapTool(this));
+        tool('clr', 'modify', () => new ClipTool(this));
+        tool('ss', 'modify', () => new StretchTool(this));
+        add('ms', 'Split entities', () => {
+            const ids = [...this.selection].filter((id) => this.isSelectable(id));
+            if (ids.length < 2) {
+                this.message('Select the entities to split at their intersections first', 'error');
+                return;
+            }
+            const n = splitEntities(this, ids);
+            if (n > 0) this.message('Split entities: ' + n + ' new piece' + (n === 1 ? '' : 's'));
+        });
+    }
+
     // ---- polylines (Phase 5) ----
 
     // Polyline segment under a world point (pick radius).
@@ -2059,6 +2115,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost {
             });
         });
         this.registerPolyCommands(add, tool);
+        this.registerCutCommands(add, tool);
         add('kk', 'Enable / disable constraint', () => {
             const ids = [...this.selectedConstraints];
             const allOn = ids.every((id) => !this.drawing.constraint(id)?.disabled);

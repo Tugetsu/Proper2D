@@ -306,6 +306,29 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-13 - Groups as closed objects - idea: a group can be closed so its inner
   constraints are hidden and it acts as one rigid object that can be constrained to other
   groups; planned for the last phase (Phase 12, builds on Parts in Phase 8) - owner.
+- 2026-12-13 - Constraints when tools cut entities (Phase 6) - same rules as the Phase 5
+  polyline edits: the piece that keeps part of the entity keeps its id and so its
+  constraints (the first piece that stays); other pieces get new ids; fix-entity is
+  copied to every piece; pieces of a line that had constraints get "parallel" to the kept
+  piece (with their shared cut points: collinear); pieces of an arc or circle share its
+  center point; equal-length and midpoint constraints of a line whose length changes are
+  disabled; removed parts take their points and the constraints on those points with
+  them. Trim and extend put the new end "on" the limiting entity; trim both makes the
+  corner one shared point; the new and moved ends are held during the solve - Claude.
+- 2026-12-13 - Trim RM - the clicked part stays (QCAD); the limiting entity stays chosen
+  for more trims until Escape. A line or arc that does not reach the limit is extended to
+  it. A circle or closed polyline keeps the clicked part between two intersections.
+  Extending moves the end point when only this entity uses it, else the entity gets a new
+  end point (it leaves the shared corner) - Claude.
+- 2026-12-13 - Codes without a clear QCAD meaning - AX auto trim draws a fence line: every
+  part between intersections that it crosses is removed (an entity without intersections
+  goes whole); D2 break out segment removes (or, with Remove = No, only cuts) the clicked
+  part between the nearest intersections; B2 removes between two picked points (on a
+  circle CCW from the first to the second); D3 cuts a gap of a given width centered on the
+  click (default 2 mm); DI divides at the click (a circle at two clicks); MS splits the
+  selected entities where they cross each other; CLR keeps the inside (option: outside)
+  of a rectangle, on the selection or, when nothing is selected, on everything that can be
+  changed; SS moves the solver points inside a window (selection or everything) - Claude.
 
 ## To verify before use
 

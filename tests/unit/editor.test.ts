@@ -177,7 +177,7 @@ describe('two-letter codes typed on the canvas', () => {
         expect(ed.typeOnCanvas('w')).toBe('w');
         expect(ed.typeOnCanvas('5')).toBe('5');
         expect(ed.typeOnCanvas('l')).toBeNull();
-        expect(ed.typeOnCanvas('e')).toBe('le'); // Not a Phase 1 code
+        expect(ed.typeOnCanvas('z')).toBe('lz'); // Not a command code
     });
 });
 

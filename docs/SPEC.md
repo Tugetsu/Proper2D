@@ -214,7 +214,7 @@ constraints the solver sees each arc segment as an arc with its own center point
   rotate, side handles skew, a center marker shows the rotation center and can be
   dragged (snaps apply).
 - Modifiers: Shift = keep aspect ratio while scaling / snap rotation to 15 deg;
-  Ctrl = scale or rotate around the box center.
+  Alt = scale or rotate around the box center; Ctrl = no snapping (owner 2026-12-13).
 - Transform bar (top): X, Y of the anchor point chosen in a 3x3 anchor grid, W, H,
   lock-aspect, rotation angle; buttons rotate -90 / +90, mirror horizontal / vertical.
   Typing a value applies it to the whole selection. Values accept expressions.

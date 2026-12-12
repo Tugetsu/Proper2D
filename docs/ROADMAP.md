@@ -153,7 +153,7 @@ Files
 - [ ] Remaining snaps: reference SR, middle manual SN, distance SD, distance manual SH,
       intersection manual SY, coordinate SX, polar SO, X/Y from points PX/PY, lock SQ;
       restriction angle/length EL, lock relative zero RL
-- [ ] Owner feedback 2026-12-13: snapping while dragging (Ctrl = no snap, Alt = around
+- [x] Owner feedback 2026-12-13: snapping while dragging (Ctrl = no snap, Alt = around
       center on box handles); rotating a constrained shape keeps its constraints;
       "Measure only" checkbox in the value box; smart dimension D; linetype scale
       (drawing and entity), dashes never solid

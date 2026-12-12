@@ -761,6 +761,23 @@ export class Tx {
         r.cons.delete(id);
     }
 
+    // Remove points no entity uses any more, with the constraints on them.
+    removePoints(ids: Iterable<Id>): void {
+        const r = this.d.raw();
+        const del = new Set(ids);
+        for (const e of r.ents.values()) {
+            for (const p of entityPointIds(e)) if (del.has(p)) throw new Error('Point ' + p + ' is in use');
+        }
+        for (const c of [...r.cons.values()]) {
+            if (constraintPointRefs(c).some((p) => del.has(p))) this.removeConstraint(c.id);
+        }
+        for (const p of del) {
+            if (!r.pts.has(p)) continue;
+            this.d.touch({ kind: 'point', id: p, v: null });
+            r.pts.delete(p);
+        }
+    }
+
     // Coincident (SPEC 4): every reference to `drop` becomes `keep`, then `drop` is
     // removed. Fails (rolling back the transaction) when an entity or constraint would
     // use the same point twice.

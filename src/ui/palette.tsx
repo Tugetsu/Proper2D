@@ -26,7 +26,7 @@ export const CATEGORIES: Category[] = [
     { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx'] },
     { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
-        'ay', 'ac', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
+        'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'di', 'ms', 'd2', 'b2', 'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
         'align-bottom', 'dist-h', 'dist-v'] },
     { id: 'info', label: 'Info', tools: [] },
     { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },
