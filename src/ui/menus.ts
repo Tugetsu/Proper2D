@@ -189,7 +189,9 @@ export const MENUS: Menu[] = [
         { label: 'Polyline: close', cmd: 'oe', phase: 5 }, { label: 'Polyline: open', cmd: 'oj', phase: 5 },
         { label: 'Boolean operations', phase: 11 },
         'sep',
-        { label: 'Bring to front / send to back', phase: 6 }, { label: 'Property painter', phase: 6 },
+        { label: 'Bring to front', cmd: 'mf', phase: 6 }, { label: 'Send to back', cmd: 'mb', phase: 6 },
+        { label: 'Property painter', cmd: 'pi', phase: 6 },
+        { label: 'Detect duplicates', cmd: 'md', phase: 6 }, { label: 'Detect zero-length', cmd: 'mz', phase: 6 },
     ] },
     { label: 'Snap', items: [
         { label: 'Free', cmd: 'sf', phase: 1 }, { label: 'Grid', cmd: 'sg', phase: 1 },

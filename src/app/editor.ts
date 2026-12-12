@@ -46,6 +46,8 @@ import {
     StretchTool, TrimBothTool, TrimTool, type CutHost,
 } from '../tools/cut';
 import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
+import { PaintTool } from '../tools/paint';
+import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
@@ -1146,6 +1148,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                     this.changed();
                     return;
                 }
+                // "pi" is the number when a tool takes a value, else the property painter PI.
+                if (r.text.trim().toLowerCase() === 'pi' && this.runCommand('pi')) return;
                 this.message('A value is not expected here', 'error');
                 return;
             case 'error':
@@ -1645,6 +1649,26 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return sel.length ? sel : this.drawing.entityIds().filter((id) => this.isSelectable(id));
     }
 
+    // MF / MB: the selection is drawn last (on top) or first; its own order is kept.
+    drawOrder(front: boolean): void {
+        const sel = this.drawing.entityIds().filter((id) => this.selection.has(id));
+        if (sel.length === 0) {
+            this.message('Select the entities first', 'error');
+            return;
+        }
+        const rest = this.drawing.entityIds().filter((id) => !this.selection.has(id));
+        this.runEdit(front ? 'Bring to front' : 'Send to back', (tx) => { tx.setOrder(front ? [...rest, ...sel] : [...sel, ...rest]); });
+    }
+
+    // MD / MZ: select what was found (Delete removes it).
+    private selectFound(ids: Id[], what: string): void {
+        this.setSelection(ids);
+        const plural = what.endsWith('entit') ? (ids.length === 1 ? 'y' : 'ies') : ids.length === 1 ? '' : 's';
+        this.message(ids.length === 0 ? 'No ' + what + (what.endsWith('entit') ? 'ies' : 's') + ' found'
+            : ids.length + ' ' + what + plural + ' selected (Delete removes them)');
+        this.changed();
+    }
+
     runEdit(label: string, fn: (tx: Tx, pin: Id[]) => void): boolean {
         const pin: Id[] = [];
         try {
@@ -1674,6 +1698,15 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('oh', 'modify', () => new OffsetThroughTool(this));
         tool('rn', 'modify', () => new RoundTool(this));
         tool('ch', 'modify', () => new ChamferTool(this));
+        tool('pi', 'modify', () => new PaintTool(this));
+        add('mf', 'Bring to front', () => { this.drawOrder(true); });
+        add('mb', 'Send to back', () => { this.drawOrder(false); });
+        add('md', 'Detect duplicates', () => {
+            this.selectFound(findDuplicates(this.drawing, this.targets()), 'duplicate');
+        });
+        add('mz', 'Detect zero-length', () => {
+            this.selectFound(findZeroLength(this.drawing, this.targets()), 'zero-length entit');
+        });
         add('ms', 'Split entities', () => {
             const ids = [...this.selection].filter((id) => this.isSelectable(id));
             if (ids.length < 2) {

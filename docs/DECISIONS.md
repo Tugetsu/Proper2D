@@ -338,6 +338,12 @@ Append-only. Format: date - question - decision - reason.
   segments of one polyline that meet, RN puts an arc segment in the corner and CH a line
   segment (line segments only). CH needs lines; it shares its ends with them and adds no
   dimensions - Claude.
+- 2026-12-13 - PI in the command line - "pi" is also the constant 3.14159...: when the
+  active tool takes a value it is the number, otherwise it runs the property painter (on
+  the canvas P then I always runs it). Draw order MF / MB moves the selection to the end /
+  start of the drawing's entity order (kept in the file). MD selects entities that repeat
+  an earlier one (same geometry, also reversed); MZ selects zero-length ones; both work on
+  the selection or, without one, on everything; Delete then removes them - Claude.
 
 ## To verify before use
 

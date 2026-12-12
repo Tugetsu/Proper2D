@@ -187,3 +187,44 @@ describe('round and chamfer', () => {
         expect(ce?.type === 'line' && ea?.type === 'line' && ce.p1 === ea.p2).toBe(true);
     });
 });
+
+describe('draw order, duplicates, zero length, property painter', () => {
+    it('MF / MB change the draw order of the selection (saved in the file order)', () => {
+        const a = line(0, 0, 10, 0), b = line(0, 5, 10, 5), c = line(0, 10, 10, 10);
+        ed.setSelection([a]);
+        cmd('mf');
+        expect(ed.drawing.entityIds()).toEqual([b, c, a]);
+        ed.setSelection([c]);
+        cmd('mb');
+        expect(ed.drawing.entityIds()).toEqual([c, b, a]);
+        ed.drawing.undo();
+        expect(ed.drawing.entityIds()).toEqual([b, c, a]);
+    });
+
+    it('MD selects repeated entities (also reversed lines); MZ selects zero-length ones', () => {
+        const a = line(0, 0, 10, 0);
+        const b = line(10, 0, 0, 0);
+        const c = line(0, 5, 10, 5);
+        ed.drawing.transact('c', (tx) => { addCircle(tx, { x: 50, y: 0 }, 3); addCircle(tx, { x: 50, y: 0 }, 3); });
+        cmd('md');
+        const circles = ents().filter((e) => e.type === 'circle').map((e) => e.id);
+        expect([...ed.selection].sort((x, y) => x - y)).toEqual([b, circles[1]].sort((x, y) => (x ?? 0) - (y ?? 0)));
+        expect(ed.selection.has(a) || ed.selection.has(c)).toBe(false);
+        ed.setSelection([]);
+        const z = ed.drawing.transact('z', (tx) => tx.addEntity({ type: 'line', p1: tx.addPoint(70, 0), p2: tx.addPoint(70, 0) }));
+        cmd('mz');
+        expect([...ed.selection]).toEqual([z]);
+    });
+
+    it('PI copies layer, color, linetype, lineweight and linetype scale', () => {
+        const a = line(0, 0, 10, 0), b = line(0, 5, 10, 5);
+        ed.drawing.transact('attrs', (tx) => {
+            tx.updateEntity(a, { color: '#ff0000', linetype: 'DASHED', lineweight: 0.5, ltscale: 2 });
+        });
+        cmd('pi'); // No tool takes a value: the command, not the number
+        expect(ed.tool?.id).toBe('pi');
+        click(5, 0);
+        click(5, 5);
+        expect(ed.drawing.entity(b)).toMatchObject({ color: '#ff0000', linetype: 'DASHED', lineweight: 0.5, ltscale: 2 });
+    });
+});
