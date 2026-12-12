@@ -44,7 +44,7 @@ export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string)
                                         if (it.cmd) onCommand(it.cmd);
                                     }}>
                                     <span>{it.label}</span>
-                                    <span class="menu-key">{it.key ?? (it.cmd && /^[a-z]{2}$/.test(it.cmd)
+                                    <span class="menu-key">{it.key ?? (it.cmd && /^[a-z][a-z0-9]{1,2}$/.test(it.cmd)
                                         ? it.cmd.toUpperCase() : '')}</span>
                                 </button>
                             ))}

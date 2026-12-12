@@ -26,12 +26,13 @@ export const CATEGORIES: Category[] = [
     { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx'] },
     { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
-        'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'of', 'oh', 'rn', 'ch', 'mf', 'mb', 'pi', 'md', 'mz', 'di', 'ms', 'd2', 'b2', 'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
+        'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'of', 'oh', 'rn', 'ch', 'mf', 'mb', 'pi', 'md', 'mz', 'di', 'ms', 'd2', 'b2',
+        'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
         'align-bottom', 'dist-h', 'dist-v'] },
     { id: 'info', label: 'Info', tools: [] },
     { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },
     { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'sk', 'en', 'eo', 'eh',
-        'ev', 'rz'] },
+        'ev', 'el', 'sr', 'sd', 'sn', 'sh', 'sy', 'sx', 'so', 'px', 'sq', 'rz', 'rl'] },
 ];
 
 const SNAP_TOOL_ICON: Record<string, string> = {
@@ -39,6 +40,7 @@ const SNAP_TOOL_ICON: Record<string, string> = {
     st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sk: 'snap-reference',
     en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw',
     eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
+    sr: 'snap-refpoints', sd: 'snap-distance', el: 'restrict-steps',
 };
 
 function toolIcon(id: string): string {

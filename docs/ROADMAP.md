@@ -134,30 +134,30 @@ Files
 
 ## Phase 6 - Modify tools and construction draw tools
 
-- [ ] Trim RM, Trim both TM, Lengthen/shorten LE, Auto trim AX
-- [ ] Offset with distance OF, Offset through point OH (lines, arcs, circles, polylines)
-- [ ] Round (fillet) RN and Chamfer CH, with constraints added (tangent + radius for RN)
-- [ ] Divide DI, Split entities MS, Break out segment D2, Break out manual B2,
+- [x] Trim RM, Trim both TM, Lengthen/shorten LE, Auto trim AX
+- [x] Offset with distance OF, Offset through point OH (lines, arcs, circles, polylines)
+- [x] Round (fillet) RN and Chamfer CH, with constraints added (tangent + radius for RN)
+- [x] Divide DI, Split entities MS, Break out segment D2, Break out manual B2,
       Break out gap D3, Stretch SS, Clip to rectangle CLR
-- [ ] Constraint remapping rules for every topology-changing tool (documented in
+- [x] Constraint remapping rules for every topology-changing tool (documented in
       DECISIONS.md, tested)
-- [ ] Line variants: angle bisector LB, parallel with distance LP, parallel through point LG,
+- [x] Line variants: angle bisector LB, parallel with distance LP, parallel through point LG,
       tangent point-circle LT1, tangent two circles LT2, orthogonal/tangent LN,
       relative angle LR, orthogonal LO
-- [ ] Arc variants: 2 points and radius AD, 2 points and angle A2, 2 points and length AL,
-      2 points and height AH, concentric with distance AC, concentric through point AG,
+- [x] Arc variants: 2 points and radius AD, 2 points and angle A2, 2 points and length AL,
+      2 points and height AH, concentric with distance AO (AC is the circular array), concentric through point AG,
       tangentially connected AN, tangent-point-radius AT
-- [ ] Circle variants: 2 points and radius CD, concentric CC/CG, tangent and 2 points CT1,
+- [x] Circle variants: 2 points and radius CD, concentric CC/CG, tangent and 2 points CT1,
       tangent-point-radius CTP, 2 tangents and point CT2, 2 tangents and radius CTR,
       3 tangents CT3
-- [ ] Remaining snaps: reference SR, middle manual SN, distance SD, distance manual SH,
-      intersection manual SY, coordinate SX, polar SO, X/Y from points PX/PY, lock SQ;
+- [x] Remaining snaps: reference SR, middle manual SN, distance SD, distance manual SH,
+      intersection manual SY, coordinate SX, polar SO, X/Y from points PX (PY stays the polyline), lock SQ;
       restriction angle/length EL, lock relative zero RL
 - [x] Owner feedback 2026-12-13: snapping while dragging (Ctrl = no snap, Alt = around
       center on box handles); rotating a constrained shape keeps its constraints;
       "Measure only" checkbox in the value box; smart dimension D; linetype scale
       (drawing and entity), dashes never solid
-- [ ] Draw order: bring to front MF, send to back MB; detect duplicates MD, detect
+- [x] Draw order: bring to front MF, send to back MB; detect duplicates MD, detect
       zero-length MZ; property painter PI
 
 ## Phase 7 - Curves and text
@@ -323,7 +323,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | Line bisector, parallel, tangents, orthogonal, relative angle | LB, LP, LG, LT1, LT2, LN, LR, LO | 6 |
 | Freehand line | LF | - |
 | Arc center-point-angles, 3 points | AR, A3 | 1 |
-| Other arc variants | AD, A2, AL, AH, AC, AG, AN, AT | 6 |
+| Other arc variants | AD, A2, AL, AH, AO, AG, AN, AT | 6 |
 | Circle CI, CR, CA, C2, C3 | | 1 |
 | Other circle variants | CD, CC, CG, CT1, CTP, CT2, CTR, CT3 | 6 |
 | Ellipse EP, EA, EI, ED | | 7 |
@@ -375,7 +375,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | QCAD | Code | Phase |
 |---|---|---|
 | Free, grid, end, on entity, perpendicular, tangential, center, middle, intersection, auto | SF, SG, SE, ST, SU, SB, SC, SM, SI, SA | 1 |
-| Reference, middle manual, distance, distance manual, intersection manual, coordinate, polar, X/Y from points, lock snap | SR, SN, SD, SH, SY, SX, SO, PX, PY, SQ | 6 |
+| Reference, middle manual, distance, distance manual, intersection manual, coordinate, polar, X/Y from points, lock snap | SR, SN, SD, SH, SY, SX, SO, PX, SQ | 6 |
 | Selection reference points | SK | 4 |
 | Restrictions off, orthogonal, horizontal, vertical, relative zero | EN, EO, EH, EV, RZ | 1 |
 | Restrict angle/length, lock relative zero | EL, RL | 6 |

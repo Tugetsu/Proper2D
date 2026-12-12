@@ -141,7 +141,8 @@ export class SolveState {
         const d = tx.drawing;
         const solver = this.solver;
         if (!solver) return null;
-        const isFresh = new Set(fresh);
+        // Everything this transaction added (dimensions too) is new, never "older".
+        const isFresh = new Set([...fresh, ...tx.addedConstraints()]);
         const clean = (x: Analysis): boolean => x.ok && newRedundant(x).length === 0;
         const older = (id: Id): boolean => {
             const c = d.constraint(id);
@@ -247,7 +248,8 @@ export class SolveState {
             return c !== undefined && !isDim(c) && !c.disabled && !autoIds.includes(id);
         });
         for (const id of opts.enable ?? []) if (!fresh.includes(id)) fresh.push(id);
-        if (fresh.length && (!a.ok || newRedundant(a).length)) {
+        // With pinned points, redundancy is not a reason (the pins cause it; see below).
+        if (fresh.length && (!a.ok || (!pins && newRedundant(a).length))) {
             const r = this.overrideOlder(tx, fresh, a, newRedundant, values);
             if (r) {
                 a = r.a;

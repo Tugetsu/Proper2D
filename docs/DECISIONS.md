@@ -345,7 +345,8 @@ Append-only. Format: date - question - decision - reason.
   an earlier one (same geometry, also reversed); MZ selects zero-length ones; both work on
   the selection or, without one, on everything; Delete then removes them - Claude.
 - 2026-12-13 - Line, arc and circle variants (Phase 6) - they draw plain geometry (no
-  constraints, like QCAD; the usual auto H/V still applies). When several solutions exist
+  tangent or distance constraints, like QCAD; the usual auto constraints such as H/V and
+  point on object still apply, as for the other draw tools). When several solutions exist
   (tangents, circles through points, Apollonius CT3) the one whose outline is nearest the
   cursor is previewed and a click draws it; a single solution is drawn at once. Tangent
   circles are solved numerically (every touching variant, Newton from several starts).
@@ -366,6 +367,10 @@ Append-only. Format: date - question - decision - reason.
   to elangle steps (default 15 deg) and the length to ellength steps (default 0 = free).
   RL locks the relative zero: clicks and tools do not move it and RZ is refused until RL is
   used again - Claude.
+- 2026-12-13 - A commit that adds a dimension together with geometric constraints (RN, CH)
+  disabled the new dimension or an older H/V as "conflicting" - the new-wins rule now never
+  treats constraints of the same transaction as older, and ignores redundancy that only
+  pinned points cause (judged again after the solve, as before) - Claude (bug fix).
 
 ## To verify before use
 

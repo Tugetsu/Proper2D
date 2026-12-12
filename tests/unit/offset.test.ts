@@ -111,6 +111,24 @@ describe('offset', () => {
 });
 
 describe('round and chamfer', () => {
+    it('RN on drawn lines keeps their H / V constraints and its radius (found in the Phase 6 E2E)', () => {
+        cmd('li', '0,0', '60,0', '', 'li', '50,-10', '50,40', '', 'rm');
+        click(30, 0);
+        click(50, 20); // Trim: keep the vertical line above the horizontal one
+        ed.escape();
+        ed.escape();
+        cmd('rn', 'r=8');
+        click(30, 0);
+        click(50, 20);
+        const cs = ed.drawing.constraints();
+        expect(cs.filter((c) => c.disabled)).toEqual([]);
+        expect(cs.map((c) => c.type).sort()).toEqual(['hor', 'rad', 'tan', 'tan', 'ver']);
+        const arc = ents().find((e) => e.type === 'arc');
+        if (arc?.type !== 'arc') throw new Error('no arc');
+        expect(dist(P(ed.drawing, arc.c), P(ed.drawing, arc.s))).toBeCloseTo(8, 6);
+        expect(ed.messages.filter((m) => m.level === 'warn' || m.level === 'error')).toEqual([]);
+    });
+
     it('RN on two lines: tangent arc of the radius, lines trimmed and connected, constraints added', () => {
         const a = line(0, 0, 40, 0), b = line(40, 0, 40, 40);
         // Separate end points: the corner is not shared.
