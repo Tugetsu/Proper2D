@@ -235,7 +235,34 @@ Files
 - [x] Performance: 2000x2000 px trace < 3 s, UI responsive
 - [x] PNG/PDF export can include images (option)
 
-## Phase 11 - Boolean operations and analysis
+## Phase 11 - Usability (owner feedback 2026-12-13)
+
+Owner notes from drawing a laser-cut layout (`valas.dxf`); DECISIONS 2026-12-13.
+Tests: `tests/unit/usability11.test.ts`, `tests/e2e/phase11.spec.ts`.
+
+- [x] Zooming during a selection rectangle keeps its start point on the same drawing
+      point
+- [x] "Measure only" in the dimension value box applies at once (no Enter needed)
+- [x] A click (no drag) inside the selection box, also on empty space, switches the
+      handles between scale and rotate/skew
+- [x] Tool buttons in the left pane remember the last used tool of their kind (line
+      button: Line from 2 points by default)
+- [x] DXF import always shows the unit, preset to the file's `$INSUNITS`, with the
+      resulting size, so a wrong header (QCAD wrote cm) is easy to correct
+- [x] Scale dialog: one factor or separate X and Y factors, base point (selection
+      anchor or a picked point), copy option
+- [x] Cursors per handle mode (move, scale, skew, rotate, rotation center) and round
+      arc-arrow handles in rotate mode
+- [x] Groups list in the right pane: all groups (nested), click selects, double-click
+      edits inside, rename, ungroup
+- [x] On-canvas value boxes while drawing (FreeCAD style): length and angle for lines
+      and polyline segments (angle from the X axis, toggle to relative to the previous
+      segment), radius / diameter for circles and arcs (with start / end angle), width
+      and height for rectangles, radius / side length and angle for polygons and
+      triangles; numbers typed on the canvas go to the first box, Tab moves between
+      boxes, Enter places, Esc clears them
+
+## Phase 12 - Boolean operations and analysis
 
 - [ ] Area constraint for closed shapes and circles (owner idea 2026-12-12)
 - [ ] Boolean union / subtract / intersect / exclude of closed contours OW (arcs preserved
@@ -251,7 +278,7 @@ Files
       move selection to current YJ, activate layer of entity YB, select/deselect layer
       entities YC/YD, layer states YM
 
-## Phase 12 - Polish
+## Phase 13 - Polish
 
 - [ ] Preferences dialog (SPEC 18) and shortcut editor
 - [ ] Performance budgets (SPEC 17) as automated tests on a reference drawing
@@ -274,7 +301,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 |---|---|---|
 | New, Open, Save, Save As, Close, Revert | | 1 |
 | Open PDF (vector import) | | 9 (optional, last) |
-| New from template | | 12 |
+| New from template | | 13 |
 | Import (DXF/DWG into drawing) | | 1 (DXF basic), 9 |
 | Bitmap export | XB | 9 |
 | SVG export (quick/advanced), SVG import | XS | 9 |
@@ -294,20 +321,20 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | Quick modify (nudge, rotate F5/F6) | | 4 |
 | Find/replace text, substitute fonts, scale text heights | RP, FF, MG | - |
 | Convert drawing unit | CU | 9 |
-| Drawing / application preferences | | 12 |
+| Drawing / application preferences | | 13 |
 
 ### View
 | QCAD | Code | Phase |
 |---|---|---|
 | Grid | GR | 1 |
 | Zoom in/out, auto zoom, zoom selection, previous, window, pan | ZA, ZS, ZV, ZW, ZP | 1 |
-| Draft mode, screen-based linetypes, anti-aliasing | DF, NL, NT | 12 |
+| Draft mode, screen-based linetypes, anti-aliasing | DF, NL, NT | 13 |
 | Overlays: direction, order, start point | VD, VO, VS | 5 |
-| Stored views | VA, VR, VE, VP | 12 |
+| Stored views | VA, VR, VE, VP | 13 |
 | Isometric grid and projections | JO, JT, JR, JL | - |
 | Layer list, property editor, command line, status bar | GY, GP, GM, GS | 1 |
 | Block list, library browser | GB, GL | 8 (library panel) |
-| Selection filter | GF | 11 |
+| Selection filter | GF | 12 |
 | Display distance/angle | F8 | 1 (cursor readout) |
 
 ### Select
@@ -315,9 +342,9 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 |---|---|---|
 | Deselect all, select all, invert | TN, TA, TI | 1 |
 | Rectangular area | TR | 1 |
-| Polygon, contour, intersected, layer | TP, TC, TX, TL | 11 |
+| Polygon, contour, intersected, layer | TP, TC, TX, TL | 12 |
 | By handle | TH | - |
-| By color, store/use selection | TF, TS, TU | 11 |
+| By color, store/use selection | TF, TS, TU | 12 |
 
 ### Draw
 | QCAD | Code | Phase |
@@ -337,7 +364,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | Polyline draw, from segments, from selection (join/weld) | PL (PY here), OG, OC | 5 |
 | Polyline node editing, trim, start point, segment type, arc to lines, simplify, close/open | OA, OP, OD, OB, OT, OR, OX, OS, OE, OJ | 5 |
 | Polyline offset | OQ | 6 |
-| Polyline boolean operations | OW | 11 |
+| Polyline boolean operations | OW | 12 |
 | Polyline partial along selection, morph, normalize, nodes at self-intersections | OL, OM, ON, OV | - |
 | Rectangle | RE | 1 |
 | Rectangle with size, 3 points | RS, R3 | 5 |
@@ -353,7 +380,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | QCAD | Code | Phase |
 |---|---|---|
 | Aligned, horizontal, vertical, radial, diametric, angular | DA, DH, DV, DR, DD, DN | 2 (as driving or reference constraints) |
-| Rotated/linear, arc length | DL, DG | 11 |
+| Rotated/linear, arc length | DL, DG | 12 |
 | Baseline, continue, ordinate, leader, datum, tolerance | DB, DC, DO, DE, DT, TO | - |
 | Reset label position | DS | 2 |
 
@@ -388,13 +415,13 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 ### Info
 | QCAD | Code | Phase |
 |---|---|---|
-| All info tools | IO, IV, IL, IT, IP, IE, IN, IA, IS, IR, IC, II | 11 (live readout of selected segment already in 1) |
+| All info tools | IO, IV, IL, IT, IP, IE, IN, IA, IS, IR, IC, II | 12 (live readout of selected segment already in 1) |
 
 ### Layer
 | QCAD | Code | Phase |
 |---|---|---|
 | Toggle visibility, freeze, lock; add, edit, delete | YV, YF, YL, YA, YE, YR | 1 |
-| All other layer tools, sublayers, layer states | YO, YS, YH, YW, YZ, YK, YN, YU, YX, YT, YJ, YY, YP, YB, YC, YD, YM | 11 |
+| All other layer tools, sublayers, layer states | YO, YS, YH, YW, YZ, YK, YN, YU, YX, YT, YJ, YY, YP, YB, YC, YD, YM | 12 |
 
 ### Block
 | QCAD | Code | Phase |
@@ -407,8 +434,8 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 ### Misc / CAM
 | QCAD | Phase |
 |---|---|
-| Box joint, dovetail joint (laser/CNC useful) | 12 (optional) |
-| Draw bounding box, polygon hull | 11 |
+| Box joint, dovetail joint (laser/CNC useful) | 13 (optional) |
+| Draw bounding box, polygon hull | 12 |
 | Convert splines to Bezier segments, straight splines to lines | 7 |
 | Scale in X / in Y / one way | 4 (transform bar W/H unlocked) |
 | Set attributes by layer | 1 |

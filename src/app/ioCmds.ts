@@ -4,7 +4,7 @@
 // export with their options. After an export the status bar shows the file name, the
 // entity count and the skipped items.
 
-import type { Drawing } from '../core/drawing';
+import { Drawing } from '../core/drawing';
 import { isDim } from '../core/constraints';
 import { evalParams } from '../core/params';
 import type { Id } from '../core/types';
@@ -68,8 +68,9 @@ export class IoCommands {
 
     // Options dialog, then the import into the current or a new drawing.
     private async runImport(name: string, text: string, fields: Field[],
-        run: (d: Drawing, values: Record<string, string>) => ImportRun | Promise<ImportRun>): Promise<void> {
-        const r = await ask({ title: 'Import ' + name, text, fields: [TARGET, ...fields],
+        run: (d: Drawing, values: Record<string, string>) => ImportRun | Promise<ImportRun>,
+        onChange?: (values: Record<string, string>) => string | undefined): Promise<void> {
+        const r = await ask({ title: 'Import ' + name, text, fields: [TARGET, ...fields], ...(onChange ? { onChange } : {}),
             buttons: [{ id: 'ok', label: 'Import' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
         if (r.button !== 'ok') return;
         this.host.leavePart();
@@ -135,10 +136,27 @@ export class IoCommands {
         const d = this.ed.drawing;
         const fields: Field[] = [];
         const notes: string[] = [];
+        // The unit is always offered, preset to the file's $INSUNITS, with the resulting size:
+        // a wrong header (QCAD wrote cm for a drawing in mm) is easy to correct (owner 2026-12-13).
+        const units: { id: string; label: string; mm: number }[] = [...UNIT_CHOICES];
+        let preset = 'mm';
         if (data.unitMm === null) {
             notes.push(name + ' does not say its unit ($INSUNITS). Which unit was it drawn in?');
-            fields.push({ key: 'unit', label: 'Unit', value: 'mm', options: UNIT_CHOICES.map((c) => ({ id: c.id, label: c.label })) });
+        } else {
+            const known = units.find((c) => Math.abs(c.mm - (data.unitMm ?? 1)) < 1e-12);
+            if (!known) units.push({ id: 'file', label: 'From the file (' + data.unitMm + ' mm per unit)', mm: data.unitMm });
+            preset = known?.id ?? 'file';
+            notes.push(name + ' says its unit is ' + (known?.label.toLowerCase() ?? data.unitMm + ' mm') + '. Check the size.');
         }
+        fields.push({ key: 'unit', label: 'Unit', value: preset, options: units.map((c) => ({ id: c.id, label: c.label })) });
+        const fileBox = dxfBox(data);
+        const unitMm = (v: Record<string, string>): number => units.find((c) => c.id === v['unit'])?.mm ?? 1;
+        const sizeNote = (v: Record<string, string>): string | undefined => {
+            if (!fileBox) return undefined;
+            const w = fileBox.maxX - fileBox.minX, h = fileBox.maxY - fileBox.minY, k = unitMm(v);
+            return 'Size: ' + num(w) + ' x ' + num(h) + ' units = ' + num(w * k) + ' x ' + num(h * k) + ' mm'
+                + (Math.max(w, h) * k >= 10000 ? ' (' + num(w * k / 1000) + ' x ' + num(h * k / 1000) + ' m)' : '');
+        };
         const clash = data.layers.filter((l) => l.name !== '0' && d.layerByName(l.name)).map((l) => l.name);
         if (clash.length) {
             notes.push('Layers also in this drawing: ' + clash.slice(0, 5).join(', ') + (clash.length > 5 ? ', ...' : '') + '.');
@@ -156,12 +174,12 @@ export class IoCommands {
                 { id: 'skip', label: 'Skip' }, { id: 'bounds', label: 'Import boundaries' }] });
         }
         await this.runImport(name, notes.join(' ') || 'Import options', fields, (target, v) => {
-            const scale = data.unitMm ?? UNIT_CHOICES.find((c) => c.id === v['unit'])?.mm ?? 1;
+            const scale = unitMm(v);
             const opts: ImportOptions = { layers: v['layers'] === 'rename' ? 'rename' : 'merge',
                 blocks: v['blocks'] === 'explode' ? 'explode' : 'parts', hatch: v['hatch'] === 'bounds' };
             const { report, ids } = importDxf(target, data, scale, opts);
             return { ids, text: reportText(report), warnings: [...(extraWarning ? [extraWarning] : []), ...report.warnings] };
-        });
+        }, sizeNote);
     }
 
     // ---- SVG ----
@@ -372,4 +390,20 @@ export class IoCommands {
         this.done(name, g.entities, g.skipped, ' (' + r.w + ' x ' + r.h + ' px, ' + Math.round(r.dpi) + ' DPI)'
             + (r.limited ? '; size limited to 16384 px per side' : ''), r.limited);
     }
+}
+
+// Extents of a parsed DXF in its own units (a trial import at scale 1); null when empty.
+export function dxfBox(data: DxfData): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    try {
+        const t = new Drawing();
+        importDxf(t, data, 1, { layers: 'merge', blocks: 'parts', hatch: false });
+        return exportGeometry(t).box;
+    } catch {
+        return null;
+    }
+}
+
+// A size for messages: at most 4 significant decimals, no trailing zeros.
+function num(v: number): string {
+    return String(Number(v.toPrecision(Math.max(4, Math.ceil(Math.log10(Math.abs(v) + 1)) + 1))));
 }

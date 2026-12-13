@@ -91,9 +91,9 @@ test('D on the canvas + Enter: smart dimension; Measure only in the value box sh
     await page.keyboard.press('Enter');
     await click(page, 20, 20); // The circle: diameter
     await expect(page.getByTestId('dim-editor')).toBeVisible();
-    await page.getByTestId('dim-measure').check();
     await page.screenshot({ path: SHOTS + 'feedback-measure-only-box.png' });
-    await page.getByTestId('dim-measure').press('Enter');
+    // Ticking applies at once, no Enter (owner feedback 2026-12-13, Phase 11).
+    await page.getByTestId('dim-measure').click();
     await expect(page.getByTestId('dim-editor')).toHaveCount(0);
     const c = await page.evaluate(() => window.__proper2d?.editor.drawing.constraints()[0]);
     expect(c).toMatchObject({ type: 'dia', driving: false });

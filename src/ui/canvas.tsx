@@ -2,7 +2,8 @@
 // the cursor readout overlay (SPEC 3.1: offset 16 px right/down, kept inside the view).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Editor, Mods } from '../app/editor';
+import { fmtNum } from '../app/format';
+import type { CursorKind, Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
 import { render } from '../render/renderer';
 import { onImageReady } from '../render/imageCache';
@@ -10,9 +11,27 @@ import { PART_MIME } from './library';
 
 const READOUT_OFFSET = 16;
 
+// Arc arrow for rotate handles: white with a dark outline, hot spot in the middle.
+const ROTATE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+    + '<g fill="none" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M5 15 A8 8 0 0 1 17 6" stroke="#000" stroke-width="4"/>'
+    + '<path d="M13 3 L18 6 L14 10" stroke="#000" stroke-width="4"/>'
+    + '<path d="M5 15 A8 8 0 0 1 17 6" stroke="#fff" stroke-width="2"/>'
+    + '<path d="M13 3 L18 6 L14 10" stroke="#fff" stroke-width="2"/></g></svg>';
+
+// CSS cursor for each editor cursor kind (owner feedback 2026-12-13, Phase 11).
+export const CSS_CURSOR: Record<CursorKind, string> = {
+    draw: 'crosshair', pan: 'grabbing', move: 'move', center: 'move',
+    rotate: 'url("data:image/svg+xml,' + encodeURIComponent(ROTATE_SVG) + '") 12 12, alias',
+    'skew-h': 'col-resize', 'skew-v': 'row-resize', 'scale-ns': 'ns-resize', 'scale-ew': 'ew-resize',
+    'scale-nwse': 'nwse-resize', 'scale-nesw': 'nesw-resize',
+};
+
 // Inline value editor at a dimension label (SPEC 7.2): Enter applies, Escape closes;
 // a refused value keeps the editor open with the text. "Measure only" makes the
-// dimension show its value in parentheses without constraining (owner 2026-12-13).
+// dimension show its value in parentheses without constraining (owner 2026-12-13);
+// ticking it applies at once and closes the editor, unticking waits for a value and
+// Enter (owner feedback 2026-12-13, Phase 11).
 function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     const c = ed.drawing.constraint(id);
     const [text, setText] = useState(c && isDim(c) ? c.expr : '');
@@ -59,10 +78,104 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
                     onChange={(e) => {
                         const on = (e.target as HTMLInputElement).checked;
                         setMeasure(on);
-                        if (!on) setTimeout(() => input.current?.focus(), 0);
+                        if (on) {
+                            if (ed.setDimExpr(id, text, true)) close(); else ed.changed();
+                        } else setTimeout(() => input.current?.focus(), 0);
                     }} />
                 Measure only
             </label>
+        </div>
+    );
+}
+
+// On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
+// style): length / angle, radius / diameter, width / height of the current tool step.
+// They show the cursor's values; a typed value locks that box (the preview follows it),
+// Tab moves between boxes, Enter places the point, Esc clears the typed values. The
+// boxes stay where they are while one has the focus, so they can be clicked.
+export function DrawInputs({ ed }: { ed: Editor }) {
+    const fields = ed.drawInputs();
+    const box = useRef<HTMLDivElement>(null);
+    const frozen = useRef<{ x: number; y: number } | null>(null);
+    const prec = ed.drawing.settings.precision;
+    const focused = box.current?.contains(document.activeElement) ?? false;
+    useEffect(() => {
+        // Boxes not being typed in show the live values (uncontrolled inputs keep the caret).
+        for (const el of box.current?.querySelectorAll<HTMLInputElement>('input[data-draw-input]') ?? []) {
+            const key = el.dataset['drawInput'] ?? '';
+            if (ed.inputTexts.has(key) || el === document.activeElement) continue;
+            const f = fields.find((x) => x.key === key);
+            if (f) el.value = show(f.kind, f.value);
+        }
+    });
+    if (fields.length === 0) {
+        frozen.current = null;
+        return null;
+    }
+    function show(kind: 'length' | 'angle', v: number): string {
+        return fmtNum(kind === 'angle' ? v * 180 / Math.PI : v, prec);
+    }
+    const t = ed.tool;
+    const at = ed.snapped?.p ?? ed.cursorWorld;
+    const base = t?.base() ?? null;
+    let pos = frozen.current;
+    if (!focused || !pos) {
+        const w = at && base ? { x: (at.x + base.x) / 2, y: (at.y + base.y) / 2 } : at ?? { x: 0, y: 0 };
+        const s = ed.toReal(ed.view.toScreen(w));
+        pos = { x: s.x + 18, y: s.y + 18 };
+        if (focused) frozen.current = pos;
+    }
+    if (!focused) frozen.current = null;
+    const inputs = (): HTMLInputElement[] =>
+        [...(box.current?.querySelectorAll<HTMLInputElement>('input[data-draw-input]') ?? [])];
+    const keys = (e: KeyboardEvent): void => {
+        e.stopPropagation();
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            const list = inputs();
+            const i = list.indexOf(e.target as HTMLInputElement);
+            const next = list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length];
+            next?.focus();
+            next?.select();
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            ed.inputEnter();
+            // Next step: keep typing in the first box.
+            setTimeout(() => {
+                const first = inputs()[0];
+                if (first) {
+                    first.focus();
+                    first.select();
+                }
+            }, 0);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            const had = ed.inputTexts.size > 0;
+            ed.escape();
+            if (!had) (document.activeElement as HTMLElement | null)?.blur();
+        }
+    };
+    const rel = t?.hasPrevDir() ?? false;
+    return (
+        <div ref={box} class="draw-inputs" data-testid="draw-inputs" style={{ left: pos.x + 'px', top: pos.y + 'px' }}>
+            {fields.map((f) => (
+                <label key={f.key} class={'draw-input' + (ed.inputLocked.has(f.key) ? ' locked' : '')
+                    + (ed.inputTexts.has(f.key) && !ed.inputLocked.has(f.key) ? ' bad' : '')}>
+                    <span>{f.label}</span>
+                    <input data-draw-input={f.key} data-testid={'draw-input-' + f.key} aria-label={f.label}
+                        defaultValue={show(f.kind, f.value)} autocomplete="off" spellcheck={false}
+                        onFocus={(e) => { (e.target as HTMLInputElement).select(); }}
+                        onInput={(e) => { ed.setInput(f.key, (e.target as HTMLInputElement).value); }}
+                        onKeyDown={keys} />
+                    <span class="unit">{f.kind === 'angle' ? '\u00B0' : 'mm'}</span>
+                    {f.kind === 'angle' && rel && (
+                        <button type="button" class="small ghost" data-testid="draw-angle-ref"
+                            title="Angle from the X axis or relative to the previous segment"
+                            onMouseDown={(e) => { e.preventDefault(); }}
+                            onClick={() => { ed.toggleAngleRef(); }}>{ed.angleRelative ? 'prev' : 'X'}</button>
+                    )}
+                </label>
+            ))}
         </div>
     );
 }
@@ -104,6 +217,9 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             frame = 0;
             const dpr = window.devicePixelRatio || 1;
             render(ctx, ed, dpr);
+            const cur = CSS_CURSOR[ed.cursorKind()];
+            if (cv.style.cursor !== cur) cv.style.cursor = cur;
+            cv.dataset['cursor'] = ed.cursorKind();
             placeReadout();
         };
         const schedule = (): void => { if (!frame) frame = requestAnimationFrame(draw); };
@@ -216,6 +332,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             <canvas ref={canvas} data-testid="canvas" />
             <div class="readout" ref={readout} data-testid="readout" />
             {ed.editingDim !== null && <DimEditor key={ed.editingDim} ed={ed} id={ed.editingDim} />}
+            <DrawInputs key={(ed.tool?.id ?? '') + '|' + ed.drawInputs().map((f) => f.key).join(',')} ed={ed} />
             <KeyHints ed={ed} />
         </div>
     );

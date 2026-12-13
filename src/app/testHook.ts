@@ -13,6 +13,7 @@ import { readZip } from '../io/zip';
 import { Drawing } from '../core/drawing';
 import { clipText } from '../io/p2d/clip';
 import { pdfFile } from '../io/pdf/writer';
+import { writeDxf } from '../io/dxf/writer';
 
 export interface AppParts {
     editor: Editor;
@@ -37,6 +38,7 @@ export interface TestHook extends AppParts {
         Drawing: typeof Drawing;
         clipText: typeof clipText; // Proper2D clipboard text (another window)
         pdfFile: typeof pdfFile; // One-page PDF of a content stream
+        writeDxf: typeof writeDxf; // DXF text of a drawing (Phase 11 import tests)
     };
 }
 
@@ -52,7 +54,7 @@ export function installTestHook(state: { gcs: GcsWrapper | null; error: string |
         mode: import.meta.env.MODE,
         get solverReady() { return state.gcs !== null; },
         get solverError() { return state.error; },
-        lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip, Drawing, clipText, pdfFile },
+        lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip, Drawing, clipText, pdfFile, writeDxf },
         solveSmoke: () => {
             if (!state.gcs) throw new Error('solver not loaded');
             return solveSmoke(state.gcs);

@@ -429,7 +429,9 @@ describe('cursor readout', () => {
         expect(ed.readoutLines()).toEqual(['Radius: 10', 'Diameter: 20', 'Sweep: 90\u00B0', 'Arc length: 15.708']);
         cmd('sf', 'li', '0,0');
         moveTo(0, 10);
-        expect(ed.readoutLines()).toEqual(['Length: 10', 'Angle: 90\u00B0']);
+        // Since Phase 11 the on-canvas value boxes show the tool values instead.
+        expect(ed.readoutLines()).toEqual([]);
+        expect(ed.drawInputs().map((f) => [f.key, f.value])).toEqual([['length', 10], ['angle', Math.PI / 2]]);
         ed.readoutOn = false;
         expect(ed.readoutLines()).toEqual([]);
     });

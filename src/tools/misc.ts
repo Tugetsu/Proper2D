@@ -204,6 +204,19 @@ export class RelZeroTool extends Tool {
     }
 }
 
+// One point, then a callback (for example the base point of Scale by factors).
+export class PickPointTool extends Tool {
+    constructor(host: ToolHost, readonly id: string, readonly label: string, private readonly ask: string,
+        private readonly done: (p: Pt) => void) {
+        super(host);
+    }
+    get prompt(): string { return this.ask; }
+    point(p: Pt): void {
+        this.host.exitTool();
+        this.done(p);
+    }
+}
+
 // Shapes of entities by id (selection highlight in previews).
 export function shapesOf(d: Drawing, ids: Iterable<Id>): Shape[] {
     const out: Shape[] = [];

@@ -6,11 +6,15 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Editor, PanelId } from '../app/editor';
 import { ConstraintsPanel, ParamsPanel } from './conspanel';
+import { GroupsPanel } from './groups';
 import { LayerAddButton, LayerList, PropertyEditor } from './panels';
 
-const TITLES: Record<PanelId, string> = { props: 'Properties', layers: 'Layers', constraints: 'Constraints', params: 'Parameters' };
+const TITLES: Record<PanelId, string> = {
+    props: 'Properties', layers: 'Layers', groups: 'Groups', constraints: 'Constraints', params: 'Parameters',
+};
 const LABELS: Record<PanelId, string> = {
-    props: 'Property editor', layers: 'Layer list', constraints: 'Constraints panel', params: 'Parameters panel',
+    props: 'Property editor', layers: 'Layer list', groups: 'Groups panel', constraints: 'Constraints panel',
+    params: 'Parameters panel',
 };
 const DND_TYPE = 'application/x-proper2d-panel';
 
@@ -82,7 +86,8 @@ export function RightDock({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: n
                 <Panel key={p} ed={ed} id={p} dragging={dragging} setDragging={setDragging}
                     extra={p === 'layers' ? <LayerAddButton ed={ed} /> : undefined}>
                     {p === 'props' ? <PropertyEditor ed={ed} /> : p === 'constraints' ? <ConstraintsPanel ed={ed} />
-                        : p === 'params' ? <ParamsPanel ed={ed} /> : <LayerList ed={ed} deleteLayer={deleteLayer} />}
+                        : p === 'params' ? <ParamsPanel ed={ed} /> : p === 'groups' ? <GroupsPanel ed={ed} />
+                            : <LayerList ed={ed} deleteLayer={deleteLayer} />}
                 </Panel>
             ))}
             {visible.length === 0 && <div class="empty">All panels hidden (View menu)</div>}

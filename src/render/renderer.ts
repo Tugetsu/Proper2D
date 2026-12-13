@@ -609,7 +609,12 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, ed: Editor): void {
         } else if (bv.mode === 'scale') {
             ctx.rect(x - r, y - r, 2 * r, 2 * r);
         } else if (isCorner(h.id)) {
-            ctx.arc(x, y, r, 0, 2 * Math.PI); // Rotate
+            // Rotate: a round handle with an arc arrow around the corner (owner 2026-12-13).
+            ctx.arc(x, y, r, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.stroke();
+            drawRotateArrow(ctx, x, y, ox, oy);
+            continue;
         } else {
             ctx.moveTo(x, y - r - 1); // Skew
             ctx.lineTo(x + r + 1, y);
@@ -809,7 +814,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     drawSelectionBox(ctx, ed);
 
     if (ed.boxDrag) {
-        const a = ed.boxDrag.startScreen, b = ed.boxDrag.endScreen;
+        const a = v.toScreen(ed.boxDrag.startWorld), b = ed.boxDrag.endScreen;
         const crossing = b.x < a.x;
         ctx.strokeStyle = crossing ? COLORS.crossingBox : COLORS.windowBox;
         ctx.fillStyle = crossing ? 'rgba(64,192,64,0.12)' : 'rgba(64,128,255,0.12)';
@@ -820,4 +825,24 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.fill();
         ctx.stroke();
     }
+}
+
+// Arc arrow outside a rotate corner handle at (x, y); (ox, oy) points away from the box.
+function drawRotateArrow(ctx: CanvasRenderingContext2D, x: number, y: number, ox: number, oy: number): void {
+    const R = HANDLE_PX + 5;
+    const mid = Math.atan2(oy, ox); // Screen angle pointing out of the box
+    const a0 = mid - Math.PI / 4, a1 = mid + Math.PI / 4;
+    ctx.beginPath();
+    ctx.arc(x, y, R, a0, a1);
+    // Arrow heads at both ends, along the arc.
+    for (const [a, dir] of [[a0, -1], [a1, 1]] as const) {
+        const px = x + R * Math.cos(a), py = y + R * Math.sin(a);
+        const tx = -Math.sin(a) * dir, ty = Math.cos(a) * dir; // Tangent, pointing along the arrow
+        const nx = Math.cos(a), ny = Math.sin(a);
+        ctx.moveTo(px + tx * 4, py + ty * 4);
+        ctx.lineTo(px - tx * 1 + nx * 3, py - ty * 1 + ny * 3);
+        ctx.moveTo(px + tx * 4, py + ty * 4);
+        ctx.lineTo(px - tx * 1 - nx * 3, py - ty * 1 - ny * 3);
+    }
+    ctx.stroke();
 }

@@ -153,6 +153,21 @@ export function App({ ed, actions, solver }: Props) {
                     return;
                 default:
             }
+            // While a tool shows value boxes (Phase 11), a number typed on the canvas starts the
+            // first box and Tab moves into it; letters still build commands.
+            const boxes = document.querySelectorAll<HTMLInputElement>('input[data-draw-input]');
+            const first = boxes[0];
+            const numeric = e.key === 'Tab' || /^[0-9.+\-(]$/.test(e.key);
+            if (first && numeric && !ctrl && !e.altKey && ed.keyHints().length === 0) {
+                e.preventDefault();
+                first.focus();
+                if (e.key === 'Tab') first.select();
+                else {
+                    first.value = e.key;
+                    ed.setInput(first.dataset['drawInput'] ?? '', e.key);
+                }
+                return;
+            }
             if (e.key.length === 1 && !e.altKey) {
                 e.preventDefault();
                 const text = ed.typeOnCanvas(e.key);

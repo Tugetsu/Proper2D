@@ -71,6 +71,8 @@ export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => voi
                 onClick={() => { run('rot-'); }} />
             <Btn icon="fh" title="Mirror horizontally (FH)" disabled={none} testid="xf-fh" onClick={() => { run('fh'); }} />
             <Btn icon="fv" title="Mirror vertically (FV)" disabled={none} testid="xf-fv" onClick={() => { run('fv'); }} />
+            <Btn icon="sz" title="Scale by factors (X and Y)..." disabled={none} testid="xf-scaleby"
+                onClick={() => { run('scaleby'); }} />
         </div>
     );
 }

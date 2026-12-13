@@ -5,7 +5,7 @@ import { angleTo, arcFrom3, circleFrom3, dist, mid, polar, type Shape } from '..
 import type { Pt } from '../core/types';
 import { lineAngle } from '../core/entities';
 import { addArc, addCircle, addLine, addPointEntity } from './create';
-import { Tool, type ToolHost, type ToolOption } from './tool';
+import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
 
@@ -43,20 +43,31 @@ export class LineTool extends Tool {
     readonly id = 'li';
     readonly label = 'Line from 2 points';
     private start: Pt | null = null;
+    private prevDir: number | null = null; // Direction of the line drawn last (relative angle box)
     get prompt(): string { return this.start ? 'Specify next point, Enter to finish' : 'Specify first point'; }
     override base(): Pt | null { return this.start; }
     point(p: Pt): void {
         if (!this.start) {
             this.start = p;
+            this.prevDir = null;
             this.host.setRelZero(p);
             return;
         }
         const a = this.start;
+        if (dist(a, p) === 0) return;
         if (commit(this.host, 'Line', (tx) => { addLine(tx, a, p); })) {
+            this.prevDir = angleTo(a, p);
             this.start = p;
             this.host.setRelZero(p);
         }
     }
+    override inputs(cursor: Pt, rel: boolean): InputField[] {
+        return this.start ? lineInputs(this.start, cursor, this.prevDir, rel) : [];
+    }
+    override inputPoint(locked: Locked, cursor: Pt, rel: boolean): Pt {
+        return this.start ? linePoint(this.start, locked, cursor, this.prevDir, rel) : cursor;
+    }
+    override hasPrevDir(): boolean { return this.start !== null && this.prevDir !== null; }
     override value(v: number): boolean {
         if (!this.start) return false;
         this.point(along(this.start, this.cursor, v));
@@ -153,6 +164,22 @@ export class LineAngleTool extends Tool {
     }
 }
 
+// Radius and diameter boxes around center c; the one typed last wins.
+export function radiusInputs(c: Pt, cursor: Pt): InputField[] {
+    const r = dist(c, cursor);
+    return [{ key: 'radius', label: 'Radius', kind: 'length', value: r },
+        { key: 'diameter', label: 'Diameter', kind: 'length', value: 2 * r }];
+}
+
+export function radiusPoint(c: Pt, locked: Locked, cursor: Pt): Pt {
+    let r = dist(c, cursor);
+    for (const [k, v] of locked) {
+        if (k === 'radius') r = v;
+        else if (k === 'diameter') r = v / 2;
+    }
+    return polar(c, r, dist(c, cursor) > 0 ? angleTo(c, cursor) : 0);
+}
+
 function circleReadout(host: ToolHost, r: number): string[] {
     return ['Radius: ' + host.formatLength(r), 'Diameter: ' + host.formatLength(2 * r)];
 }
@@ -189,6 +216,12 @@ export class CircleCPTool extends Tool {
     }
     override preview(): Shape[] {
         return this.c && this.cursor ? [{ k: 'circle', c: this.c, r: dist(this.c, this.cursor) }] : [];
+    }
+    override inputs(cursor: Pt): InputField[] {
+        return this.c ? radiusInputs(this.c, cursor) : [];
+    }
+    override inputPoint(locked: Locked, cursor: Pt): Pt {
+        return this.c ? radiusPoint(this.c, locked, cursor) : cursor;
     }
     override readout(): string[] { return this.c && this.cursor ? circleReadout(this.host, dist(this.c, this.cursor)) : []; }
 }
@@ -379,6 +412,23 @@ export class ArcCPATool extends Tool {
             return true;
         }
         return false;
+    }
+    override inputs(cursor: Pt): InputField[] {
+        if (!this.c) return [];
+        const ang = dist(this.c, cursor) > 0 ? angleTo(this.c, cursor) : 0;
+        if (this.r === 0) {
+            return [...radiusInputs(this.c, cursor), { key: 'start', label: 'Start angle', kind: 'angle', value: ang }];
+        }
+        return [{ key: 'end', label: 'End angle', kind: 'angle', value: ang }];
+    }
+    override inputPoint(locked: Locked, cursor: Pt): Pt {
+        if (!this.c) return cursor;
+        const ang = dist(this.c, cursor) > 0 ? angleTo(this.c, cursor) : 0;
+        if (this.r === 0) {
+            const r = dist(this.c, radiusPoint(this.c, locked, cursor));
+            return polar(this.c, r, locked.get('start') ?? ang);
+        }
+        return polar(this.c, this.r, locked.get('end') ?? ang);
     }
     override options(): ToolOption[] {
         return [{ key: 'dir', label: 'Direction', kind: 'choice', value: this.dir,

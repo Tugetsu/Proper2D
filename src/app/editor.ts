@@ -27,7 +27,7 @@ import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
-import { IDENTITY, transformShape, type Affine, type PlanOptions } from '../core/transform';
+import { IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
 import {
     AlignRefTool, CircularArrayTool, GridArrayTool, MirrorTool, MoveRotateTool, MoveTool, RotateTool, RotateTwoTool,
     ScaleTool, type ModifyHost,
@@ -60,8 +60,8 @@ import { BezierPenTool, EllipseCPRTool, EllipseSizeTool, SplineEditTool, SplineT
 import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
 import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
-import { CopyRefTool, PasteDrawingTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
-import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
+import { CopyRefTool, PasteDrawingTool, PasteTool, PickPointTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
+import { Tool, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
@@ -96,9 +96,9 @@ export interface Command {
 export const ZOOM_STEP = 1.25;
 const WHEEL_STEP = 1.15;
 
-export type PanelId = 'props' | 'layers' | 'constraints' | 'params';
+export type PanelId = 'props' | 'layers' | 'groups' | 'constraints' | 'params';
 // Default order (owner decision 2026-12-12): layers, properties, constraints, parameters.
-export const ALL_PANELS: readonly PanelId[] = ['layers', 'props', 'constraints', 'params'];
+export const ALL_PANELS: readonly PanelId[] = ['layers', 'groups', 'props', 'constraints', 'params'];
 
 export interface ContextItem {
     label: string;
@@ -112,8 +112,11 @@ export interface SelectionInfo {
     angle: number | null; // Angle between exactly two selected lines, radians in [0, pi/2]
 }
 
+export type CursorKind = 'draw' | 'pan' | 'move' | 'center' | 'rotate' | 'skew-h' | 'skew-v' | 'scale-ns' | 'scale-ew'
+    | 'scale-nwse' | 'scale-nesw';
+
 interface BoxDrag {
-    startScreen: Pt;
+    startWorld: Pt; // A drawing point: zooming or panning during the drag keeps it (owner 2026-12-13)
     endScreen: Pt;
     add: boolean; // Shift held: add to selection
 }
@@ -150,7 +153,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private shotOuter: Tool | null = null; // The tool a one-shot snap works for
     readoutOn = true;
     gridOn = true;
-    docks = { layers: true, props: true, constraints: true, params: true, cmdline: true, status: true };
+    docks = { layers: true, groups: true, props: true, constraints: true, params: true, cmdline: true, status: true };
     // Right dock: panel order (top to bottom), collapsed panels, dock minimized.
     panelOrder: PanelId[] = [...ALL_PANELS];
     panelCollapsed = new Set<PanelId>();
@@ -356,6 +359,51 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.changed();
     }
 
+    // Groups panel (owner feedback 2026-12-13, Phase 11): select a whole group (a nested
+    // group is entered through its parent so that it is the selected unit).
+    selectGroup(g: Id, add = false): void {
+        if (!this.drawing.group(g)) return;
+        this.tool?.finish();
+        this.tool = null;
+        const parent = this.drawing.parentGroup(g);
+        if (this.editGroup !== parent) {
+            this.editGroup = parent;
+            this.selection.clear();
+        }
+        if (!add) this.selection.clear();
+        for (const id of this.drawing.groupEntities(g)) if (this.isSelectable(id)) this.selection.add(id);
+        this.selectedPoints.clear();
+        this.selectedConstraints.clear();
+        this.changed();
+    }
+
+    // True when every selectable entity of group g is selected (and it has some).
+    groupSelected(g: Id): boolean {
+        const ids = this.drawing.groupEntities(g).filter((id) => this.isSelectable(id));
+        return ids.length > 0 && ids.every((id) => this.selection.has(id));
+    }
+
+    renameGroup(g: Id, name: string): boolean {
+        const n = name.trim();
+        if (!n) {
+            this.message('A group needs a name', 'error');
+            this.changed();
+            return false;
+        }
+        this.drawing.transact('Rename group', (tx) => { tx.updateGroup(g, { name: n }); });
+        this.changed();
+        return true;
+    }
+
+    ungroupOne(g: Id): void {
+        const grp = this.drawing.group(g);
+        if (!grp) return;
+        if (this.editGroup === g) this.editGroup = this.drawing.parentGroup(g);
+        this.drawing.transact('Ungroup', (tx) => { tx.removeGroup(g); });
+        this.message('Ungrouped "' + grp.name + '"');
+        this.changed();
+    }
+
     // Selected points must be nodes of selected entities.
     private prunePoints(): void {
         if (this.selectedPoints.size === 0) return;
@@ -418,6 +466,77 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.tool?.finish();
         this.tool = null;
         this.snapped = null;
+        this.clearInputs();
+        this.changed();
+    }
+
+    // ---- on-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11) ----
+
+    // Typed box texts by key, and the values they lock (lengths in mm, angles in radians).
+    readonly inputTexts = new Map<string, string>();
+    readonly inputLocked = new Map<string, number>();
+    angleRelative = false; // Angle box relative to the previous segment instead of the X axis
+
+    // Boxes of the current tool step with their live values, or [] when there are none.
+    drawInputs(): InputField[] {
+        const t = this.tool;
+        if (!t || !t.wantsPoint || this.tool instanceof PickTool) return [];
+        const at = this.snapped?.p ?? this.cursorWorld ?? t.base();
+        return at ? t.inputs(at, this.angleRelative && t.hasPrevDir()) : [];
+    }
+
+    private relAngle(): boolean { return this.angleRelative && (this.tool?.hasPrevDir() ?? false); }
+
+    clearInputs(): void {
+        this.inputTexts.clear();
+        this.inputLocked.clear();
+    }
+
+    // Text typed in a box: a valid value locks it (angles in degrees), empty text unlocks.
+    // Returns false when the text is not a value (it may still be a word for Enter).
+    setInput(key: string, text: string): boolean {
+        const f = this.drawInputs().find((x) => x.key === key);
+        if (!f) return false;
+        this.inputTexts.set(key, text);
+        this.inputLocked.delete(key); // Re-added last: the box typed last wins (radius / diameter)
+        let ok = text.trim() === '';
+        if (!ok) {
+            try {
+                const v = this.evalExpr(text);
+                if (Number.isFinite(v) && (f.kind === 'angle' || v >= 0)) {
+                    this.inputLocked.set(key, f.kind === 'angle' ? v * Math.PI / 180 : v);
+                    ok = true;
+                }
+            } catch { /* Not a value (yet) */ }
+        }
+        if (ok && text.trim() === '') this.inputTexts.delete(key);
+        this.updateSnap();
+        this.changed();
+        return ok;
+    }
+
+    // Enter in a box: place the point the boxes give. Text that is not a value goes to the
+    // command line instead (coordinates like 10,20 or @5<30, or a word such as C to close).
+    inputEnter(): void {
+        const bad = [...this.inputTexts].find(([k, t]) => t.trim() !== '' && !this.inputLocked.has(k));
+        if (bad) {
+            this.clearInputs();
+            this.submit(bad[1]);
+            return;
+        }
+        const t = this.tool;
+        const at = this.snapped?.p ?? this.cursorWorld ?? t?.base();
+        if (!t || !at) return;
+        const p = this.inputLocked.size ? t.inputPoint(this.inputLocked, this.cursorWorld ?? at, this.relAngle()) : at;
+        this.givePoint(p);
+    }
+
+    toggleAngleRef(): void {
+        this.angleRelative = !this.angleRelative;
+        this.inputLocked.delete('angle');
+        this.inputTexts.delete('angle');
+        this.message('Angle box: ' + (this.angleRelative ? 'relative to the previous segment' : 'from the X axis'));
+        this.updateSnap();
         this.changed();
     }
 
@@ -477,6 +596,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.tool?.finish();
         this.tool = t;
         this.boxDrag = null;
+        this.clearInputs();
         if (category) this.lastToolOf.set(category, t.id);
         this.message(t.label + ': ' + t.prompt, 'info');
         this.updateSnap();
@@ -516,7 +636,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.editingDim = null;
         } else if (this.boxDrag) {
             this.boxDrag = null;
+        } else if (this.tool && this.inputTexts.size) {
+            this.clearInputs(); // First Escape clears the typed box values
+            this.updateSnap();
         } else if (this.tool) {
+            this.clearInputs();
             if (this.tool.escape()) { /* One step back */ } else if (this.shotOuter) {
                 this.dropShot(false);
                 this.updateSnap();
@@ -570,6 +694,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         });
         const hasBase = this.tool.base() !== null;
         this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction, this.restrictSteps) : s.p };
+        // Values typed in the on-canvas boxes override the cursor for what they lock.
+        if (this.inputLocked.size && this.tool.inputs(this.snapped.p, this.relAngle()).length) {
+            this.snapped = { ...this.snapped, p: this.tool.inputPoint(this.inputLocked, this.snapped.p, this.relAngle()) };
+        }
         this.tool.move(this.snapped.p);
     }
 
@@ -710,7 +838,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 this.drag = new Drag(this.drawing, this.solve, what, start);
                 this.dragSnap = this.dragSnapFor(what, start);
             }
-            else this.boxDrag = { startScreen: this.downAt.s, endScreen: s, add: this.downAt.mods.shift };
+            else this.boxDrag = { startWorld: this.view.toWorld(this.downAt.s), endScreen: s, add: this.downAt.mods.shift };
         }
         if (this.toolPress && this.tool) {
             this.tool.dragTo(this.cursorWorld);
@@ -821,9 +949,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.boxDrag) {
             const bd = this.boxDrag;
             this.boxDrag = null;
-            const a = this.view.toWorld(bd.startScreen), b = this.view.toWorld(s);
+            const a = bd.startWorld, b = this.view.toWorld(s);
             const box = { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
-            const crossing = s.x < bd.startScreen.x; // Right-to-left = crossing
+            const crossing = s.x < this.view.toScreen(a).x; // Right-to-left = crossing
             const hit = this.entitiesInBox(box, crossing);
             // Groups: crossing takes a group when any member is touched, a window only
             // when all its members are inside.
@@ -1195,7 +1323,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     clickSelect(world: Pt, mods: Mods): void {
         const id = this.entityAt(world);
         const unit = id === null ? [] : this.expandUnits([id]); // A member of a group selects the group
-        if (id !== null && !mods.shift && !mods.ctrl && unit.every((u) => this.selection.has(u))) {
+        const onSelection = id !== null && unit.every((u) => this.selection.has(u));
+        // A click inside the selection box on empty space counts as a click on the selection
+        // (owner 2026-12-13); a click there on another entity still selects that entity.
+        const bv = id === null ? this.boxView() : null;
+        const inBox = bv !== null && world.x >= bv.box.minX && world.x <= bv.box.maxX && world.y >= bv.box.minY
+            && world.y <= bv.box.maxY;
+        if ((onSelection || inBox) && !mods.shift && !mods.ctrl) {
             // A second click on the selection toggles scale / rotate-skew handles (SPEC 6).
             this.syncBox();
             this.boxMode = this.boxMode === 'scale' ? 'rotate' : 'scale';
@@ -1219,7 +1353,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     wheel(rx: number, ry: number, deltaY: number): void {
         if (deltaY === 0) return;
+        // A press not yet dragged keeps its drawing point too (the box starts there).
+        const downWorld = this.downAt ? this.view.toWorld(this.downAt.s) : null;
         this.view.zoomAt(this.toVirtual(rx, ry), deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
+        if (this.downAt && downWorld) this.downAt = { ...this.downAt, s: this.view.toScreen(downWorld) };
         if (this.cursorScreen) this.cursorWorld = this.view.toWorld(this.cursorScreen);
         this.updateSnap();
         this.changed();
@@ -1229,6 +1366,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     private givePoint(p: Pt): void {
         if (!this.tool) return;
+        this.clearInputs(); // The next step starts with empty boxes
         this.tool.point(p);
         this.activeTool()?.move(p); // point() may have left the tool
         this.updateSnap();
@@ -1566,7 +1704,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message('The value must be greater than zero', 'error');
             return false;
         }
-        if (expr === c.expr) return true;
+        if (expr === c.expr && c.driving) return true;
         try {
             this.drawing.transact('Edit dimension', (tx) => {
                 tx.updateConstraint(id, { expr, ...(c.driving ? {} : { driving: true }) });
@@ -1697,6 +1835,30 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return { box, mode: this.boxMode, center, handles: handles(box, this.boxMode, center) };
     }
 
+    // What the mouse cursor shows (owner feedback 2026-12-13, Phase 11): the handle under it
+    // or being dragged (scale, skew, rotate, rotation center), move over the selection or
+    // inside its box, otherwise the drawing crosshair. The UI maps it to a CSS cursor.
+    cursorKind(): CursorKind {
+        if (this.panLast) return 'pan';
+        if (this.tool || !this.cursorScreen) return 'draw';
+        const h = this.xdrag?.h ?? this.handleAt(this.cursorScreen);
+        if (h) {
+            if (h === 'center') return 'center';
+            const corner = isCorner(h);
+            if (this.boxMode === 'rotate') return corner ? 'rotate' : h === 'n' || h === 's' ? 'skew-h' : 'skew-v';
+            if (h === 'n' || h === 's') return 'scale-ns';
+            if (h === 'e' || h === 'w') return 'scale-ew';
+            return h === 'nw' || h === 'se' ? 'scale-nwse' : 'scale-nesw';
+        }
+        if (this.drag) return 'move';
+        if (this.boxDrag) return 'draw';
+        const w = this.cursorWorld ?? this.view.toWorld(this.cursorScreen);
+        const bv = this.boxView();
+        if (bv && w.x >= bv.box.minX && w.x <= bv.box.maxX && w.y >= bv.box.minY && w.y <= bv.box.maxY) return 'move';
+        const id = this.hover;
+        return id !== null && this.selection.has(id) ? 'move' : 'draw';
+    }
+
     handleAt(s: Pt): HandleId | null {
         const bv = this.boxView();
         if (!bv) return null;
@@ -1780,6 +1942,60 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     selectionRefPoints(): Pt[] {
         const b = this.selection.size ? this.xf.selectionBox() : null;
         return b ? boxRefPoints(b) : [];
+    }
+
+    // Scale by factors (owner feedback 2026-12-13, Phase 11): one factor or separate X and Y
+    // factors (expressions), about the transform bar anchor of the selection box or a picked
+    // point, optionally as a copy. Circles become ellipses when X and Y differ unless kept.
+    scaleDialog(): void {
+        if (!this.selection.size) {
+            this.message('Select the entities to scale first', 'error');
+            this.changed();
+            return;
+        }
+        void ask({ title: 'Scale by factors', text: 'Factors are numbers or expressions (0.1, 1/10, 25.4). Leave Y empty '
+            + 'for the same factor as X.', fields: [
+            { key: 'fx', label: 'Factor X', value: '1' },
+            { key: 'fy', label: 'Factor Y', value: '' },
+            { key: 'base', label: 'Base point', value: 'anchor', options: [
+                { id: 'anchor', label: 'Anchor of the selection box (transform bar)' }, { id: 'pick', label: 'Pick a point' }] },
+            { key: 'copy', label: 'Result', value: 'move', options: [{ id: 'move', label: 'Scale the selection' },
+                { id: 'copy', label: 'Scaled copy' }] },
+            { key: 'circles', label: 'Circles and arcs', value: 'ellipse', options: [
+                { id: 'ellipse', label: 'Become ellipses when X and Y differ' }, { id: 'keep', label: 'Stay round' }] },
+        ], buttons: [{ id: 'ok', label: 'Scale' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
+            if (r.button !== 'ok') return;
+            const v = r.values;
+            const run = (base: Pt): void => {
+                this.scaleBy(v['fx'] ?? '1', v['fy'] ?? '', base, v['copy'] === 'copy', v['circles'] === 'keep');
+            };
+            if (v['base'] === 'pick') {
+                this.startTool(new PickPointTool(this, 'scaleby', 'Scale by factors', 'Specify base point', run));
+                return;
+            }
+            const b = this.xf.selectionBox();
+            if (b) run(anchorPoint(b, this.barAnchor));
+        });
+    }
+
+    // Apply Scale by factors; false (message) when a factor is not a positive number.
+    scaleBy(fxSrc: string, fySrc: string, base: Pt, copy: boolean, keepCircles: boolean): boolean {
+        let fx: number, fy: number;
+        try {
+            fx = this.evalExpr(fxSrc);
+            fy = fySrc.trim() === '' ? fx : this.evalExpr(fySrc);
+        } catch (e) {
+            this.message(e instanceof Error ? e.message : String(e), 'error');
+            this.changed();
+            return false;
+        }
+        if (!(fx > 0 && fy > 0)) {
+            this.message('Scale factors must be greater than zero', 'error');
+            this.changed();
+            return false;
+        }
+        this.runTransform(scale(fx, fy, base), 'Scale', copy ? 1 : 0, undefined, { keepCircles });
+        return true;
     }
 
     // Promise of the last transform started from a tool or key (tests wait for it).
@@ -2319,6 +2535,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('gs', 'Toggle status bar', () => { this.docks.status = !this.docks.status; });
         add('gc', 'Toggle constraints panel', () => { this.docks.constraints = !this.docks.constraints; });
         add('gv', 'Toggle parameters panel', () => { this.docks.params = !this.docks.params; });
+        add('groupspanel', 'Toggle groups panel', () => { this.docks.groups = !this.docks.groups; });
         add('gg', 'Toggle constraint glyphs', () => {
             this.showGlyphs = !this.showGlyphs;
             this.message('Constraint glyphs ' + (this.showGlyphs ? 'on' : 'off'));
@@ -2345,6 +2562,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         mod('mv', () => new MoveTool(this));
         mod('ro', () => new RotateTool(this));
         mod('sz', () => new ScaleTool(this));
+        add('scaleby', 'Scale by factors...', () => { this.scaleDialog(); });
         mod('mi', () => new MirrorTool(this));
         mod('mr', () => new MoveRotateTool(this));
         mod('r2', () => new RotateTwoTool(this));
@@ -2440,7 +2658,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (!this.readoutOn) return [];
         const prec = this.drawing.settings.precision;
         if (this.tool) {
-            const lines = this.tool.readout();
+            // The value boxes show length / angle etc. themselves (Phase 11): no repeat here.
+            const lines = this.drawInputs().length ? [] : this.tool.readout();
             if (this.snapped && this.snapped.type !== 'free') lines.push('Snap: ' + this.snapped.type);
             return lines;
         }

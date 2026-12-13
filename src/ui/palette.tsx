@@ -1,5 +1,7 @@
 // Tool palette (left dock, SPEC 3): 16 category buttons; a category button shows the
-// last used tool of that category; clicking opens the category's sub-palette.
+// last used tool of that category; clicking opens the category's sub-palette. A drawing
+// category also starts its last used tool, by default the first one (Line from 2 points
+// for Line; owner feedback 2026-12-13, Phase 11); clicking it again keeps it open.
 
 import { useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
@@ -25,7 +27,7 @@ export const CATEGORIES: Category[] = [
     { id: 'image', label: 'Image', tools: [] },
     { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'kg', 'ke', 'km', 'ks', 'kf', 'kx'] },
-    { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
+    { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'scaleby', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
         'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'of', 'oh', 'rn', 'ch', 'mf', 'mb', 'pi', 'md', 'mz', 'di', 'ms', 'd2', 'b2',
         'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
         'align-bottom', 'dist-h', 'dist-v'] },
@@ -35,10 +37,15 @@ export const CATEGORIES: Category[] = [
         'ev', 'el', 'sr', 'sd', 'sn', 'sh', 'sy', 'sx', 'so', 'px', 'sq', 'rz', 'rl'] },
 ];
 
+// Categories whose button also starts a tool.
+// Not Dimension: its tools act on the selection at once, so a category click would add one.
+export const DRAW_CATEGORIES: ReadonlySet<string> = new Set(['point', 'line', 'arc', 'circle', 'ellipse', 'spline',
+    'polyline', 'shape', 'text']);
+
 const SNAP_TOOL_ICON: Record<string, string> = {
     sa: 'snap-auto', sf: 'snap-free', sg: 'snap-grid', se: 'snap-end', sm: 'snap-middle', sc: 'snap-center',
     st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sk: 'snap-reference',
-    en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw',
+    en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw', scaleby: 'sz',
     eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
     sr: 'snap-refpoints', sd: 'snap-distance', el: 'restrict-steps',
 };
@@ -61,7 +68,15 @@ export function Palette({ ed, run }: { ed: Editor; run: (id: string) => void }) 
                         <button key={c.id} class={'pal-cat' + (open === c.id ? ' open' : '')} disabled={c.tools.length === 0}
                             title={c.label + (c.tools.length ? '' : ' (later phase)')} aria-label={c.label}
                             data-cat={c.id} onMouseDown={(e) => { e.preventDefault(); }}
-                            onClick={() => { setOpen(open === c.id ? null : c.id); }}>
+                            onClick={() => {
+                                if (!DRAW_CATEGORIES.has(c.id)) {
+                                    setOpen(open === c.id ? null : c.id);
+                                    return;
+                                }
+                                setOpen(c.id);
+                                const t = last && c.tools.includes(last) ? last : c.tools[0];
+                                if (t && ed.commands.has(t)) run(t);
+                            }}>
                             <Icon name={icon} />
                         </button>
                     );

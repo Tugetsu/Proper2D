@@ -17,7 +17,7 @@ import { MIN_LENGTH } from '../core/tolerance';
 import type { Id, Pt } from '../core/types';
 import { addPolyline } from './create';
 import { commit } from './draw';
-import { Tool, type ToolHost, type ToolOption } from './tool';
+import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
 const ON_OFF = [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] as const;
@@ -148,6 +148,17 @@ export class PolylineTool extends Tool {
         this.point(polar(a, v, ang));
         return true;
     }
+
+    // Value boxes in line mode: length and angle of the next segment (Phase 11).
+    override inputs(cursor: Pt, rel: boolean): InputField[] {
+        const a = this.base();
+        return a && PL.mode === 'line' ? lineInputs(a, cursor, this.endDir(), rel) : [];
+    }
+    override inputPoint(locked: Locked, cursor: Pt, rel: boolean): Pt {
+        const a = this.base();
+        return a && PL.mode === 'line' ? linePoint(a, locked, cursor, this.endDir(), rel) : cursor;
+    }
+    override hasPrevDir(): boolean { return PL.mode === 'line' && this.endDir() !== null; }
 
     override word(w: string): boolean {
         switch (w.toLowerCase()) {
@@ -390,6 +401,39 @@ export class ShapeTool extends Tool {
     }
 
     override finish(): void { this.pts = []; }
+
+    // Value boxes (Phase 11): rectangle width and height; polygon and star radius and
+    // angle; a side (PG2, R3 first side) length and angle.
+    override inputs(cursor: Pt, rel: boolean): InputField[] {
+        const a = this.pts[0];
+        if (!a || this.pts.length !== 1) return [];
+        switch (this.id) {
+            case 're': return [{ key: 'w', label: 'Width', kind: 'length', value: Math.abs(cursor.x - a.x) },
+                { key: 'h', label: 'Height', kind: 'length', value: Math.abs(cursor.y - a.y) }];
+            case 'pg1': case 'pg3': case 'pt': return [
+                { key: 'radius', label: this.id === 'pg3' ? 'Inner radius' : 'Radius', kind: 'length', value: dist(a, cursor) },
+                { key: 'angle', label: 'Angle', kind: 'angle', value: dist(a, cursor) > 0 ? angleTo(a, cursor) : 0 }];
+            case 'pg2': case 'r3': return lineInputs(a, cursor, null, rel);
+            default: return [];
+        }
+    }
+    override inputPoint(locked: Locked, cursor: Pt, rel: boolean): Pt {
+        const a = this.pts[0];
+        if (!a || this.pts.length !== 1) return cursor;
+        switch (this.id) {
+            case 're': {
+                const sx = cursor.x < a.x ? -1 : 1, sy = cursor.y < a.y ? -1 : 1;
+                const w = locked.get('w'), h = locked.get('h');
+                return { x: w !== undefined ? a.x + sx * w : cursor.x, y: h !== undefined ? a.y + sy * h : cursor.y };
+            }
+            case 'pg1': case 'pg3': case 'pt': {
+                const r = locked.get('radius') ?? dist(a, cursor);
+                return polar(a, r, locked.get('angle') ?? (dist(a, cursor) > 0 ? angleTo(a, cursor) : 0));
+            }
+            case 'pg2': case 'r3': return linePoint(a, locked, cursor, null, rel);
+            default: return cursor;
+        }
+    }
 
     override preview(): Shape[] {
         if (!this.cursor) return [];

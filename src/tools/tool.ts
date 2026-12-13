@@ -3,7 +3,7 @@
 // through transactions. No DOM.
 
 import type { Drawing } from '../core/drawing';
-import type { Shape } from '../core/geom';
+import { angleTo, dist, polar, type Shape } from '../core/geom';
 import type { Id, Pt } from '../core/types';
 
 export interface ToolHost {
@@ -26,6 +26,49 @@ export interface ToolOption {
     kind: 'number' | 'choice' | 'button' | 'text'; // button: setOption(key, '') runs an action; text: free text
     value: string; // Expression text (number) or choice id; unused for buttons
     choices?: readonly { id: string; label: string }[];
+}
+
+// On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
+// style). A tool lists the boxes of its current step with the values the cursor gives;
+// typed values are locked and inputPoint() turns them, with the cursor for what is not
+// locked, into the point the step takes. Angles are radians; with `rel` the angle box is
+// relative to the previous segment (when the tool has one).
+export interface InputField {
+    key: string;
+    label: string;
+    kind: 'length' | 'angle';
+    value: number;
+}
+
+export type Locked = ReadonlyMap<string, number>;
+
+// Length and angle boxes of a line from a towards the cursor.
+export function lineInputs(a: Pt, cursor: Pt, prevDir: number | null, rel: boolean): InputField[] {
+    const r = rel && prevDir !== null;
+    let ang = angleTo(a, cursor);
+    if (r) ang = normAngle(ang - prevDir);
+    return [{ key: 'length', label: 'Length', kind: 'length', value: dist(a, cursor) },
+        { key: 'angle', label: r ? 'Angle to previous' : 'Angle', kind: 'angle', value: ang }];
+}
+
+// The end point of a line from a: locked length and / or angle, the cursor for the rest
+// (a locked angle alone projects the cursor onto that direction).
+export function linePoint(a: Pt, locked: Locked, cursor: Pt, prevDir: number | null, rel: boolean): Pt {
+    const la = locked.get('angle');
+    const ang = la !== undefined ? la + (rel && prevDir !== null ? prevDir : 0)
+        : dist(a, cursor) > 0 ? angleTo(a, cursor) : 0;
+    const ll = locked.get('length');
+    const ahead = (cursor.x - a.x) * Math.cos(ang) + (cursor.y - a.y) * Math.sin(ang);
+    const len = ll ?? (la !== undefined ? Math.max(0, ahead) : dist(a, cursor));
+    return polar(a, len, ang);
+}
+
+// Angle in (-pi, pi].
+export function normAngle(a: number): number {
+    let x = a % (2 * Math.PI);
+    if (x <= -Math.PI) x += 2 * Math.PI;
+    if (x > Math.PI) x -= 2 * Math.PI;
+    return x;
 }
 
 export abstract class Tool {
@@ -80,6 +123,13 @@ export abstract class Tool {
 
     // Cursor readout lines while the tool is active (SPEC 3.1).
     readout(): string[] { return []; }
+
+    // On-canvas value boxes of the current step (none by default) and the point that the
+    // locked values give with the cursor; see InputField.
+    inputs(_cursor: Pt, _rel: boolean): InputField[] { return []; }
+    inputPoint(_locked: Locked, cursor: Pt, _rel: boolean): Pt { return cursor; }
+    // True when the angle box can be relative to a previous segment at this step.
+    hasPrevDir(): boolean { return false; }
 
     options(): ToolOption[] { return []; }
 

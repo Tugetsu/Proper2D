@@ -591,6 +591,40 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-13 - Images in PDF / PNG export - included by default ("Images: Include"), the
   option shown only when the drawing has images. In PDF an unadjusted, opaque JPEG is
   embedded as it is; other images as zlib RGB with an alpha mask - Claude, Phase 10.
+- 2026-12-13 - Owner feedback becomes Phase 11 - the owner's notes from drawing a
+  laser-cut layout (valas.dxf) form a new Phase 11 "Usability", done before the boolean
+  operations. Boolean operations and analysis move to Phase 12, Polish to Phase 13.
+  Entries above that say "Phase 11" or "Phase 12" use the old numbers (now 12 and 13)
+  - owner.
+- 2026-12-13 - DXF import unit - the import dialog always shows the unit, preset to the
+  file's $INSUNITS, with the resulting size; QCAD wrote centimetres into a drawing made
+  in millimetres - owner.
+- 2026-12-13 - On-canvas value boxes - the angle of a line or polyline segment is
+  measured from the X axis by default; a toggle switches to relative to the previous
+  segment - owner.
+- 2026-12-13 - Handle modes - the cursor changes per handle (move, scale, skew, rotate,
+  rotation center), and rotate mode draws round arc-arrow handles instead of squares
+  - owner.
+- Left pane: a click on a drawing category (point, line, arc, circle, ellipse, spline,
+  polyline, shape, text) opens it and starts its last used tool, else its first (Line
+  from 2 points). Constrain, Dimension and Modify only open, since their tools act on
+  the selection at once - Claude, Phase 11.
+- A click inside the selection box on another (unselected) entity still selects that
+  entity; only a click on empty space or on the selection switches scale / rotate -
+  Claude, Phase 11.
+- Unticking "Measure only" keeps the value box open for a new value (Enter applies it);
+  with the value unchanged it makes the dimension driving again - Claude, Phase 11.
+- Scale by factors is its own command (Modify menu, palette, transform bar button), next
+  to SZ, which stays the interactive scale - Claude, Phase 11.
+- The Groups panel sits after Layers; older saved layouts get it at the end, shown -
+  Claude, Phase 11.
+- Value boxes: digits, '.', '-', '+' or '(' typed on the canvas go to the first box (Tab
+  too); letters still build commands. Text in a box that is not a value (a coordinate,
+  an option letter) goes to the command line on Enter. Between radius and diameter the
+  box typed last wins. The arc end angle is absolute (from the X axis). The cursor
+  readout hides while the boxes show the same values - Claude, Phase 11.
+- Dialog text fields use the dark field style (they were white with pale text) -
+  Claude, Phase 11.
 
 ## To verify before use
 
