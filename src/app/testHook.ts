@@ -10,6 +10,9 @@ import type { Platform } from './platform';
 import { FsaLibrary, IdbLibrary } from './library';
 import { addInstance, contentFromSelection } from '../core/parts';
 import { readZip } from '../io/zip';
+import { Drawing } from '../core/drawing';
+import { clipText } from '../io/p2d/clip';
+import { pdfFile } from '../io/pdf/writer';
 
 export interface AppParts {
     editor: Editor;
@@ -31,6 +34,9 @@ export interface TestHook extends AppParts {
         contentFromSelection: typeof contentFromSelection;
         addInstance: typeof addInstance;
         readZip: typeof readZip;
+        Drawing: typeof Drawing;
+        clipText: typeof clipText; // Proper2D clipboard text (another window)
+        pdfFile: typeof pdfFile; // One-page PDF of a content stream
     };
 }
 
@@ -46,7 +52,7 @@ export function installTestHook(state: { gcs: GcsWrapper | null; error: string |
         mode: import.meta.env.MODE,
         get solverReady() { return state.gcs !== null; },
         get solverError() { return state.error; },
-        lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip },
+        lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip, Drawing, clipText, pdfFile },
         solveSmoke: () => {
             if (!state.gcs) throw new Error('solver not loaded');
             return solveSmoke(state.gcs);

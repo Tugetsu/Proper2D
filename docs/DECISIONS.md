@@ -486,12 +486,84 @@ Append-only. Format: date - question - decision - reason.
   library commands are in the Part menu - Claude, Phase 8.
 - 2026-12-13 - DXF R12 export of part instances - written as exploded geometry (R12 has
   no BLOCK / INSERT writer yet; Phase 9 adds the BLOCK option) - Claude, Phase 8.
+- 2026-12-13 - Import layer name clash - the import dialog asks: merge into the existing
+  layer (the drawing's layer settings stay; default) or rename the imported layer
+  (`Cut (2)`) - owner.
+- 2026-12-13 - DWG fixtures - small sample DWGs of several versions from the LibreDWG
+  test data (GPL-3.0) in tests/fixtures/dwg; DWG read by `@mlightcad/libredwg-web` in a
+  Web Worker - owner.
+- 2026-12-13 - PDF import - done this phase if it stays simple: pdf.js, one page, vector
+  paths only, text and images skipped and reported, loaded on demand - owner.
+- 2026-12-13 - System clipboard - Ctrl+C / Cut also writes the copy to the system
+  clipboard as `.p2d` text with its reference point; Ctrl+V reads the system clipboard
+  (Proper2D text from another window, or SVG text) - owner.
+- 2026-12-13 - DXF import details - HATCH boundaries are off by default (the import
+  dialog offers them when the file has hatches; edge paths are joined into closed
+  polylines, ellipse and spline edges come in as separate curves); SOLID / TRACE as a
+  closed outline; paper space entities are skipped and counted. Named blocks the model
+  space does not use come in as parts too (a DWG may hold only block definitions); anonymous
+  `*` blocks and `_` blocks (arrow heads) only where used. ByBlock colors take the
+  insert's color when exploded and become ByLayer inside parts (reported). Mirrored and
+  upside-down texts come in readable (turned by 180 degrees). Linetypes match by name,
+  else by a dash pattern proportional to a known one (1 % tolerance, e.g. CENTER2 ->
+  CENTER with entity linetype scale 0.5) - Claude, Phase 9.
+- 2026-12-13 - DXF R2000 export - LWPOLYLINE for polylines; polylines with Bezier segments
+  are written as LWPOLYLINE runs for the line / arc parts plus one cubic SPLINE per Bezier
+  segment (exact) unless the curve tolerance option turns them into polylines; true color
+  (group 420) when a color is not an exact ACI color; lineweights rounded to the nearest
+  DXF standard weight. R12 now writes ellipses, splines and Bezier polylines as flattened
+  POLYLINEs (0.01 mm) instead of skipping them (replaces the Phase 7 skip, which was meant
+  to last until the R2000 writer). BLOCK / INSERT export writes one block per part and
+  per set of overridden parameter values (`Hole`, `Hole_2`, ...) - Claude, Phase 9.
+- 2026-12-13 - SVG import - the document's view box bottom left comes in at 0,0, Y up;
+  absolute width / height units give mm directly, pixel documents ask for the pixel size
+  (96 per inch default). Circular arcs stay arc segments, a non-circular elliptic arc
+  inside a path becomes cubic Bezier segments, whole `ellipse` elements (and circles under
+  a non-uniform scale) become ellipses. Stroke color, else fill color, becomes the entity
+  color; the current layer takes everything; `<g>` becomes a group (named by
+  inkscape:label or id); `<use>` and symbols are expanded; text, images and unknown
+  elements are counted and reported. Own small XML parser (io stays DOM-free) - Claude,
+  Phase 9.
+- 2026-12-13 - SVG / PDF / PNG export - the same entities as DXF (exportable layers, no
+  construction, optional selection only), part instances exploded, texts as their glyph
+  outlines, points left out. White (ACI 7) is drawn black on white paper (SVG, PDF, PNG on
+  white or transparent), as CAD programs plot it; a black PNG background keeps it white.
+  SVG: margin of half the widest line so strokes stay inside, layer groups with Inkscape
+  layer attributes, lineweight 0 as 0.01 mm. PDF: own writer (no dependency), one page,
+  arcs as cubic Beziers of at most 45 degrees (error under 1e-5 of the radius), lineweights
+  in true mm on paper at any scale, clipped to the margins, automatic orientation follows
+  the drawing's shape, dimensions (when asked) drawn with their value labels in
+  Helvetica; images come with Phase 10. PNG: DPI (1:1) or the longer side in pixels,
+  at most 16384 px per side, DPI stored in the file (pHYs), anti-aliasing off = every
+  pixel either covered or background (50 % threshold) - Claude, Phase 9.
+- 2026-12-13 - PDF import - paths of the chosen page with the full transformation (forms
+  too), filled and stroked paths both come in (fills as closed polylines), clip paths do
+  not; stroke color, else fill color. pdf.js and its worker are separate chunks loaded on
+  first use - Claude, Phase 9.
+- 2026-12-13 - Import dialog - one dialog per import: "Import into" current drawing (default)
+  or new drawing (asks about unsaved changes first), plus only the questions the file
+  needs (unit, same layer names, blocks as parts or explode all, hatch boundaries, SVG
+  pixel size, PDF page). DWG files are converted by LibreDWG to DXF text in a Web
+  Worker and then read like DXF; LibreDWG's non-critical errors are shown as a warning -
+  Claude, Phase 9.
+- 2026-12-13 - System clipboard details - the text is a complete `.p2d` document of the
+  selection with the reference point moved to the origin (constraints among the copied
+  geometry, the parameters they use, layers, groups and used parts come along). Pasting
+  it, or SVG text, starts a paste tool with the content's origin at the cursor (SVG:
+  lower-left corner of its view box); it goes in like an exploded part instance
+  (layers by name, parameters renamed to stay unique). Text this window wrote itself
+  pastes from the internal clipboard as before. Ctrl+V uses the browser's paste event
+  (no permission prompt); the Paste menu item and toolbar button read the clipboard
+  through the Clipboard API - Claude, Phase 9.
+- 2026-12-13 - Phase 8 explode fix - exploding an instance with a polyline that has arc
+  or Bezier segments kept the part's point ids for arc centers and handles (found by the
+  Phase 9 block import tests); fixed - Claude, Phase 9.
 
 ## To verify before use
 
-- `@mlightcad/libredwg-web`: npm metadata says GPL-2.0-only, the GitHub repository says
-  GPL-3.0, upstream LibreDWG is GPL-3.0-or-later. Confirm the actual license in the
-  package before adding it (GPL-2.0-only would be incompatible with GPL-3.0-or-later).
+- `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json
+  says GPL-3.0 (no license file in the package), upstream LibreDWG is GPL-3.0-or-later;
+  compatible (see THIRD_PARTY.md). Check again when updating the package.
 - Potrace WASM packages (e.g. `esm-potrace-wasm`) state GPL-2.0. Confirm "or later"
   wording; if the package is GPL-2.0-only, build Potrace from upstream source instead.
 - Icons: confirm the license of every imported icon file (FreeCAD source icons are

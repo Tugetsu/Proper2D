@@ -131,7 +131,7 @@ export class BrowserPlatform implements Platform {
     }
 
     saveBytes(name: string, bytes: Uint8Array, _description: string, _ext: string): Promise<boolean> {
-        download(name, new Blob([bytes as BlobPart], { type: 'application/zip' }));
+        download(name, new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
         return Promise.resolve(true);
     }
 

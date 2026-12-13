@@ -48,7 +48,8 @@ export const COLORS = {
 const CONSTRUCTION_DASH = [6, 4];
 const MIN_DASH_PX = 3; // Shortest dash / gap on screen: a zoomed-out pattern grows to this (never solid)
 
-function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
+// Path of a shape in screen space (also used by the PNG export).
+export function tracePath(ctx: CanvasRenderingContext2D, v: Pick<View, 'toScreen' | 'scale'>, s: Shape): void {
     switch (s.k) {
         case 'point': {
             const p = v.toScreen(s.p);
@@ -120,7 +121,7 @@ function tracePath(ctx: CanvasRenderingContext2D, v: View, s: Shape): void {
     }
 }
 
-function traceCubic(ctx: CanvasRenderingContext2D, v: View, q: Cubic): void {
+function traceCubic(ctx: CanvasRenderingContext2D, v: Pick<View, 'toScreen'>, q: Cubic): void {
     const b = v.toScreen(q.p1), c = v.toScreen(q.p2), d = v.toScreen(q.p3);
     ctx.bezierCurveTo(b.x, b.y, c.x, c.y, d.x, d.y);
 }

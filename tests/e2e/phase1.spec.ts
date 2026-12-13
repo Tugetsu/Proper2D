@@ -354,7 +354,7 @@ test('save and open .p2d, dirty title, DXF import with unit prompt and export', 
     await (await fc2).setFiles({ name: 'imp.dxf', mimeType: 'application/dxf', buffer: Buffer.from(dxf) });
     await expect(page.getByRole('dialog')).toContainText('does not say its unit');
     await page.screenshot({ path: SHOTS + 'phase1-dxf-unit-prompt.png' });
-    await page.getByRole('dialog').locator('select').selectOption('in');
+    await page.getByRole('dialog').locator('[data-field=unit]').selectOption('in');
     await page.locator('[data-dlg=ok]').click();
     await expect(page.getByTestId('cmd-log')).toContainText('Imported 1 entities');
     const e = await ents(page);
@@ -363,6 +363,8 @@ test('save and open .p2d, dirty title, DXF import with unit prompt and export', 
     const dl2 = page.waitForEvent('download');
     await page.locator('.menu-title', { hasText: 'File' }).click();
     await page.getByRole('menuitem', { name: /Export DXF/ }).click();
+    await page.getByRole('dialog').locator('[data-field=version]').selectOption('R12'); // Phase 9: options dialog
+    await page.locator('[data-dlg=ok]').click();
     const out = readFileSync(await (await dl2).path(), 'utf8');
     expect(out).toContain('AC1009');
     expect(out).toContain('IMP');

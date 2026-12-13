@@ -5,9 +5,10 @@
 import { Drawing } from '../core/drawing';
 import type { TextFont } from '../core/fonts';
 import type { FontRef, Id } from '../core/types';
+import { scale } from '../core/transform';
 import { UNIT_CHOICES } from '../io/dxf/common';
-import { DxfError, importDxf, parseDxf, reportText } from '../io/dxf/reader';
-import { writeDxfR12 } from '../io/dxf/writer';
+import { clipText, parseClipText } from '../io/p2d/clip';
+import { importSvg, parseSvg } from '../io/svg/reader';
 import { P2dError, parseP2d } from '../io/p2d/reader';
 import { writeP2d } from '../io/p2d/writer';
 import { textDefaults } from '../tools/text';
@@ -16,11 +17,13 @@ import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
 import { LibraryCommands } from './libCmds';
 import { listSystemFonts, loadSystemFont, loadUserFont, systemFontsAvailable } from './fontLoader';
-import { DXF_KIND, P2D_KIND, type FileRef, type Platform } from './platform';
+import { IoCommands } from './ioCmds';
+import { P2D_KIND, type FileRef, type Platform } from './platform';
 
 export class Actions {
     fileRef: FileRef | null = null;
     readonly library: LibraryCommands;
+    readonly io: IoCommands;
 
     constructor(
         private readonly ed: Editor,
@@ -29,6 +32,7 @@ export class Actions {
         private readonly store: RecoveryStore,
     ) {
         this.library = new LibraryCommands(ed, platform);
+        this.io = new IoCommands(ed, platform, { newDrawing: () => this.newDrawing(), leavePart: () => { this.leavePart(); } });
         this.register();
         this.library.register((id, label, run) => { this.ed.commands.set(id, { id, label, run }); });
     }
@@ -47,9 +51,11 @@ export class Actions {
         add('close', 'Close drawing', () => { later(this.closeDrawing()); });
         add('quit', 'Quit', () => { later(this.quit()); });
         add('reveal', 'Show in file manager', () => { later(this.reveal()); });
-        add('importdxf', 'Import DXF', () => { later(this.importDxf()); });
-        add('exportdxf', 'Export DXF', () => { later(this.exportDxf()); });
-        add('cut', 'Cut', () => { this.ed.copy(true); });
+        this.io.register(add, later);
+        add('cu', 'Convert drawing unit', () => { later(this.convertUnit()); });
+        add('cut', 'Cut', () => { this.copy(true); });
+        add('cp', 'Copy', () => { this.copy(false); });
+        add('ps', 'Paste', () => { later(this.paste()); });
         add('readout', 'Toggle cursor readout', () => { this.ed.readoutOn = !this.ed.readoutOn; });
         add('zoomin', 'Zoom in', () => { this.ed.zoomBy(1.25); });
         add('zoomout', 'Zoom out', () => { this.ed.zoomBy(1 / 1.25); });
@@ -272,59 +278,85 @@ export class Actions {
         if (text !== null) this.openText(text, ref);
     }
 
-    async importDxf(): Promise<void> {
-        const r = await this.platform.open(DXF_KIND);
-        if (!r) return;
-        await this.importDxfText(r.text, r.ref.name);
-    }
-
-    async importDxfText(text: string, name: string): Promise<void> {
-        let data;
-        try {
-            data = parseDxf(text);
-        } catch (e) {
-            this.ed.message('Cannot import ' + name + ': ' + (e instanceof DxfError ? e.message : String(e)), 'error');
+    // Convert drawing unit (CU): drawings are in mm; this scales the whole drawing about the
+    // origin by the ratio of two units (a drawing read with the wrong unit). Driving
+    // dimensions scale with it ("(expr)*k" for expressions).
+    async convertUnit(): Promise<void> {
+        this.leavePart();
+        const ids = [...this.ed.drawing.entityIds()];
+        if (!ids.length) {
+            this.ed.message('The drawing is empty', 'error');
             this.ed.changed();
             return;
         }
-        let scale = data.unitMm;
-        if (scale === null) {
-            const u = await ask({ title: 'DXF units', text: name + ' does not say its unit ($INSUNITS). '
-                + 'Which unit was it drawn in?', field: { label: 'Unit', value: 'mm',
-                options: UNIT_CHOICES.map((c) => ({ id: c.id, label: c.label })) },
-            buttons: [{ id: 'ok', label: 'Import' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
-            if (u.button !== 'ok') return;
-            scale = UNIT_CHOICES.find((c) => c.id === u.value)?.mm ?? 1;
+        const options = UNIT_CHOICES.map((c) => ({ id: c.id, label: c.label }));
+        const r = await ask({ title: 'Convert drawing unit', text: 'Proper2D drawings are in millimetres. This scales the '
+            + 'whole drawing about the origin, e.g. a drawing that was drawn in inches but read as millimetres: from Inches '
+            + 'to Millimetres (x 25.4).', fields: [{ key: 'from', label: 'From', value: 'in', options },
+            { key: 'to', label: 'To', value: 'mm', options }],
+        buttons: [{ id: 'ok', label: 'Convert' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+        if (r.button !== 'ok') return;
+        const from = UNIT_CHOICES.find((c) => c.id === r.values['from']), to = UNIT_CHOICES.find((c) => c.id === r.values['to']);
+        if (!from || !to || from === to) return;
+        const k = from.mm / to.mm;
+        if (await this.ed.xf.transform(ids, scale(k), 'Convert unit', 0, { scaleExprs: true })) {
+            this.ed.zoomExtents();
+            this.ed.message('Converted from ' + from.label.toLowerCase() + ' to ' + to.label.toLowerCase() + ' (scale '
+                + Number(k.toPrecision(10)) + ')');
         }
-        const { report, ids } = importDxf(this.ed.drawing, data, scale);
-        this.ed.setSelection(ids);
-        this.ed.zoomExtents();
-        this.ed.message(reportText(report) + ' from ' + name);
-        for (const w of report.warnings) this.ed.message(w, 'error');
         this.ed.changed();
     }
 
-    async exportDxf(): Promise<void> {
-        this.leavePart();
-        let textAsCurves = false;
-        if ([...this.ed.drawing.entities()].some((e) => e.type === 'text')) {
-            const q = await ask({ title: 'Export DXF', text: 'How should texts be written?',
-                field: { label: 'Text', value: 'text', options: [{ id: 'text', label: 'TEXT entities (font by name)' },
-                    { id: 'curves', label: 'Curves (polylines, look the same everywhere)' }] },
-                buttons: [{ id: 'ok', label: 'Export' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
-            if (q.button !== 'ok') return;
-            textAsCurves = q.value === 'curves';
+    // ---- system clipboard (owner decision 2026-12-13) ----
+
+    private clipWritten: string | null = null; // Text this window last wrote to the system clipboard
+
+    // Copy / cut with a reference point: the internal clipboard as before, and the system
+    // clipboard gets Proper2D text (for other windows).
+    copy(cut: boolean): void {
+        const ids = [...this.ed.selection];
+        this.ed.copy(cut, (ref) => {
+            const text = clipText(this.ed.drawing, ids, ref);
+            this.clipWritten = text;
+            void navigator.clipboard.writeText(text).catch(() => { /* Internal clipboard still works */ });
+        });
+    }
+
+    // Paste: system clipboard text from another window (Proper2D) or SVG text; otherwise
+    // (or when it is what this window wrote) the internal clipboard.
+    async paste(): Promise<void> {
+        let text: string | null;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch {
+            text = null; // No permission or no text: internal clipboard
         }
-        const r = writeDxfR12(this.ed.drawing, { textAsCurves });
-        const name = this.ed.fileName.replace(/\.p2d$/i, '') + '.dxf';
-        const ref = await this.platform.save(DXF_KIND, name, r.text, null, true);
-        if (!ref) return;
-        const unsup = [...r.unsupported].map(([k, n]) => n + ' ' + k + (n > 1 ? 's' : ''));
-        this.ed.message('Exported ' + ref.name + ': ' + r.entities + ' entities'
-            + (r.skipped ? ', skipped ' + r.skipped + ' (construction, hidden or non-exportable layers)' : '')
-            + (unsup.length ? '; not in DXF R12 (comes with the R2000 export): ' + unsup.join(', ') : ''),
-        unsup.length ? 'warn' : 'info');
-        this.ed.changed();
+        this.pasteText(text);
+    }
+
+    // Paste with the system clipboard text (Ctrl+V gives it through the paste event).
+    pasteText(raw: string | null): void {
+        // The system clipboard may change line ends (Windows: CRLF).
+        const text = raw?.replace(/\r\n/g, '\n') ?? null;
+        if (text && text !== this.clipWritten) {
+            const src = parseClipText(text);
+            if (src) {
+                this.ed.pasteDrawing(src, 'Proper2D entities');
+                return;
+            }
+            if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text)) {
+                try {
+                    const d = new Drawing();
+                    importSvg(d, parseSvg(text), 1);
+                    this.ed.pasteDrawing(d, 'SVG');
+                } catch (e) {
+                    this.ed.message('Cannot paste SVG: ' + (e instanceof Error ? e.message : String(e)), 'error');
+                    this.ed.changed();
+                }
+                return;
+            }
+        }
+        this.ed.paste();
     }
 
     async snapRadius(): Promise<void> {

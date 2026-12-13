@@ -405,3 +405,27 @@ export function affineEll(s: Ell, f: (p: Pt) => Pt): Ell {
     }
     return { k: 'ell', c, a, b, rot, t0, sweep: s.sweep };
 }
+
+// Cubic Bezier pieces (at most `step` of parameter each, default 90 degrees) of an
+// ellipse run from parameter t0 by sweep (signed: negative runs backwards). Error about
+// 3e-4 of the radius at 90 degrees, 4e-6 at 45.
+export function ellToCubics(e: Readonly<Ell>, t0: number, sweep: number, step = Math.PI / 2): Cubic[] {
+    const n = Math.max(1, Math.ceil(Math.abs(sweep) / step - 1e-9));
+    const dt = sweep / n, k = 4 / 3 * Math.tan(dt / 4);
+    const cr = Math.cos(e.rot), sr = Math.sin(e.rot);
+    const at = (t: number): Pt => {
+        const x = e.a * Math.cos(t), y = e.b * Math.sin(t);
+        return { x: e.c.x + x * cr - y * sr, y: e.c.y + x * sr + y * cr };
+    };
+    const tan = (t: number): Pt => {
+        const x = -e.a * Math.sin(t), y = e.b * Math.cos(t);
+        return { x: x * cr - y * sr, y: x * sr + y * cr };
+    };
+    const out: Cubic[] = [];
+    for (let i = 0; i < n; i++) {
+        const a = t0 + dt * i, b = a + dt;
+        const p0 = at(a), p3 = at(b), d0 = tan(a), d3 = tan(b);
+        out.push({ k: 'cubic', p0, p1: { x: p0.x + k * d0.x, y: p0.y + k * d0.y }, p2: { x: p3.x - k * d3.x, y: p3.y - k * d3.y }, p3 });
+    }
+    return out;
+}

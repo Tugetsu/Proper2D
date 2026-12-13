@@ -205,19 +205,21 @@ Files
 
 ## Phase 9 - Import and export complete
 
-- [ ] DXF import: all entities in SPEC 13, HATCH boundaries optional,
+- [x] DXF import: all entities in SPEC 13, HATCH boundaries optional,
       true color, linetypes, lineweights; unsupported counted and reported
 - [ ] DXF export R2000 (default) and R12 (option) per SPEC 14; ezdxf validation; LightBurn
       import checked manually (checklist)
-- [ ] DWG import via libredwg-web in a Web Worker; fixtures from several DWG versions
-- [ ] SVG import (SPEC 13) and SVG export 1:1 mm
-- [ ] PDF export (vector, 1:1 or fit, page setup); PNG export (DPI, background, selection)
-- [ ] Clipboard: copy/paste Proper2D entities between windows as `.p2d` text; paste SVG text
-- [ ] Import options: into current drawing or new drawing; layer name conflicts handled
-- [ ] DXF/DWG blocks imported as drawing parts, INSERTs as part instances (nested;
+      (R2000 / R12 and ezdxf validation done and tested; the LightBurn check in
+      docs/TESTING-lightburn.md is still to be run by the owner)
+- [x] DWG import via libredwg-web in a Web Worker; fixtures from several DWG versions
+- [x] SVG import (SPEC 13) and SVG export 1:1 mm
+- [x] PDF export (vector, 1:1 or fit, page setup); PNG export (DPI, background, selection)
+- [x] Clipboard: copy/paste Proper2D entities between windows as `.p2d` text; paste SVG text
+- [x] Import options: into current drawing or new drawing; layer name conflicts handled
+- [x] DXF/DWG blocks imported as drawing parts, INSERTs as part instances (nested;
       non-uniform scale exploded); option explode all; DXF export of instances as
       exploded geometry (default) or BLOCK/INSERT
-- [ ] Optional, last: PDF import of vector paths (pdf.js), one page, text/images skipped
+- [x] Optional, last: PDF import of vector paths (pdf.js), one page, text/images skipped
       and reported
 
 ## Phase 10 - Bitmaps

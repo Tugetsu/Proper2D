@@ -25,11 +25,16 @@ license field of its package.
 | `ajv` | 8.20.0 | MIT | https://github.com/ajv-validator/ajv | JSON Schema validation of .p2d files in tests (dev only) |
 | `opentype.js` | 2.0.2 | MIT | https://github.com/opentypejs/opentype.js | Reads TTF / OTF fonts (outlines, OpenType-SVG table) for text; shipped in the app |
 | `@types/node` | 26.6.12 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | Node type definitions for tests and scripts (dev only) |
+| `@mlightcad/libredwg-web` | 0.9.11 | GPL-3.0 | https://github.com/mlightcad/libredwg-web | DWG import: GNU LibreDWG (GPL-3.0-or-later) compiled to WASM, run in a Web Worker; shipped in the app |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 | https://github.com/mozilla/pdf.js | PDF import (vector paths of one page), loaded on demand; also reads the PDF export back in tests; shipped in the app |
 
 Notes:
 
 - LGPL-2.0-or-later and Apache-2.0 are compatible with GPL-3.0-or-later.
 - Dev-only tools are not part of the distributed application.
+- `@mlightcad/libredwg-web` gives its license as "GPL-3.0" (GPL-3.0-only) and ships no license file; its
+  core, GNU LibreDWG, is GPL-3.0-or-later. Proper2D (GPL-3.0-or-later) may be combined with it; the combined
+  application is distributed under GPL-3.0.
 
 ## Rust crates (desktop app, `src-tauri/Cargo.toml`)
 
@@ -60,6 +65,7 @@ add GTK/WebKitGTK binding crates (MIT). Repeat the survey when Cargo.lock change
 | Name | Version | License | URL | Used for |
 |---|---|---|---|---|
 | ezdxf ACI color table | 1.4.5 | MIT | https://github.com/mozman/ezdxf | ACI palette values in `src/core/colors.ts` (generated) |
+| LibreDWG test data (10 DWG files) | 0.13.3 | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg/tree/master/test/test-data | DWG import test fixtures in `tests/fixtures/dwg/` (not shipped) |
 
 ## Python tools (dev only)
 

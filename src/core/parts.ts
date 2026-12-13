@@ -400,7 +400,10 @@ export function explodeInstance(tx: Tx, id: Id): ExplodeResult {
         const t = entityTemplate(x);
         const nt = remapPts(t as Entity, ptMap) as unknown as Record<string, unknown>;
         nt['layer'] = layerMap.get(x.layer) ?? e.layer;
-        if (x.type === 'polyline') nt['segs'] = x.segs.map((g) => { const c = { ...g } as Record<string, unknown>; delete c['id']; return c; });
+        // Segments of the remapped template (arc centers and handles mapped), without the old ids.
+        if (x.type === 'polyline') {
+            nt['segs'] = (nt['segs'] as Record<string, unknown>[]).map((g) => { const c = { ...g }; delete c['id']; return c; });
+        }
         const nid = tx.addEntity(nt as never);
         entMap.set(x.id, nid);
         added.push(nid);

@@ -23,7 +23,19 @@ export const ANNOT_COLORS = {
 
 const DISABLED_ALPHA = 0.35; // Disabled constraints are drawn faint
 
-function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number): void {
+// The part of a 2D canvas context dimension geometry uses (also met by the PDF writer's pen).
+export interface DimPen {
+    beginPath(): void;
+    moveTo(x: number, y: number): void;
+    lineTo(x: number, y: number): void;
+    closePath(): void;
+    arc(x: number, y: number, r: number, a0: number, a1: number): void;
+    stroke(): void;
+    fill(): void;
+    setLineDash(d: number[]): void;
+}
+
+function arrow(ctx: DimPen, x: number, y: number, dx: number, dy: number): void {
     const L = 8, W = 3;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -33,7 +45,7 @@ function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, 
     ctx.fill();
 }
 
-function dimLine(ctx: CanvasRenderingContext2D, a: Pt, b: Pt): void {
+function dimLine(ctx: DimPen, a: Pt, b: Pt): void {
     const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
     ctx.beginPath();
@@ -44,7 +56,7 @@ function dimLine(ctx: CanvasRenderingContext2D, a: Pt, b: Pt): void {
     arrow(ctx, b.x, b.y, ux, uy);
 }
 
-function seg(ctx: CanvasRenderingContext2D, a: Pt, b: Pt): void {
+function seg(ctx: DimPen, a: Pt, b: Pt): void {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -63,8 +75,8 @@ function lineEnds(d: Drawing, id: Id): [Pt, Pt] {
     return [pt(d, e.p1), pt(d, e.p2)];
 }
 
-// Geometry of one dimension (label drawn separately).
-function drawDimGeometry(ctx: CanvasRenderingContext2D, d: Drawing, v: View, c: Readonly<DimConstraint>): void {
+// Geometry of one dimension (label drawn separately), in screen units of the view.
+export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen'>, c: Readonly<DimConstraint>): void {
     const S = (p: Pt): Pt => v.toScreen(p);
     const lab = dimLabelPos(d, c);
     const sl = S(lab);

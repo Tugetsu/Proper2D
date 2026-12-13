@@ -4,6 +4,9 @@
 import { entityTemplate, type Drawing, type Tx } from '../core/drawing';
 import { dist, type Shape } from '../core/geom';
 import { entityShape } from '../core/entities';
+import { instanceShape } from '../core/parts';
+import { pasteDrawing } from '../core/paste';
+import { transformShape, translate } from '../core/transform';
 import { entityPointIds, remapEntityPoints, type Entity, type Id, type Pt } from '../core/types';
 import { Tool, type ToolHost } from './tool';
 
@@ -70,7 +73,7 @@ export function clipShapes(clip: ClipData, at: Pt): Shape[] {
 export class CopyRefTool extends Tool {
     readonly id: string;
     readonly label: string;
-    constructor(host: ToolHost, private readonly cut: boolean, private readonly store: (c: ClipData) => void) {
+    constructor(host: ToolHost, private readonly cut: boolean, private readonly store: (c: ClipData, ref: Pt) => void) {
         super(host);
         this.id = cut ? 'cut' : 'cp';
         this.label = cut ? 'Cut' : 'Copy';
@@ -78,7 +81,7 @@ export class CopyRefTool extends Tool {
     get prompt(): string { return 'Specify reference point'; }
     point(p: Pt): void {
         const ids = [...this.host.selection];
-        this.store(copyToClip(this.host.drawing, ids, p));
+        this.store(copyToClip(this.host.drawing, ids, p), p);
         if (this.cut) {
             this.host.drawing.transact('Cut', (tx) => { tx.removeEntities(ids); });
             this.host.setSelection([]);
@@ -110,6 +113,33 @@ export class PasteTool extends Tool {
         if (!this.cursor) return [];
         const z = this.host.relZero;
         return ['dX: ' + this.host.formatLength(this.cursor.x - z.x), 'dY: ' + this.host.formatLength(this.cursor.y - z.y)];
+    }
+}
+
+// Paste of a whole drawing from the system clipboard (Proper2D text of another window, or
+// SVG): its origin follows the cursor; each click places a copy (core/paste.ts).
+export class PasteDrawingTool extends Tool {
+    readonly id = 'ps';
+    readonly label = 'Paste';
+    private readonly shapes: Shape[];
+    constructor(host: ToolHost, private readonly src: Drawing, private readonly what: string) {
+        super(host);
+        this.shapes = [...src.entities()].map((e) => (e.type === 'partRef' ? instanceShape(src, e) : entityShape(src, e)));
+    }
+    get prompt(): string { return 'Specify position of the ' + this.what + ' (reference point), Esc to finish'; }
+    point(p: Pt): void {
+        try {
+            const r = this.host.drawing.transact('Paste', (tx) => pasteDrawing(tx, this.src, p));
+            this.host.setSelection(r.entities);
+            this.host.setRelZero(p);
+            if (r.params.length) this.host.message('Parameters added: ' + r.params.join(', '));
+        } catch (e) {
+            this.host.message(e instanceof Error ? e.message : String(e), 'error');
+        }
+    }
+    override preview(): Shape[] {
+        const c = this.cursor;
+        return c ? this.shapes.map((s) => transformShape(s, translate(c.x, c.y))) : [];
     }
 }
 

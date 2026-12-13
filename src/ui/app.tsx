@@ -99,6 +99,9 @@ export function App({ ed, actions, solver }: Props) {
                 if (k === 'g' && e.shiftKey) id = 'ungroup';
                 // Inside text fields leave clipboard and undo keys to the browser.
                 if (isTextTarget(e.target) && ['c', 'x', 'v', 'a', 'z', 'y'].includes(k)) return;
+                // Ctrl+V: the browser's paste event below carries the system clipboard text
+                // (no permission prompt); Ctrl+Shift+V is left to the browser too.
+                if (k === 'v') return;
                 if (id) {
                     e.preventDefault();
                     run(id);
@@ -160,18 +163,25 @@ export function App({ ed, actions, solver }: Props) {
         const up = (e: KeyboardEvent): void => {
             if (e.key === ' ') ed.setSpace(false);
         };
+        const paste = (e: ClipboardEvent): void => {
+            if (dialogOpen() || isTextTarget(e.target)) return;
+            e.preventDefault();
+            actions.pasteText(e.clipboardData?.getData('text/plain') ?? null);
+        };
         const unload = (e: BeforeUnloadEvent): void => {
             if (ed.rootDrawing.dirty || ed.partCmds.edit) e.preventDefault();
         };
         window.addEventListener('keydown', down);
         window.addEventListener('keyup', up);
         window.addEventListener('beforeunload', unload);
+        window.addEventListener('paste', paste);
         return () => {
+            window.removeEventListener('paste', paste);
             window.removeEventListener('keydown', down);
             window.removeEventListener('keyup', up);
             window.removeEventListener('beforeunload', unload);
         };
-    }, [ed, run]);
+    }, [ed, run, actions]);
 
     useEffect(() => {
         actions.setTitle();

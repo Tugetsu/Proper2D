@@ -110,7 +110,7 @@ describe('.p2d version 2: parts and instances', () => {
         const before = writeP2d(d);
         const r = writeDxfR12(d);
         expect(writeP2d(d)).toBe(before);
-        expect(r.text).not.toMatch(/INSERT|BLOCK/);
+        expect(r.text).not.toMatch(/^(INSERT|BLOCK)$/m);
         // Circles: two nested in Pair (scaled 2), one Hole instance: centers and radii.
         const circles: number[][] = [];
         const lines = r.text.split('\n').map((x) => x.trim());

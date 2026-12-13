@@ -233,6 +233,15 @@ named after the file.
     "images": []
     }
 
+## Clipboard text
+
+Copy and Cut also put the copied entities on the system clipboard as a complete `.p2d`
+document (same format and version as files) whose origin is the reference point picked
+when copying. It holds only the copied entities, their points, the constraints among
+them, the parameters those use, the layers they are on, groups made only of them and the
+parts their instances use. Another Proper2D window pastes it with the origin at the
+picked position.
+
 ## Versions and migrations
 
 - The reader refuses files whose `version` is newer than it supports, with a message

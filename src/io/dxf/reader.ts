@@ -1,20 +1,18 @@
-// DXF ASCII reader: LINE, ARC, CIRCLE, POINT, LWPOLYLINE and 2D POLYLINE (with bulges,
-// Phase 5), ELLIPSE, SPLINE, TEXT and MTEXT (Phase 7) in the ENTITIES section, STYLE
-// table (text fonts),
-// LAYER table (name, color, linetype, on/off, frozen, locked), $INSUNITS. Other entity
-// types are counted and reported. Import never creates constraints (SPEC 13). No DOM.
+// DXF ASCII reader (SPEC 13): POINT, LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE, 2D POLYLINE
+// (bulges), SPLINE, TEXT, MTEXT, INSERT / MINSERT, HATCH (boundaries), SOLID / TRACE
+// (outline) in the ENTITIES section and in the BLOCKS section; LAYER (color, true color,
+// linetype, lineweight, on/off, frozen, locked), LTYPE and STYLE tables; $INSUNITS,
+// $LTSCALE. Other entity types and paper space entities are counted and reported. The
+// result is the intermediate model also used for DWG (converted to DXF by LibreDWG).
+// Import never creates constraints (SPEC 13); turning the model into drawing records is
+// in import.ts. No DOM.
 
 import { aciToHex } from '../../core/colors';
-import type { Drawing } from '../../core/drawing';
-import { linetypeDef } from '../../core/linetypes';
-import { addArc, addCircle, addLine, addPointEntity, addPolyline } from '../../tools/create';
-import type { Tx } from '../../core/drawing';
-import { addEllipse } from '../../core/ellipse';
-import { FALLBACK_FONT } from '../../core/fonts';
-import { checkNurbs, clamp, interpolate } from '../../core/nurbs';
-import { addSpline } from '../../core/spline';
-import type { Color, Id, Pt, TextHAlign, TextVAlign } from '../../core/types';
+import { linetypeDef, LINETYPES } from '../../core/linetypes';
+import type { Color, Lineweight, Pt, TextHAlign, TextVAlign } from '../../core/types';
 import { INSUNITS_MM } from './common';
+
+export { fontForStyle, importDxf, reportText, type ImportOptions, type ImportReport } from './import';
 
 export class DxfError extends Error {
     constructor(msg: string) {
@@ -27,28 +25,53 @@ export interface DxfLayer {
     name: string;
     color: string; // #rrggbb
     linetype: string;
+    lineweight: number; // mm
     visible: boolean;
     frozen: boolean;
     locked: boolean;
 }
 
-interface Attrs {
+export interface DxfAttrs {
     layer: string;
-    color: Color; // 'bylayer' | ACI | #rrggbb
+    color: Color; // 'bylayer' | 'byblock' | ACI | #rrggbb
     linetype: string; // 'bylayer' or known name
-    ltscale: number; // Entity linetype scale (group 48), 1 when absent
+    lineweight: Lineweight; // 'bylayer' or mm
+    ltscale: number; // Entity linetype scale (group 48) times the factor of a matched custom linetype
 }
 
 export type DxfEntity =
-    | (Attrs & { type: 'line'; a: Pt; b: Pt })
-    | (Attrs & { type: 'circle'; c: Pt; r: number })
-    | (Attrs & { type: 'arc'; c: Pt; r: number; a0: number; a1: number }) // Degrees, CCW
-    | (Attrs & { type: 'point'; p: Pt })
-    | (Attrs & { type: 'poly'; pts: Pt[]; bulges: number[]; closed: boolean }) // bulges[i]: segment from pts[i]
-    | (Attrs & { type: 'ellipse'; c: Pt; major: Pt; ratio: number; t0: number; t1: number }) // major: relative; radians
-    | (Attrs & { type: 'spline'; degree: number; knots: number[]; weights: number[]; ctrl: Pt[]; fit: Pt[] })
-    | (Attrs & { type: 'text'; text: string; at: Pt; height: number; angle: number; style: string; halign: TextHAlign;
-        valign: TextVAlign; lineSpacing: number }); // angle: radians
+    | (DxfAttrs & { type: 'line'; a: Pt; b: Pt })
+    | (DxfAttrs & { type: 'circle'; c: Pt; r: number })
+    | (DxfAttrs & { type: 'arc'; c: Pt; r: number; a0: number; a1: number }) // Degrees, CCW
+    | (DxfAttrs & { type: 'point'; p: Pt })
+    | (DxfAttrs & { type: 'poly'; pts: Pt[]; bulges: number[]; closed: boolean }) // bulges[i]: segment from pts[i]
+    | (DxfAttrs & { type: 'ellipse'; c: Pt; major: Pt; ratio: number; t0: number; t1: number }) // major: relative; radians
+    | (DxfAttrs & { type: 'spline'; degree: number; knots: number[]; weights: number[]; ctrl: Pt[]; fit: Pt[] })
+    | (DxfAttrs & { type: 'text'; text: string; at: Pt; height: number; angle: number; style: string; halign: TextHAlign;
+        valign: TextVAlign; lineSpacing: number }) // angle: radians
+    | DxfInsert
+    | (DxfAttrs & { type: 'hatch'; loops: DxfEntity[] }); // Boundary paths
+
+// INSERT / MINSERT: block placed at `at` (rotation in degrees, scales may be negative);
+// MINSERT repeats it cols x rows times with the spacings along the rotated block axes.
+export interface DxfInsert extends DxfAttrs {
+    type: 'insert';
+    block: string;
+    at: Pt;
+    sx: number;
+    sy: number;
+    rot: number;
+    cols: number;
+    rows: number;
+    colSp: number;
+    rowSp: number;
+}
+
+export interface DxfBlock {
+    name: string;
+    base: Pt;
+    entities: DxfEntity[];
+}
 
 export interface DxfData {
     insunits: number | null; // null = not in file
@@ -56,6 +79,8 @@ export interface DxfData {
     unitMm: number | null; // mm per unit, null = unknown (ask)
     layers: DxfLayer[];
     styles: Map<string, string>; // Text style name (upper case) -> font file
+    ltypes: Map<string, number[]>; // LTYPE name (upper case) -> pattern in drawing units
+    blocks: Map<string, DxfBlock>; // By name (upper case)
     entities: DxfEntity[];
     unsupported: Map<string, number>; // Entity type -> count
     warnings: string[];
@@ -74,14 +99,26 @@ function pairs(text: string): Pair[] {
     return out;
 }
 
+function count(data: DxfData, kind: string): void {
+    data.unsupported.set(kind, (data.unsupported.get(kind) ?? 0) + 1);
+}
+
+// Records that close or belong to another record (not counted on their own).
+const TRAILING = new Set(['SEQEND', 'VERTEX', 'ENDBLK']);
+
 export function parseDxf(text: string): DxfData {
     if (text.startsWith('AutoCAD Binary DXF')) throw new DxfError('Binary DXF is not supported yet');
     const ps = pairs(text);
-    const data: DxfData = { insunits: null, ltscale: 1, unitMm: null, layers: [], styles: new Map(), entities: [],
-        unsupported: new Map(), warnings: [] };
+    const data: DxfData = { insunits: null, ltscale: 1, unitMm: null, layers: [], styles: new Map(), ltypes: new Map(),
+        blocks: new Map(), entities: [], unsupported: new Map(), warnings: [] };
+    // Linetype patterns first: layers and entities refer to them by name.
+    readLtypes(ps, data);
     let i = 0;
     const at = (k: number): Pair | undefined => ps[k];
     let section = '';
+    let block: DxfBlock | null = null;
+    let inBlock = false; // Between BLOCK and ENDBLK (block null: model / paper space block, skipped)
+    let paperBlock = false;
     while (i < ps.length) {
         const p = at(i);
         if (!p) break;
@@ -111,7 +148,7 @@ export function parseDxf(text: string): DxfData {
         }
         if (section === 'TABLES' && code === 0 && val === 'LAYER') {
             const end = nextZero(ps, i + 1);
-            data.layers.push(readLayer(ps.slice(i + 1, end)));
+            data.layers.push(readLayer(ps.slice(i + 1, end), data));
             i = end;
             continue;
         }
@@ -126,13 +163,41 @@ export function parseDxf(text: string): DxfData {
             i = end;
             continue;
         }
-        if (section === 'ENTITIES' && code === 0 && val === 'POLYLINE') {
-            i = readPolyline(ps, i, data);
+        if (section === 'BLOCKS' && code === 0 && val === 'BLOCK') {
+            const end = nextZero(ps, i + 1);
+            let name = '', x = 0, y = 0;
+            for (const [c, v] of ps.slice(i + 1, end)) {
+                if (c === 2 && !name) name = v;
+                else if (c === 10) x = num(v);
+                else if (c === 20) y = num(v);
+            }
+            const u = name.toUpperCase();
+            inBlock = true;
+            paperBlock = u.startsWith('*PAPER_SPACE');
+            block = u.startsWith('*MODEL_SPACE') || u.startsWith('*PAPER_SPACE') ? null : { name, base: { x, y }, entities: [] };
+            if (block) data.blocks.set(u, block);
+            i = end;
             continue;
         }
-        if (section === 'ENTITIES' && code === 0) {
+        if (section === 'BLOCKS' && code === 0 && val === 'ENDBLK') {
+            block = null;
+            inBlock = false;
+            i = nextZero(ps, i + 1);
+            continue;
+        }
+        if ((section === 'ENTITIES' || (section === 'BLOCKS' && inBlock)) && code === 0) {
+            if (section === 'BLOCKS' && !block) {
+                if (paperBlock && !TRAILING.has(val)) count(data, 'paper space entities');
+                i = nextZero(ps, i + 1);
+                continue;
+            }
+            const sink = block ? block.entities : data.entities;
+            if (val === 'POLYLINE') {
+                i = readPolyline(ps, i, data, sink);
+                continue;
+            }
             const end = nextZero(ps, i + 1);
-            readEntity(val, ps.slice(i + 1, end), data);
+            readEntity(val, ps.slice(i + 1, end), data, sink);
             i = end;
             continue;
         }
@@ -156,51 +221,113 @@ function num(v: string | undefined): number {
     return Number.isFinite(n) ? n : 0;
 }
 
-function readLayer(body: Pair[]): DxfLayer {
-    let name = '0', aci = 7, lt = 'CONTINUOUS', flags = 0;
+// LTYPE table: pattern elements (group 49) per name.
+function readLtypes(ps: Pair[], data: DxfData): void {
+    let inTables = false;
+    for (let i = 0; i < ps.length; i++) {
+        const [c, v] = ps[i] ?? [-1, ''];
+        if (c === 0 && v === 'SECTION') inTables = ps[i + 1]?.[1] === 'TABLES';
+        if (!inTables || c !== 0 || v !== 'LTYPE') continue;
+        const end = nextZero(ps, i + 1);
+        let name = '';
+        const pat: number[] = [];
+        for (const [cc, vv] of ps.slice(i + 1, end)) {
+            if (cc === 2) name = vv;
+            else if (cc === 49) pat.push(num(vv));
+        }
+        if (name) data.ltypes.set(name.toUpperCase(), pat);
+        i = end - 1;
+    }
+}
+
+// A linetype name of the file as a known linetype and the scale of its dashes: by name,
+// else a known linetype whose pattern the file's pattern is a multiple of (CENTER2 =
+// CENTER x 0.5). The base is the file's own pattern of the known name when it has one
+// (known names are read by name, with their dash lengths), else ours; 1 % tolerance for
+// rounded patterns.
+function matchLinetype(name: string, data: DxfData): { name: string; k: number } | null {
+    const d = linetypeDef(name);
+    if (d) return { name: d.name, k: 1 };
+    const pat = data.ltypes.get(name.toUpperCase());
+    if (!pat) return null;
+    if (pat.length === 0) return { name: 'CONTINUOUS', k: 1 };
+    for (const lt of LINETYPES) {
+        const base = data.ltypes.get(lt.name) ?? lt.pattern;
+        if (base.length !== pat.length || base.length === 0) continue;
+        const j = base.findIndex((v) => v !== 0);
+        const ref = base[j] ?? 0, got = pat[j] ?? 0;
+        if (ref === 0) continue;
+        const k = got / ref;
+        const len = base.reduce((t, v) => t + Math.abs(v), 0) * k;
+        if (k > 0 && base.every((v, m) => Math.abs((pat[m] ?? 0) - v * k) <= 0.01 * len)) return { name: lt.name, k };
+    }
+    return null;
+}
+
+// Group 370: hundredths of a mm; negative = ByLayer / ByBlock / default.
+function lineweightMm(v: string): number | null {
+    const n = parseInt(v, 10);
+    return Number.isNaN(n) || n < 0 ? null : n / 100;
+}
+
+function readLayer(body: Pair[], data: DxfData): DxfLayer {
+    let name = '0', aci = 7, lt = 'CONTINUOUS', flags = 0, lw = 0.25;
     let rgb: string | null = null;
     for (const [c, v] of body) {
         if (c === 2) name = v;
         else if (c === 62) aci = parseInt(v, 10);
         else if (c === 6) lt = v;
         else if (c === 70) flags = parseInt(v, 10);
+        else if (c === 370) lw = lineweightMm(v) ?? 0.25;
         else if (c === 420) rgb = '#' + (parseInt(v, 10) & 0xffffff).toString(16).padStart(6, '0');
     }
-    const known = linetypeDef(lt);
+    const known = matchLinetype(lt, data);
+    if (!known) data.warnings.push('Unknown linetype "' + lt + '" of layer ' + name + ' read as CONTINUOUS');
     return {
-        name, color: rgb ?? aciToHex(Math.abs(aci) || 7), linetype: known ? known.name : 'CONTINUOUS',
+        name, color: rgb ?? aciToHex(Math.abs(aci) || 7), linetype: known ? known.name : 'CONTINUOUS', lineweight: lw,
         visible: aci >= 0, frozen: (flags & 1) !== 0, locked: (flags & 4) !== 0,
     };
 }
 
-function readAttrs(body: Pair[], data: DxfData): Attrs {
-    let layer = '0', color: Color = 'bylayer', linetype = 'bylayer', ltscale = 1;
+function readAttrs(body: Pair[], data: DxfData): DxfAttrs {
+    let layer = '0', linetype = 'bylayer', ltscale = 1, k = 1;
+    let color: Color = 'bylayer';
+    let lineweight: Lineweight = 'bylayer';
     for (const [c, v] of body) {
         if (c === 8) layer = v;
         else if (c === 48) {
-            const k = parseFloat(v);
-            if (k > 0) ltscale = k;
-        }
-        else if (c === 62) {
+            const s = parseFloat(v);
+            if (s > 0) ltscale = s;
+        } else if (c === 62) {
             const n = parseInt(v, 10);
             if (n >= 1 && n <= 255) color = n;
+            else if (n === 0) color = 'byblock';
         } else if (c === 420) {
             color = '#' + (parseInt(v, 10) & 0xffffff).toString(16).padStart(6, '0');
+        } else if (c === 370) {
+            lineweight = lineweightMm(v) ?? 'bylayer';
         } else if (c === 6) {
             const u = v.toUpperCase();
             if (u === 'BYLAYER' || u === 'BYBLOCK') linetype = 'bylayer';
             else {
-                const d = linetypeDef(u);
-                if (d) linetype = d.name;
-                else data.warnings.push('Unknown linetype "' + v + '" read as ByLayer');
+                const d = matchLinetype(u, data);
+                if (d) {
+                    linetype = d.name;
+                    k = d.k;
+                } else data.warnings.push('Unknown linetype "' + v + '" read as ByLayer');
             }
         }
     }
-    return { layer, color, linetype, ltscale };
+    return { layer, color, linetype, lineweight, ltscale: ltscale * k };
+}
+
+// Paper space entities (group 67 = 1) are not imported.
+function paperSpace(body: Pair[]): boolean {
+    return body.some(([c, v]) => c === 67 && parseInt(v, 10) === 1);
 }
 
 // Extrusion (0,0,-1) mirrors the OCS X axis: x and the bulge sign flip.
-function polyEntity(attrs: Attrs, pts: Pt[], bulges: number[], closed: boolean, flip: boolean): DxfEntity {
+function polyEntity(attrs: DxfAttrs, pts: Pt[], bulges: number[], closed: boolean, flip: boolean): DxfEntity {
     return {
         ...attrs, type: 'poly', closed, pts: flip ? pts.map((p) => ({ x: -p.x, y: p.y })) : pts,
         bulges: flip ? bulges.map((b) => -b) : bulges,
@@ -208,7 +335,7 @@ function polyEntity(attrs: Attrs, pts: Pt[], bulges: number[], closed: boolean, 
 }
 
 // LWPOLYLINE: vertices are 10/20 pairs, each optionally followed by a 42 bulge.
-function readLwPolyline(body: Pair[], attrs: Attrs, data: DxfData): void {
+function readLwPolyline(body: Pair[], attrs: DxfAttrs, sink: DxfEntity[]): void {
     const pts: Pt[] = [];
     const bulges: number[] = [];
     let flags = 0, flip = false;
@@ -225,12 +352,12 @@ function readLwPolyline(body: Pair[], attrs: Attrs, data: DxfData): void {
             bulges[bulges.length - 1] = num(v);
         }
     }
-    data.entities.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
+    sink.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
 }
 
 // POLYLINE ... VERTEX ... SEQEND. 3D polylines and meshes are reported as unsupported.
 // Returns the index after SEQEND.
-function readPolyline(ps: Pair[], start: number, data: DxfData): number {
+function readPolyline(ps: Pair[], start: number, data: DxfData, sink: DxfEntity[]): number {
     let end = nextZero(ps, start + 1);
     const head = ps.slice(start + 1, end);
     const attrs = readAttrs(head, data);
@@ -257,16 +384,24 @@ function readPolyline(ps: Pair[], start: number, data: DxfData): number {
         end = next;
     }
     if (ps[end]?.[1] === 'SEQEND') end = nextZero(ps, end + 1);
-    if ((flags & (8 | 16 | 64)) !== 0) {
-        const kind = (flags & 8) !== 0 ? 'POLYLINE (3D)' : 'POLYLINE (mesh)';
-        data.unsupported.set(kind, (data.unsupported.get(kind) ?? 0) + 1);
+    if (paperSpace(head)) {
+        count(data, 'paper space entities');
         return end;
     }
-    data.entities.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
+    if ((flags & (8 | 16 | 64)) !== 0) {
+        count(data, (flags & 8) !== 0 ? 'POLYLINE (3D)' : 'POLYLINE (mesh)');
+        return end;
+    }
+    sink.push(polyEntity(attrs, pts, bulges, (flags & 1) !== 0, flip));
     return end;
 }
 
-function readEntity(type: string, body: Pair[], data: DxfData): void {
+function readEntity(type: string, body: Pair[], data: DxfData, sink: DxfEntity[]): void {
+    if (TRAILING.has(type)) return;
+    if (paperSpace(body)) {
+        count(data, 'paper space entities');
+        return;
+    }
     const g = new Map<number, string>();
     for (const [c, v] of body) if (!g.has(c)) g.set(c, v);
     const attrs = readAttrs(body, data);
@@ -275,16 +410,16 @@ function readEntity(type: string, body: Pair[], data: DxfData): void {
     const flip = n(230) < 0;
     switch (type) {
         case 'LWPOLYLINE':
-            readLwPolyline(body, attrs, data);
+            readLwPolyline(body, attrs, sink);
             return;
         case 'LINE':
-            data.entities.push({ ...attrs, type: 'line', a: { x: n(10), y: n(20) }, b: { x: n(11), y: n(21) } });
+            sink.push({ ...attrs, type: 'line', a: { x: n(10), y: n(20) }, b: { x: n(11), y: n(21) } });
             return;
         case 'POINT':
-            data.entities.push({ ...attrs, type: 'point', p: { x: n(10), y: n(20) } });
+            sink.push({ ...attrs, type: 'point', p: { x: n(10), y: n(20) } });
             return;
         case 'CIRCLE':
-            data.entities.push({ ...attrs, type: 'circle', c: { x: flip ? -n(10) : n(10), y: n(20) }, r: n(40) });
+            sink.push({ ...attrs, type: 'circle', c: { x: flip ? -n(10) : n(10), y: n(20) }, r: n(40) });
             return;
         case 'ELLIPSE': {
             const ratio = n(40);
@@ -293,31 +428,52 @@ function readEntity(type: string, body: Pair[], data: DxfData): void {
             const c = { x: n(10), y: n(20) }, major = { x: n(11), y: n(21) };
             let t0 = g.has(41) ? n(41) : 0, t1 = g.has(42) ? n(42) : 2 * Math.PI;
             if (flip) [t0, t1] = [-t1, -t0];
-            data.entities.push({ ...attrs, type: 'ellipse', c, major, ratio, t0, t1 });
+            sink.push({ ...attrs, type: 'ellipse', c, major, ratio, t0, t1 });
             return;
         }
         case 'SPLINE':
-            readSpline(body, attrs, data);
+            sink.push(readSpline(body, attrs));
             return;
         case 'TEXT':
-            readText(g, attrs, data);
+            readText(g, attrs, data, sink);
             return;
         case 'MTEXT':
-            readMText(body, g, attrs, data);
+            readMText(body, g, attrs, sink);
             return;
         case 'ARC': {
             const a0 = n(50), a1 = n(51);
-            data.entities.push(flip
+            sink.push(flip
                 ? { ...attrs, type: 'arc', c: { x: -n(10), y: n(20) }, r: n(40), a0: 180 - a1, a1: 180 - a0 }
                 : { ...attrs, type: 'arc', c: { x: n(10), y: n(20) }, r: n(40), a0, a1 });
             return;
         }
+        case 'INSERT': {
+            const x = n(10), y = n(20);
+            const sx = g.has(41) ? n(41) : 1, sy = g.has(42) ? n(42) : 1, rot = n(50);
+            const cols = Math.max(1, parseInt(g.get(70) ?? '1', 10) || 1), rows = Math.max(1, parseInt(g.get(71) ?? '1', 10) || 1);
+            // Extrusion (0,0,-1) mirrors the OCS X axis: the insert point x, the rotation and
+            // the X scale change sign.
+            sink.push({ ...attrs, type: 'insert', block: g.get(2) ?? '', at: { x: flip ? -x : x, y }, sx: flip ? -sx : sx, sy,
+                rot: flip ? -rot : rot, cols, rows, colSp: n(44), rowSp: n(45) });
+            return;
+        }
+        case 'HATCH':
+            sink.push({ ...attrs, type: 'hatch', loops: readHatchLoops(body, attrs, flip) });
+            return;
+        case 'SOLID':
+        case 'TRACE': {
+            // Corners in the order 1 2 4 3; a triangle repeats corner 3 as corner 4.
+            const [p1, p2, p3, p4] = [10, 11, 12, 13].map((k) => ({ x: flip ? -n(k) : n(k), y: n(k + 10) })) as [Pt, Pt, Pt, Pt];
+            const pts = Math.hypot(p3.x - p4.x, p3.y - p4.y) < 1e-12 ? [p1, p2, p3] : [p1, p2, p4, p3];
+            sink.push({ ...attrs, type: 'poly', pts, bulges: pts.map(() => 0), closed: true });
+            return;
+        }
         default:
-            data.unsupported.set(type, (data.unsupported.get(type) ?? 0) + 1);
+            count(data, type);
     }
 }
 
-function readSpline(body: Pair[], attrs: Attrs, data: DxfData): void {
+function readSpline(body: Pair[], attrs: DxfAttrs): DxfEntity {
     let degree = 3;
     const knots: number[] = [], weights: number[] = [], ctrl: Pt[] = [], fit: Pt[] = [];
     for (const [c, v] of body) {
@@ -329,7 +485,117 @@ function readSpline(body: Pair[], attrs: Attrs, data: DxfData): void {
         else if (c === 11) fit.push({ x: num(v), y: 0 });
         else if (c === 21) { const p = fit[fit.length - 1]; if (p) p.y = num(v); }
     }
-    data.entities.push({ ...attrs, type: 'spline', degree, knots, weights, ctrl, fit });
+    return { ...attrs, type: 'spline', degree, knots, weights, ctrl, fit };
+}
+
+// HATCH boundary paths (the pattern lines and seed points after them are ignored). A
+// polyline path, or an edge path of lines and circular arcs that join up, becomes one
+// closed polyline; elliptic arc and spline edges come as entities of their own (and the
+// lines and arcs of such a path as single segments).
+function readHatchLoops(body: Pair[], attrs: DxfAttrs, flip: boolean): DxfEntity[] {
+    const out: DxfEntity[] = [];
+    let k = body.findIndex(([c]) => c === 91);
+    if (k < 0) return out;
+    const nPaths = parseInt(body[k]?.[1] ?? '0', 10);
+    k++;
+    const nextCode = (): number | undefined => body[k]?.[0];
+    const take = (code: number): number => {
+        // Next value of `code` (other codes in between, such as 330 handles, are skipped).
+        while (k < body.length && body[k]?.[0] !== code) k++;
+        const v = num(body[k]?.[1]);
+        k++;
+        return v;
+    };
+    const deg = Math.PI / 180;
+    for (let p = 0; p < nPaths && k < body.length; p++) {
+        const type = take(92);
+        if ((type & 2) !== 0) {
+            const hasBulge = take(72) !== 0;
+            take(73); // Closed flag: a boundary is always closed
+            const n = take(93);
+            const pts: Pt[] = [], bulges: number[] = [];
+            for (let i = 0; i < n; i++) {
+                pts.push({ x: take(10), y: take(20) });
+                bulges.push(hasBulge && nextCode() === 42 ? take(42) : 0);
+            }
+            out.push(polyEntity(attrs, pts, bulges, true, flip));
+            continue;
+        }
+        const n = take(93);
+        const segs: { a: Pt; b: Pt; bulge: number }[] = [];
+        const extra: DxfEntity[] = [];
+        for (let i = 0; i < n; i++) {
+            const et = take(72);
+            if (et === 1) {
+                const a = { x: take(10), y: take(20) }, b = { x: take(11), y: take(21) };
+                segs.push({ a, b, bulge: 0 });
+            } else if (et === 2) {
+                const c = { x: take(10), y: take(20) }, r = take(40);
+                let a0 = take(50), a1 = take(51);
+                const ccw = take(73) !== 0;
+                // A clockwise edge stores mirrored angles.
+                if (!ccw) [a0, a1] = [-a0, -a1];
+                let sweep = ccw ? a1 - a0 : a0 - a1; // Degrees along the run
+                while (sweep <= 0) sweep += 360;
+                const a = { x: c.x + r * Math.cos(a0 * deg), y: c.y + r * Math.sin(a0 * deg) };
+                const b = { x: c.x + r * Math.cos(a1 * deg), y: c.y + r * Math.sin(a1 * deg) };
+                segs.push({ a, b, bulge: Math.tan(sweep * deg / 4) * (ccw ? 1 : -1) });
+            } else if (et === 3) {
+                const c = { x: take(10), y: take(20) }, major = { x: take(11), y: take(21) };
+                const ratio = take(40);
+                let t0 = take(50) * deg, t1 = take(51) * deg;
+                if (take(73) === 0) [t0, t1] = [-t1, -t0];
+                extra.push(flip
+                    ? { ...attrs, type: 'ellipse', c: { x: -c.x, y: c.y }, major: { x: -major.x, y: major.y }, ratio, t0: -t1, t1: -t0 }
+                    : { ...attrs, type: 'ellipse', c, major, ratio, t0, t1 });
+            } else if (et === 4) {
+                const degree = take(94);
+                const rational = take(73) !== 0;
+                take(74);
+                const nk = take(95), nc = take(96);
+                const knots: number[] = [], ctrl: Pt[] = [], weights: number[] = [];
+                for (let j = 0; j < nk; j++) knots.push(take(40));
+                for (let j = 0; j < nc; j++) {
+                    const x = take(10);
+                    ctrl.push({ x: flip ? -x : x, y: take(20) });
+                    if (rational) weights.push(take(42));
+                }
+                const nf = nextCode() === 97 ? take(97) : 0;
+                const fit: Pt[] = [];
+                for (let j = 0; j < nf; j++) {
+                    const x = take(11);
+                    fit.push({ x: flip ? -x : x, y: take(21) });
+                }
+                extra.push({ ...attrs, type: 'spline', degree, knots, weights, ctrl, fit });
+            }
+        }
+        const loop = extra.length === 0 ? chainEdges(segs) : null;
+        if (loop) out.push(polyEntity(attrs, loop.map((s) => s.a), loop.map((s) => s.bulge), true, flip));
+        else for (const s of segs) out.push(polyEntity(attrs, [s.a, s.b], [s.bulge, 0], false, flip));
+        out.push(...extra);
+    }
+    return out;
+}
+
+// Edges of a boundary path joined head to tail into one loop (an edge may run either
+// way: a reversed edge swaps its ends and its bulge sign), else null.
+function chainEdges(segs: readonly { a: Pt; b: Pt; bulge: number }[]): { a: Pt; b: Pt; bulge: number }[] | null {
+    const first = segs[0];
+    if (!first || segs.length < 2) return null;
+    const near = (p: Pt, q: Pt): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= 1e-6 * Math.max(1, Math.abs(p.x), Math.abs(p.y));
+    const out = [first];
+    for (const s of segs.slice(1)) {
+        const end = out[out.length - 1]?.b ?? first.b;
+        if (near(s.a, end)) out.push(s);
+        else if (near(s.b, end)) out.push({ a: s.b, b: s.a, bulge: -s.bulge });
+        else if (out.length === 1 && (near(s.a, first.a) || near(s.b, first.a))) {
+            // The first edge runs the other way.
+            out[0] = { a: first.b, b: first.a, bulge: -first.bulge };
+            out.push(near(s.a, first.a) ? s : { a: s.b, b: s.a, bulge: -s.bulge });
+        } else return null;
+    }
+    const last = out[out.length - 1];
+    return last && near(last.b, out[0]?.a ?? last.b) ? out : null;
 }
 
 // DXF special characters in TEXT (%%d degree, %%p plus-minus, %%c diameter, %%%).
@@ -347,7 +613,7 @@ function textCodes(s: string): string {
     });
 }
 
-function readText(g: Map<number, string>, attrs: Attrs, data: DxfData): void {
+function readText(g: Map<number, string>, attrs: DxfAttrs, data: DxfData, sink: DxfEntity[]): void {
     const n = (c: number): number => num(g.get(c));
     const h = parseInt(g.get(72) ?? '0', 10), v = parseInt(g.get(73) ?? '0', 10);
     if (h === 3 || h === 5) data.warnings.push('TEXT "aligned" / "fit" imported as left aligned');
@@ -356,7 +622,7 @@ function readText(g: Map<number, string>, attrs: Attrs, data: DxfData): void {
     const second = (h !== 0 && h !== 3 && h !== 5) || v !== 0;
     const text = textCodes(g.get(1) ?? '');
     if (text.trim() === '') return;
-    data.entities.push({
+    sink.push({
         ...attrs, type: 'text', text, at: second ? { x: n(11), y: n(21) } : { x: n(10), y: n(20) }, height: n(40),
         angle: n(50) * Math.PI / 180, style: g.get(7) ?? 'STANDARD', halign, valign, lineSpacing: 1,
     });
@@ -396,7 +662,7 @@ export function mtextPlain(s: string): string {
     return textCodes(out);
 }
 
-function readMText(body: Pair[], g: Map<number, string>, attrs: Attrs, data: DxfData): void {
+function readMText(body: Pair[], g: Map<number, string>, attrs: DxfAttrs, sink: DxfEntity[]): void {
     const n = (c: number): number => num(g.get(c));
     let raw = '';
     for (const [c, v] of body) if (c === 3) raw += v;
@@ -415,138 +681,9 @@ function readMText(body: Pair[], g: Map<number, string>, attrs: Attrs, data: Dxf
         const up = (lines - 1) * height * 5 / 3 * lineSpacing;
         at = { x: at.x - up * Math.sin(angle), y: at.y + up * Math.cos(angle) };
     }
-    data.entities.push({
+    sink.push({
         ...attrs, type: 'text', text, at, height, angle, style: g.get(7) ?? 'STANDARD',
         halign: col === 1 ? 'center' : col === 2 ? 'right' : 'left', valign: row === 0 ? 'top' : row === 1 ? 'middle' : 'baseline',
         lineSpacing,
     });
-}
-
-// SHX fonts that have a Hershey counterpart in the bundled set.
-const SHX_HERSHEY: Readonly<Record<string, string>> = {
-    txt: 'Hershey Roman Simplex', simplex: 'Hershey Roman Simplex', romans: 'Hershey Roman Simplex',
-    romand: 'Hershey Roman Duplex', romant: 'Hershey Roman Triplex', romanc: 'Hershey Roman Duplex',
-    scripts: 'Hershey Script Simplex', scriptc: 'Hershey Script Complex', italic: 'Hershey Italic',
-    italicc: 'Hershey Italic', gothice: 'Hershey Gothic English', gothicg: 'Hershey Gothic German',
-    gothici: 'Hershey Gothic Italian', greeks: 'Hershey Greek Simplex', greekc: 'Hershey Greek',
-    cyrillic: 'Hershey Cyrillic',
-};
-
-// Font of a DXF text style (DECISIONS 2026-12-13).
-export function fontForStyle(file: string): { font: string; fontKind: 'outline' | 'single' } {
-    const base = file.replace(/^.*[\\/]/, '');
-    const m = /^(.*?)(\.([a-z0-9]+))?$/i.exec(base);
-    const stem = (m?.[1] ?? base).trim(), ext = (m?.[3] ?? '').toLowerCase();
-    if (stem === '') return { font: FALLBACK_FONT.single, fontKind: 'single' };
-    if (ext === 'shx' || ext === '') {
-        const h = SHX_HERSHEY[stem.toLowerCase()];
-        if (h) return { font: h, fontKind: 'single' };
-        if (ext === 'shx') return { font: stem, fontKind: 'single' };
-    }
-    return { font: stem, fontKind: 'outline' };
-}
-
-export interface ImportReport {
-    entities: number;
-    layersAdded: number;
-    skipped: number; // Invalid geometry (zero length / radius)
-    unsupported: Map<string, number>;
-    warnings: string[];
-}
-
-// Merge DXF data into the drawing in one transaction. scale = mm per DXF unit.
-export function importDxf(d: Drawing, data: DxfData, scale: number): { report: ImportReport; ids: Id[] } {
-    const report: ImportReport = { entities: 0, layersAdded: 0, skipped: 0, unsupported: data.unsupported,
-        warnings: [...data.warnings] };
-    const ids: Id[] = [];
-    d.transact('Import DXF', (tx) => {
-        const layerIds = new Map<string, Id>();
-        for (const l of data.layers) {
-            const ex = d.layerByName(l.name);
-            if (ex) {
-                layerIds.set(l.name, ex.id);
-                continue;
-            }
-            layerIds.set(l.name, tx.addLayer({ name: l.name, parent: null, color: l.color, linetype: l.linetype,
-                lineweight: 0.25, visible: l.visible, frozen: l.frozen, locked: l.locked, export: true,
-                construction: false }));
-            report.layersAdded++;
-        }
-        const layerFor = (name: string): Id => {
-            const known = layerIds.get(name) ?? d.layerByName(name)?.id;
-            if (known !== undefined) return known;
-            const id = tx.addLayer({ name, parent: null, color: '#ffffff', linetype: 'CONTINUOUS', lineweight: 0.25,
-                visible: true, frozen: false, locked: false, export: true, construction: false });
-            layerIds.set(name, id);
-            report.layersAdded++;
-            return id;
-        };
-        const S = (p: Pt): Pt => ({ x: p.x * scale, y: p.y * scale });
-        const deg = Math.PI / 180;
-        for (const e of data.entities) {
-            let id: Id;
-            try {
-                switch (e.type) {
-                    case 'line': id = addLine(tx, S(e.a), S(e.b)); break;
-                    case 'circle': id = addCircle(tx, S(e.c), e.r * scale); break;
-                    case 'arc': id = addArc(tx, S(e.c), e.r * scale, e.a0 * deg, e.a1 * deg); break;
-                    case 'point': id = addPointEntity(tx, S(e.p)); break;
-                    case 'poly': id = addPolyline(tx, e.pts.map(S), e.bulges, e.closed); break;
-                    case 'ellipse': {
-                        const a = Math.hypot(e.major.x, e.major.y) * scale;
-                        const full = Math.abs(e.t1 - e.t0 - 2 * Math.PI) < 1e-9 || Math.abs(e.t1 - e.t0) < 1e-12;
-                        id = addEllipse(tx, { c: S(e.c), a, b: a * e.ratio, rot: Math.atan2(e.major.y, e.major.x),
-                            ...(full ? {} : { t0: e.t0, t1: e.t1 }) });
-                        break;
-                    }
-                    case 'spline': id = importSpline(tx, e, S); break;
-                    case 'text': {
-                        const style = data.styles.get(e.style.toUpperCase()) ?? '';
-                        const at = S(e.at);
-                        if (!(e.height > 0)) throw new Error('bad height');
-                        id = tx.addEntity({ type: 'text', p: tx.addPoint(at.x, at.y), text: e.text, ...fontForStyle(style),
-                            height: e.height * scale, angle: e.angle, spacing: 0, lineSpacing: e.lineSpacing,
-                            halign: e.halign, valign: e.valign });
-                        break;
-                    }
-                }
-            } catch {
-                report.skipped++;
-                continue;
-            }
-            // The file's $LTSCALE times the entity's scale, relative to this drawing's scale:
-            // the dashes look as they did in the file.
-            const lts = e.ltscale * data.ltscale / d.settings.ltscale;
-            tx.updateEntity(id, { layer: layerFor(e.layer), color: e.color, linetype: e.linetype, ltscale: lts });
-            ids.push(id);
-            report.entities++;
-        }
-    });
-    return { report, ids };
-}
-
-// SPLINE: control points (clamped by knot insertion when the file's knots are not), else
-// interpolated through the fit points. Fit points are kept when control points exist.
-function importSpline(tx: Tx, e: Extract<DxfEntity, { type: 'spline' }>, S: (p: Pt) => Pt): Id {
-    const fit = e.fit.map(S);
-    if (e.ctrl.length >= 2) {
-        const weights = e.weights.length === e.ctrl.length ? e.weights : e.ctrl.map(() => 1);
-        let nb = { degree: e.degree, poles: e.ctrl.map(S), knots: e.knots, weights };
-        const err = checkNurbs(nb);
-        if (err) throw new Error(err);
-        nb = clamp(nb);
-        return addSpline(tx, nb, fit.length >= 2 ? fit : null);
-    }
-    if (fit.length >= 2) return addSpline(tx, interpolate(fit), fit);
-    throw new Error('Spline without points');
-}
-
-export function reportText(r: ImportReport): string {
-    let s = 'Imported ' + r.entities + ' entities';
-    if (r.layersAdded) s += ', ' + r.layersAdded + ' new layers';
-    if (r.skipped) s += ', skipped ' + r.skipped + ' invalid';
-    if (r.unsupported.size) {
-        s += '; not supported: ' + [...r.unsupported].map(([t, n]) => t + ' x' + n).join(', ');
-    }
-    return s;
 }

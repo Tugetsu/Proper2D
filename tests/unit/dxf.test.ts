@@ -137,10 +137,12 @@ print(json.dumps(True))
 `, file);
         const data = parseDxf(readFileSync(file, 'utf8'));
         expect(data.unitMm).toBe(25.4);
-        expect(Object.fromEntries(data.unsupported)).toEqual({ HATCH: 1 }); // LWPOLYLINE since Phase 5, TEXT since Phase 7
+        expect(Object.fromEntries(data.unsupported)).toEqual({}); // LWPOLYLINE since Phase 5, TEXT since Phase 7, HATCH Phase 9
         const d = new Drawing();
         const { report } = importDxf(d, data, data.unitMm ?? 1);
         expect(report.entities).toBe(7);
+        // HATCH boundaries are an import option (off by default).
+        expect(Object.fromEntries(report.unsupported)).toEqual({ 'HATCH (boundaries not imported)': 1 });
         const holes = d.layerByName('Holes');
         expect(holes?.color).toBe('#00ff00');
         expect(d.layerByName('Off')?.visible).toBe(false);

@@ -59,7 +59,7 @@ import { BezierPenTool, EllipseCPRTool, EllipseSizeTool, SplineEditTool, SplineT
 import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
 import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
-import { CopyRefTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
+import { CopyRefTool, PasteDrawingTool, PasteTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
@@ -2117,12 +2117,25 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- clipboard (internal; owner decision: copy asks for a reference point) ----
 
-    copy(cut: boolean): void {
+    // `onRef` gets the reference point too (the app writes the system clipboard).
+    copy(cut: boolean, onRef?: (ref: Pt) => void): void {
         if (this.selection.size === 0) {
             this.message('Nothing selected', 'error');
             return;
         }
-        this.startTool(new CopyRefTool(this, cut, (c) => { this.clipboard = c; }));
+        this.startTool(new CopyRefTool(this, cut, (c, ref) => {
+            this.clipboard = c;
+            onRef?.(ref);
+        }));
+    }
+
+    // Paste a whole drawing (system clipboard content) with its origin as reference point.
+    pasteDrawing(src: Drawing, what: string): void {
+        if (src.entityCount === 0) {
+            this.message('The clipboard ' + what + ' has nothing to paste', 'error');
+            return;
+        }
+        this.startTool(new PasteDrawingTool(this, src, what));
     }
 
     paste(): void {

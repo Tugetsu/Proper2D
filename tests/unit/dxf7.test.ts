@@ -1,6 +1,6 @@
 // Phase 7 DXF: import of ELLIPSE, SPLINE, TEXT, MTEXT (files written by ezdxf); R12
-// export of TEXT (or texts as curves) checked with ezdxf; ellipses, splines and Bezier
-// polylines skipped and reported in R12 (owner decision 2026-12-13).
+// export of TEXT (or texts as curves) checked with ezdxf. Ellipses, splines and Bezier
+// polylines were skipped in R12 until Phase 9; now R12 writes them as polylines (SPEC 14).
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -175,18 +175,19 @@ interface EzEnt { t: string; text?: string; h?: number; rot?: number; style?: st
     plain?: string; closed?: boolean; pts?: number[][] }
 
 describe('DXF R12 export (Phase 7)', () => {
-    it('TEXT per line with a STYLE per font; ellipse, spline and Bezier polyline skipped and reported', () => {
+    it('TEXT per line with a STYLE per font; ellipse, spline and Bezier polyline as polylines (Phase 9)', () => {
         const d = sample();
         const r = writeDxfR12(d);
-        expect(Object.fromEntries(r.unsupported)).toEqual({ ellipse: 1, spline: 1, 'polyline with Bezier segments': 1 });
-        expect(r.entities).toBe(2);
+        expect(Object.fromEntries(r.unsupported)).toEqual({});
+        expect(r.entities).toBe(5);
         expect(/[^\x20-\x7e\n]/.test(r.text)).toBe(false);
         const file = join(tmp, 'text.dxf');
         writeFileSync(file, r.text);
         const res = py(EZ_READ, file) as { ver: string; errors: number; ents: EzEnt[] };
         expect(res.ver).toBe('AC1009');
         expect(res.errors).toBe(0);
-        expect(res.ents.map((e) => e.t)).toEqual(['TEXT', 'TEXT', 'TEXT']);
+        expect(res.ents.map((e) => e.t)).toEqual(['TEXT', 'TEXT', 'TEXT', 'POLYLINE', 'POLYLINE', 'POLYLINE']);
+        expect(res.ents.slice(3).map((e) => e.closed)).toEqual([true, false, false]); // Ellipse, spline, Bezier
         const [a, b, c] = res.ents;
         const t0 = byType(d, 'text')[0];
         if (t0?.type !== 'text') throw new Error('no text');
@@ -218,12 +219,12 @@ describe('DXF R12 export (Phase 7)', () => {
         const [t0, t1] = byType(d, 'text') as TextEnt[];
         if (!t0 || !t1) throw new Error('no texts');
         const n0 = textPolylines(d, t0).length, n1 = textPolylines(d, t1).length;
-        expect(res.ents).toHaveLength(n0 + n1);
+        expect(res.ents).toHaveLength(n0 + n1 + 3); // + ellipse, spline, Bezier polyline
         // Closed flags as in the layout (Hershey strokes are open except loops like 'o').
         const flags = [...textPolylines(d, t0), ...textPolylines(d, t1)].map((p) => p.closed);
-        expect(res.ents.map((e) => e.closed)).toEqual(flags);
+        expect(res.ents.slice(0, n0 + n1).map((e) => e.closed)).toEqual(flags);
         expect(flags.slice(0, n0).some((c) => !c)).toBe(true);
-        const outline = res.ents.slice(n0);
+        const outline = res.ents.slice(n0, n0 + n1);
         expect(outline.every((e) => e.closed)).toBe(true);
         // Every vertex lies on the glyph outline; chord midpoints within the tolerance.
         const paths = textLayout(d, t1).paths.map((g) => ({ k: 'path' as const, parts: g.parts, closed: g.closed }));
