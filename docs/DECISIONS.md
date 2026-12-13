@@ -435,6 +435,57 @@ Append-only. Format: date - question - decision - reason.
   path) and loaded again on open (desktop: from the path; browser: system fonts only,
   else reported missing). Text height is the cap height; a line break is typed as \n
   in one-line fields - Claude, Phase 7.
+- 2026-12-13 - Editing a part - both: double-click an instance edits the part in place
+  (the part geometry shown where that instance sits, the rest of the drawing dimmed and
+  locked; Finish / Esc writes it back and every instance updates); the right-click menu
+  of an instance also offers "Edit in own view" (definition alone, base point at 0,0) -
+  owner.
+- 2026-12-13 - Browser library without the File System Access API - parts kept in
+  browser storage (IndexedDB), zip import/export written with the browser's own
+  compression streams, no new dependency - owner.
+- 2026-12-13 - Part command codes - QCAD B codes: BC create part from selection, BI
+  insert part, BE edit part, BL library panel, BR rename, BD duplicate, BX delete part,
+  BU purge unused; explode stays XP - owner.
+- 2026-12-13 - Part details - the base point is the part's origin; part content is
+  stored solved for the default parameter values; an instance's override is an
+  expression written with the drawing's parameters (e.g. `w / 2`). A part that should
+  grow in one direction when a parameter changes needs a fix (or other anchor) in it: an
+  unanchored part changes size around its least-squares middle. An instance moves and
+  turns as a whole (its base point is its only node); a transform that is not
+  uniform (skew, non-uniform scale) gives the instance the uniform scale sqrt(|det|) -
+  Claude, Phase 8.
+- 2026-12-13 - Explode instance - the part's parameters come along renamed to stay
+  unique (`d`, `d_2`, ...); an overridden exposed parameter takes the override
+  expression; dimensions of a scaled instance become `(expr)*k`; constraints between the
+  instance's base / direction points and other geometry are removed - Claude, Phase 8.
+- 2026-12-13 - Part edit session - editing (in place or own view) works on a copy of the
+  part; Esc with nothing selected or "Finish editing part" writes it back as one undo
+  step ("Edit part NAME") and every instance follows; an unchanged part writes nothing.
+  Saving, opening and exporting finish the edit first. In place, the screen turns with
+  the instance (its angle and mirror) so the part is drawn in its own coordinates where
+  the instance sits; the other instances of the same part show the old definition until
+  finished - Claude, Phase 8.
+- 2026-12-13 - Library files and versions - a library is a folder tree of `.p2d` part
+  files (folders = categories), the file name is the default path `category/name.p2d`.
+  The source hash is the 64-bit FNV-1a of the file text. "Keep drawing copy" in Update
+  from library records the current library hash, so the flag stays off until the file
+  changes again. Updating a part from the library replaces its content and metadata
+  (the name stays); parts nested in the file come in as copies (renamed when a different
+  part of that name exists) - Claude, Phase 8.
+- 2026-12-13 - Library storage - desktop: real folders, the list kept in the app's local
+  storage, Rust commands lib_list / lib_read / lib_write refuse paths that leave the
+  folder. Browser: the browser library (IndexedDB) is always there; a folder picked with
+  the File System Access API is kept as a handle (the browser asks for access again
+  after a restart). Zip: own writer / reader (deflate through CompressionStream, CRC-32,
+  UTF-8 names, no zip64 or encryption); files that do not read as part files are skipped
+  and reported - Claude, Phase 8.
+- 2026-12-13 - Library panel - left dock tab "Library" next to "Tools" (BL toggles it):
+  search box, tree (This drawing, each library and its category folders), thumbnails
+  generated from the geometry (not stored), preview with the exposed parameters (empty =
+  default) used by Insert, double-click and drag-and-drop. Import part file and the
+  library commands are in the Part menu - Claude, Phase 8.
+- 2026-12-13 - DXF R12 export of part instances - written as exploded geometry (R12 has
+  no BLOCK / INSERT writer yet; Phase 9 adds the BLOCK option) - Claude, Phase 8.
 
 ## To verify before use
 

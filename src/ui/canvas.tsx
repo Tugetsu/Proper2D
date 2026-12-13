@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
 import { render } from '../render/renderer';
+import { PART_MIME } from './library';
 
 const READOUT_OFFSET = 16;
 
@@ -23,7 +24,7 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     }, []);
     if (!c || !isDim(c)) return null;
     const an = ed.annots().find((a) => a.id === id && a.dim);
-    const pos = an ? an.c : { x: ed.view.width / 2, y: ed.view.height / 2 };
+    const pos = ed.toReal(an ? an.c : { x: ed.view.width / 2, y: ed.view.height / 2 });
     const close = (): void => {
         ed.editingDim = null;
         ed.changed();
@@ -115,7 +116,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             }
             el.style.display = 'block';
             el.textContent = lines.join('\n');
-            const c = ed.cursorScreen ?? { x: 0, y: 0 };
+            const c = ed.toReal(ed.cursorScreen ?? { x: 0, y: 0 });
             let x = c.x + READOUT_OFFSET, y = c.y + READOUT_OFFSET;
             const w = el.offsetWidth, h = el.offsetHeight;
             if (x + w > ed.view.width) x = Math.max(0, c.x - READOUT_OFFSET - w);
@@ -195,7 +196,20 @@ export function DrawingArea({ ed }: { ed: Editor }) {
     }, [ed]);
 
     return (
-        <div class="drawing" ref={host}>
+        <div class="drawing" ref={host}
+            onDragOver={(e) => {
+                if (e.dataTransfer?.types.includes(PART_MIME)) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
+                }
+            }}
+            onDrop={(e) => {
+                const key = e.dataTransfer?.getData(PART_MIME);
+                if (!key || !host.current) return;
+                e.preventDefault();
+                const r = host.current.getBoundingClientRect();
+                ed.partDrop?.(key, { x: e.clientX - r.left, y: e.clientY - r.top });
+            }}>
             <canvas ref={canvas} data-testid="canvas" />
             <div class="readout" ref={readout} data-testid="readout" />
             {ed.editingDim !== null && <DimEditor key={ed.editingDim} ed={ed} id={ed.editingDim} />}

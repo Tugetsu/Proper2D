@@ -8,11 +8,12 @@ import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
 import type {
-    Color, Entity, FontRef, Group, Layer, Lineweight, Param, PolySeg, Pt, SolverPoint, SplineEnt,
+    Color, Entity, FontRef, Group, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
 } from '../../core/types';
+import { contentData } from '../../core/parts';
 import { checkNurbs } from '../../core/nurbs';
 import { migrate, type RawFile } from './migrations';
-import { P2D_FORMAT, P2D_VERSION } from './writer';
+import { P2D_FORMAT, P2D_VERSION, type PartMeta } from './writer';
 
 export class P2dError extends Error {
     constructor(msg: string) {
@@ -93,6 +94,7 @@ const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
     ellipse: ['c', 'm', 'ratio'], ellipseArc: ['c', 'm', 'ratio', 's', 'e'], spline: ['degree', 'poles', 'knots', 'weights', 'fit'],
     text: ['p', 'text', 'font', 'fontKind', 'height', 'angle', 'spacing', 'lineSpacing', 'halign', 'valign'],
+    partRef: ['b', 'd', 'part', 'scale', 'mirror', 'overrides'],
 };
 
 function oneOf<T extends string>(o: Obj, k: string, where: string, allowed: readonly T[]): T {
@@ -192,6 +194,16 @@ function readEntity(o: Obj, where: string): Entity {
             return { ...base, type, s: id(o, 's', where), e: id(o, 'e', where) };
         }
         case 'spline': return readSpline(o, where, attrs);
+        case 'partRef': {
+            const ov = o['overrides'];
+            if (!isObj(ov) || !Object.values(ov).every((x) => typeof x === 'string' && x.trim() !== '')) {
+                fail(where, '"overrides" must be an object of non-empty expression strings');
+            }
+            return {
+                ...attrs, type, b: id(o, 'b', where), d: id(o, 'd', where), part: id(o, 'part', where),
+                scale: positive(o, 'scale', where), mirror: bool(o, 'mirror', where), overrides: { ...ov as Record<string, string> },
+            };
+        }
         case 'text': {
             const text = str(o, 'text', where);
             if (text.trim() === '') fail(where, '"text" must not be empty');
@@ -271,6 +283,11 @@ function readConstraint(o: Obj, where: string): Constraint {
 }
 
 export function parseP2d(text: string): Drawing {
+    return parseP2dFile(text).drawing;
+}
+
+// A .p2d file with its part metadata (a library part file) when it has one.
+export function parseP2dFile(text: string): { drawing: Drawing; part: PartMeta | null } {
     let raw: unknown;
     try {
         raw = JSON.parse(text);
@@ -295,12 +312,90 @@ export function parseP2d(text: string): Drawing {
             throw new P2dError('Cannot migrate file: ' + (e instanceof Error ? e.message : String(e)));
         }
     }
-    return new Drawing(validate(f));
+    const data = validate(f);
+    return { drawing: new Drawing(data), part: readMeta(f) };
+}
+
+function strList(o: Obj, k: string, where: string): string[] {
+    const v = o[k];
+    if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) fail(where, `"${k}" must be an array of strings`);
+    return v;
+}
+
+function readMeta(f: RawFile): PartMeta | null {
+    const m = f['part'];
+    if (m === undefined) return null;
+    if (!isObj(m)) fail('file', '"part" must be an object');
+    onlyKeys(m, ['name', 'description', 'category', 'tags', 'exposed'], 'part');
+    const name = str(m, 'name', 'part');
+    if (name.trim() === '') fail('part', '"name" must not be empty');
+    const meta = { name, description: str(m, 'description', 'part'), category: str(m, 'category', 'part'),
+        tags: strList(m, 'tags', 'part'), exposed: strList(m, 'exposed', 'part') };
+    const params = arr(f, 'params', 'file');
+    for (const x of meta.exposed) if (!params.some((p) => p['name'] === x)) fail('part', `exposed parameter "${x}" does not exist`);
+    return meta;
+}
+
+// Layers ... groups of a drawing or of a part's content.
+function readBody(f: Obj, w: string): Omit<PartContent, never> {
+    const at = (s: string): string => (w ? w + '.' + s : s);
+    const layers = arr(f, 'layers', w || 'file').map((o, i) => readLayer(o, at(`layers[${i}]`)));
+    const params: Param[] = arr(f, 'params', w || 'file').map((o, i) => {
+        const x = at(`params[${i}]`);
+        onlyKeys(o, ['name', 'expr'], x);
+        return { name: str(o, 'name', x), expr: str(o, 'expr', x) };
+    });
+    const points: SolverPoint[] = arr(f, 'points', w || 'file').map((o, i) => {
+        const x = at(`points[${i}]`);
+        onlyKeys(o, ['id', 'x', 'y'], x);
+        return { id: id(o, 'id', x), x: num(o, 'x', x), y: num(o, 'y', x) };
+    });
+    const entities = arr(f, 'entities', w || 'file').map((o, i) => readEntity(o, at(`entities[${i}]`)));
+    const constraints = arr(f, 'constraints', w || 'file').map((o, i) => readConstraint(o, at(`constraints[${i}]`)));
+    const groups: Group[] = arr(f, 'groups', w || 'file').map((o, i) => {
+        const x = at(`groups[${i}]`);
+        onlyKeys(o, ['id', 'name', 'members'], x);
+        const ms = o['members'];
+        if (!Array.isArray(ms) || ms.length === 0) fail(x, '"members" must be a non-empty array of ids');
+        const members = ms.map((m) => {
+            if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) fail(x, '"members" must hold ids');
+            return m;
+        });
+        return { id: id(o, 'id', x), name: str(o, 'name', x), members };
+    });
+    const seen = new Set<number>();
+    for (const r of [...layers, ...points, ...entities, ...constraints, ...groups]) {
+        if (seen.has(r.id)) fail(w || 'file', `duplicate id ${r.id}`);
+        seen.add(r.id);
+    }
+    return { layers, params, points, entities, constraints, groups };
+}
+
+const BODY_KEYS = ['layers', 'params', 'points', 'entities', 'constraints', 'groups'];
+
+function readPart(o: Obj, where: string): Part {
+    onlyKeys(o, ['id', 'name', 'description', 'category', 'tags', 'exposed', 'source', 'content'], where);
+    const name = str(o, 'name', where);
+    if (name.trim() === '') fail(where, '"name" must not be empty');
+    const so = o['source'];
+    let source: Part['source'] = null;
+    if (so !== null) {
+        if (!isObj(so)) fail(where, '"source" must be null or an object');
+        onlyKeys(so, ['library', 'path', 'hash'], where + '.source');
+        source = { library: str(so, 'library', where + '.source'), path: str(so, 'path', where + '.source'),
+            hash: str(so, 'hash', where + '.source') };
+    }
+    const co = o['content'];
+    if (!isObj(co)) fail(where, '"content" must be an object');
+    onlyKeys(co, BODY_KEYS, where + '.content');
+    return {
+        id: id(o, 'id', where), name, description: str(o, 'description', where), category: str(o, 'category', where),
+        tags: strList(o, 'tags', where), exposed: strList(o, 'exposed', where), source, content: readBody(co, where + '.content'),
+    };
 }
 
 export function validate(f: RawFile): DrawingData {
-    onlyKeys(f, ['format', 'version', 'units', 'settings', 'layers', 'params', 'points', 'entities', 'constraints',
-        'groups', 'parts', 'images'], 'file');
+    onlyKeys(f, ['format', 'version', 'units', 'part', 'settings', ...BODY_KEYS, 'parts', 'images'], 'file');
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
@@ -313,43 +408,30 @@ export function validate(f: RawFile): DrawingData {
     const fonts = 'fonts' in so ? arr(so, 'fonts', 'settings').map((o, i) => readFontRef(o, `settings.fonts[${i}]`)) : [];
     const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts };
 
-    const layers = arr(f, 'layers', 'file').map((o, i) => readLayer(o, `layers[${i}]`));
-    const params: Param[] = arr(f, 'params', 'file').map((o, i) => {
-        const w = `params[${i}]`;
-        onlyKeys(o, ['name', 'expr'], w);
-        return { name: str(o, 'name', w), expr: str(o, 'expr', w) };
-    });
-    const points: SolverPoint[] = arr(f, 'points', 'file').map((o, i) => {
-        const w = `points[${i}]`;
-        onlyKeys(o, ['id', 'x', 'y'], w);
-        return { id: id(o, 'id', w), x: num(o, 'x', w), y: num(o, 'y', w) };
-    });
-    const entities = arr(f, 'entities', 'file').map((o, i) => readEntity(o, `entities[${i}]`));
-    const constraints = arr(f, 'constraints', 'file').map((o, i) => readConstraint(o, `constraints[${i}]`));
-    const groups: Group[] = arr(f, 'groups', 'file').map((o, i) => {
-        const w = `groups[${i}]`;
-        onlyKeys(o, ['id', 'name', 'members'], w);
-        const ms = o['members'];
-        if (!Array.isArray(ms) || ms.length === 0) fail(w, '"members" must be a non-empty array of ids');
-        const members = ms.map((m) => {
-            if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) fail(w, '"members" must hold ids');
-            return m;
-        });
-        return { id: id(o, 'id', w), name: str(o, 'name', w), members };
-    });
-    for (const k of ['parts', 'images']) {
-        if (arr(f, k, 'file').length > 0) fail('file', `"${k}" is not supported in this version yet`);
+    const body = readBody(f, '');
+    const parts = arr(f, 'parts', 'file').map((o, i) => readPart(o, `parts[${i}]`));
+    if (arr(f, 'images', 'file').length > 0) fail('file', '"images" is not supported in this version yet');
+    const seen = new Set<number>([...body.layers, ...body.points, ...body.entities, ...body.constraints, ...body.groups]
+        .map((r) => r.id));
+    for (const p of parts) {
+        if (seen.has(p.id)) fail('file', `duplicate id ${p.id}`);
+        seen.add(p.id);
     }
-    const seen = new Set<number>();
-    for (const r of [...layers, ...points, ...entities, ...constraints, ...groups]) {
-        if (seen.has(r.id)) fail('file', `duplicate id ${r.id}`);
-        seen.add(r.id);
-    }
-    const data = { settings, layers, params, points, entities, constraints, groups };
+    const data = { settings, ...body, parts };
+    let d: Drawing;
     try {
-        new Drawing(data); // Integrity check (references, layer 0, names)
+        d = new Drawing(data); // Integrity check (references, layer 0, names, part cycles)
     } catch (e) {
         fail('file', e instanceof Error ? e.message : String(e));
     }
+    parts.forEach((p, i) => {
+        // Each part's content is a drawing of its own: same checks (layer "0" needed).
+        if (!p.content.layers.some((l) => l.name === '0')) fail(`parts[${i}]`, 'content needs layer "0"');
+        try {
+            new Drawing(contentData(p.content), { partsFrom: d, editingPart: p.id });
+        } catch (e) {
+            fail(`parts[${i}] "${p.name}"`, e instanceof Error ? e.message : String(e));
+        }
+    });
     return data;
 }

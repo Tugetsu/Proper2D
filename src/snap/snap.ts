@@ -16,6 +16,8 @@ import { curveAt, curveLength, isFullEll, onRange, paramAtLength } from '../core
 import { POINT_EQ } from '../core/tolerance';
 import type { Id, Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
+import { instanceBox, instanceItems } from '../core/parts';
+import { apply as transformPt } from '../core/transform';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
     'tangential' | 'reference' | 'refpoints' | 'distance' | 'auto';
@@ -76,6 +78,19 @@ function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
     for (const e of inp.drawing.elements()) {
         const own = inp.drawing.ownerOf(e.id);
         if (!inp.snappable(own) || inp.exclude?.has(own)) continue;
+        if (e.type === 'partRef') {
+            // An instance snaps on its geometry (texts by their insert point) and its base point.
+            const bx = instanceBox(inp.drawing, e);
+            const far = inp.cursor.x < bx.minX - range || inp.cursor.x > bx.maxX + range || inp.cursor.y < bx.minY - range
+                || inp.cursor.y > bx.maxY + range;
+            const base: Shape = { k: 'point', p: P(inp.drawing, e.b) };
+            for (const s of far ? [base] : [base, ...instanceItems(inp.drawing, e).map((it): Shape => (it.ent.type === 'text'
+                ? { k: 'point', p: transformPt(it.m, P(it.src, it.ent.p)) } : it.shape))]) {
+                const d = distToShape(inp.cursor, s);
+                if (d <= range) out.push({ id: e.id, s, d });
+            }
+            continue;
+        }
         // A text snaps by its insert point only.
         const s: Shape = e.type === 'text' ? { k: 'point', p: P(inp.drawing, e.p) } : entityShape(inp.drawing, e);
         const d = distToShape(inp.cursor, s);

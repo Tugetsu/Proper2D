@@ -36,7 +36,7 @@ async function start(): Promise<void> {
         store = new t.TauriRecoveryStore();
         document.body.dataset['desktop'] = '1';
     }
-    const autosave = new Autosaver(store, () => ({ drawing: ed.drawing, name: ed.fileName }));
+    const autosave = new Autosaver(store, () => ({ drawing: ed.rootDrawing, name: ed.fileName }));
     const actions = new Actions(ed, platform, autosave, store);
 
     // Statically false in production builds, so the hook module is dropped from dist/.
@@ -54,6 +54,10 @@ async function start(): Promise<void> {
     ed.message('Ready. Type a two-letter code (e.g. LI) or pick a tool.');
     ed.changed();
     void loadBundledFonts(() => { ed.changed(); }).then(() => { ed.checkFonts(); });
+    void actions.library.init().catch((e: unknown) => {
+        ed.message('Libraries: ' + (e instanceof Error ? e.message : String(e)), 'warn');
+        ed.changed();
+    });
 
     try {
         state.gcs = await loadPlaneGcs({ wasmUrl });

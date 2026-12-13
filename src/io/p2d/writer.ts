@@ -2,12 +2,14 @@
 // numbers rounded to 1e-9 without trailing zeros, ASCII only, LF line endings.
 
 import type { Drawing } from '../../core/drawing';
+import type { Group, Param, Part, SolverPoint } from '../../core/types';
 import { FILE_DECIMALS } from '../../core/tolerance';
 import { CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, isDim, type Constraint } from '../../core/constraints';
 import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../../core/types';
 
 export const P2D_FORMAT = 'proper2d';
-export const P2D_VERSION = 1;
+// Version 2 (Phase 8): part definitions and part instances (partRef).
+export const P2D_VERSION = 2;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -65,6 +67,12 @@ function entityRec(e: Readonly<Entity>): Val {
         r['halign'] = e.halign;
         r['valign'] = e.valign;
     }
+    if (e.type === 'partRef') {
+        r['part'] = e.part;
+        r['scale'] = e.scale;
+        r['mirror'] = e.mirror;
+        r['overrides'] = Object.fromEntries(Object.keys(e.overrides).sort().map((k) => [k, e.overrides[k] ?? '']));
+    }
     if (e.type === 'polyline') {
         r['v'] = [...e.v];
         r['segs'] = e.segs.map((g): Val => (g.k === 'line' ? { id: g.id, k: 'line' }
@@ -101,22 +109,54 @@ function arrayBlock(key: string, recs: readonly Val[]): string {
     return fmtString(key) + ': [\n' + recs.map(fmtInline).join(',\n') + '\n]';
 }
 
-export function writeP2d(d: Drawing): string {
+// The drawing body (layers ... groups): a drawing's or a part definition's content.
+function bodyBlocks(b: { layers: readonly Readonly<Layer>[]; params: readonly Readonly<Param>[];
+    points: readonly Readonly<SolverPoint>[]; entities: readonly Readonly<Entity>[]; constraints: readonly Readonly<Constraint>[];
+    groups: readonly Readonly<Group>[]; }): string[] {
+    return [
+        arrayBlock('layers', [...b.layers].sort((x, y) => x.id - y.id).map(layerRec)),
+        arrayBlock('params', b.params.map((p) => ({ name: p.name, expr: p.expr }))),
+        arrayBlock('points', [...b.points].sort((x, y) => x.id - y.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),
+        arrayBlock('entities', b.entities.map(entityRec)),
+        arrayBlock('constraints', [...b.constraints].sort((x, y) => x.id - y.id).map(constraintRec)),
+        arrayBlock('groups', [...b.groups].sort((x, y) => x.id - y.id).map((g) => ({ id: g.id, name: g.name, members: [...g.members] }))),
+    ];
+}
+
+// A part definition: its fields on the first line, then its content block by block (so
+// a part's geometry is diff-friendly like the drawing's own).
+function partBlock(p: Readonly<Part>): string {
+    const head = fmtInline({
+        id: p.id, name: p.name, description: p.description, category: p.category, tags: [...p.tags], exposed: [...p.exposed],
+        source: p.source ? { library: p.source.library, path: p.source.path, hash: p.source.hash } : null,
+    });
+    return head.slice(0, -1) + ', ' + fmtString('content') + ': {\n' + bodyBlocks(p.content).join(',\n') + '\n}}';
+}
+
+// Metadata of a library part file (SPEC 11.3): the file's drawing is the part.
+export interface PartMeta {
+    name: string;
+    description: string;
+    category: string;
+    tags: string[];
+    exposed: string[];
+}
+
+export function writeP2d(d: Drawing, meta?: PartMeta): string {
     const s = d.settings;
-    const parts = [
+    const parts = d.parts();
+    const blocks = [
         fmtString('format') + ': ' + fmtString(P2D_FORMAT),
         fmtString('version') + ': ' + String(P2D_VERSION),
         fmtString('units') + ': ' + fmtString('mm'),
+        ...(meta ? [fmtString('part') + ': ' + fmtInline({ name: meta.name, description: meta.description,
+            category: meta.category, tags: [...meta.tags], exposed: [...meta.exposed] })] : []),
         fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer,
             ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}) }),
-        arrayBlock('layers', [...d.layers.values()].sort((a, b) => a.id - b.id).map(layerRec)),
-        arrayBlock('params', d.params.map((p) => ({ name: p.name, expr: p.expr }))),
-        arrayBlock('points', [...d.points.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),
-        arrayBlock('entities', [...d.entities()].map(entityRec)),
-        arrayBlock('constraints', d.constraints().map(constraintRec)),
-        arrayBlock('groups', d.groups().map((g) => ({ id: g.id, name: g.name, members: [...g.members] }))),
-        arrayBlock('parts', []),
+        ...bodyBlocks({ layers: [...d.layers.values()], params: d.params, points: [...d.points.values()],
+            entities: [...d.entities()], constraints: d.constraints(), groups: d.groups() }),
+        parts.length ? fmtString('parts') + ': [\n' + parts.map(partBlock).join(',\n') + '\n]' : arrayBlock('parts', []),
         arrayBlock('images', []),
     ];
-    return '{\n' + parts.join(',\n') + '\n}\n';
+    return '{\n' + blocks.join(',\n') + '\n}\n';
 }

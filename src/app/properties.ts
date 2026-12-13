@@ -15,7 +15,10 @@ import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
 import { MIN_LENGTH } from '../core/tolerance';
-import type { Entity, EntityType, Id, PolylineEnt } from '../core/types';
+import type { Entity, EntityType, Id, PartRefEnt, PolylineEnt } from '../core/types';
+import { evalExpr } from '../core/expr';
+import { evalParams } from '../core/params';
+import { instanceAngle, instanceEval, overrideValues } from '../core/parts';
 import { partLength } from '../core/geom';
 import { polyArea, polyLength, segPart } from '../core/poly';
 import { setClosed } from '../core/polyedit';
@@ -56,12 +59,27 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
         { key: 'height', label: 'Height' }, { key: 'angle', label: 'Angle' }, { key: 'spacing', label: 'Letter spacing' },
         { key: 'lineSpacing', label: 'Line spacing' }, { key: 'halign', label: 'Horizontal align', choice: true },
         { key: 'valign', label: 'Vertical align', choice: true }],
+    partRef: [{ key: 'part', label: 'Part', choice: true }, { key: 'x', label: 'Base X' }, { key: 'y', label: 'Base Y' },
+        { key: 'angle', label: 'Angle' }, { key: 'scale', label: 'Scale' }, { key: 'mirror', label: 'Mirrored' },
+        { key: 'status', label: 'Status', readonly: true }],
 };
+
+// Override rows of a single selected instance: one per exposed parameter (empty = default).
+function overrideFields(d: Drawing, e: Readonly<PartRefEnt>): PropField[] {
+    const part = d.part(e.part);
+    if (!part) return [];
+    const defaults = evalParams(part.content.params).values;
+    return part.exposed.map((name) => ({
+        key: 'ov:' + name, kind: 'text' as const, value: e.overrides[name] ?? '',
+        label: name + ' (default ' + fmtNum(defaults.get(name) ?? NaN, d.settings.precision) + ')',
+    }));
+}
 
 
 function choicesOf(key: string, d: Drawing): { id: string; label: string }[] {
     if (key === 'halign') return [{ id: 'left', label: 'Left' }, { id: 'center', label: 'Center' }, { id: 'right', label: 'Right' }];
     if (key === 'valign') return [{ id: 'baseline', label: 'Baseline' }, { id: 'middle', label: 'Middle' }, { id: 'top', label: 'Top' }];
+    if (key === 'part') return d.parts().map((p) => ({ id: String(p.id), label: p.name }));
     const names = new Set(fontNames().map((f) => f.name));
     for (const e of d.entities()) if (e.type === 'text') names.add(e.font);
     return [...names].sort().map((n) => ({ id: n, label: n }));
@@ -137,6 +155,23 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'lineSpacing': return fmtNum(e.lineSpacing, prec);
                 case 'halign': return e.halign;
                 default: return e.valign;
+            }
+        }
+        case 'partRef': {
+            const b = P(d, e.b);
+            switch (key) {
+                case 'part': return String(e.part);
+                case 'x': return L(b.x);
+                case 'y': return L(b.y);
+                case 'angle': return fmtDegPlain(norm(instanceAngle(d, e)), prec);
+                case 'scale': return fmtNum(e.scale, prec);
+                case 'mirror': return e.mirror ? 'true' : 'false';
+                default: {
+                    const ov = overrideValues(d, e);
+                    const ev = instanceEval(d, e);
+                    return ov.errors.length ? 'Override error: ' + ov.errors.join('; ')
+                        : ev.ok ? 'OK' : 'Default geometry shown: ' + (ev.error ?? 'cannot be solved');
+                }
             }
         }
         case 'spline':
@@ -222,6 +257,11 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
         const first = ents[0];
         const extra = ents.length === 1 && first?.type === 'polyline' ? polyFields(first) : [];
         for (const f of [...GEO_FIELDS[t], ...extra]) {
+            if (f.key === 'mirror') {
+                fields.push({ key: 'mirror', label: f.label, kind: 'bool',
+                    value: common(ents.map((e) => e.type === 'partRef' && e.mirror)) });
+                continue;
+            }
             if (f.key === 'closed') {
                 fields.push({ key: 'closed', label: f.label, kind: 'bool',
                     value: common(ents.map((e) => e.type === 'polyline' && e.closed)) });
@@ -235,6 +275,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
             fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false,
                 value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
         }
+        if (ents.length === 1 && first?.type === 'partRef') fields.push(...overrideFields(d, first));
     }
     return fields;
 }
@@ -313,6 +354,10 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             setClosed(tx, e.id, raw === true || str === 'true');
             return;
         default: break;
+    }
+    if (e.type === 'partRef') {
+        applyInstance(tx, d, e, key, str, raw, evalNum);
+        return;
     }
     if (e.type === 'text') {
         switch (key) {
@@ -450,3 +495,51 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
     throw new Error('Field ' + key + ' cannot be edited');
 }
 
+
+function applyInstance(tx: Tx, d: Drawing, e: Readonly<PartRefEnt>, key: string, str: string, raw: string | boolean,
+    evalNum: (s: string) => number): void {
+    if (key.startsWith('ov:')) {
+        const name = key.slice(3);
+        const part = d.part(e.part);
+        if (!part?.exposed.includes(name)) throw new Error('No parameter ' + name + ' to override');
+        const overrides = Object.fromEntries(Object.entries(e.overrides).filter(([k]) => k !== name));
+        if (str.trim() !== '') {
+            evalExpr(str, evalParams(d.params).values); // Throws a readable error
+            overrides[name] = str.trim();
+        }
+        tx.updateEntity(e.id, { overrides });
+        const after = tx.drawing.entity(e.id);
+        if (after?.type === 'partRef') {
+            const ev = instanceEval(tx.drawing, after);
+            if (!ev.ok) throw new Error('Part "' + part.name + '": ' + (ev.error ?? 'these values cannot be solved'));
+        }
+        return;
+    }
+    if (key === 'part') {
+        const pid = parseInt(str, 10);
+        if (!d.part(pid)) throw new Error('No such part');
+        const keep = d.part(pid)?.exposed ?? [];
+        tx.updateEntity(e.id, { part: pid, overrides: Object.fromEntries(Object.entries(e.overrides).filter(([k]) => keep.includes(k))) });
+        return;
+    }
+    if (key === 'mirror') {
+        tx.updateEntity(e.id, { mirror: raw === true || str === 'true' });
+        return;
+    }
+    const v = evalNum(str);
+    const b = P(d, e.b), ang = instanceAngle(d, e);
+    const place = (x: number, y: number, a: number): void => {
+        tx.movePoint(e.b, x, y);
+        tx.movePoint(e.d, x + Math.cos(a), y + Math.sin(a));
+    };
+    switch (key) {
+        case 'x': place(v, b.y, ang); return;
+        case 'y': place(b.x, v, ang); return;
+        case 'angle': place(b.x, b.y, v * DEG); return;
+        case 'scale':
+            if (!(v > 0)) throw new Error('Scale must be greater than zero');
+            tx.updateEntity(e.id, { scale: v });
+            return;
+    }
+    throw new Error('Field ' + key + ' cannot be edited');
+}

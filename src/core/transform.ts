@@ -71,6 +71,14 @@ export function compose(m2: Readonly<Affine>, m1: Readonly<Affine>): Affine {
     };
 }
 
+// Inverse map (the map must not flatten: det != 0).
+export function invert(m: Readonly<Affine>): Affine {
+    const dt = m.a * m.d - m.b * m.c;
+    if (dt === 0) throw new Error('The transform cannot be inverted');
+    const a = m.d / dt, b = -m.b / dt, c = -m.c / dt, d = m.a / dt;
+    return { a, b, c, d, e: -(a * m.e + c * m.f), f: -(b * m.e + d * m.f) };
+}
+
 export function apply(m: Readonly<Affine>, p: Readonly<Pt>): Pt {
     return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
 }
@@ -150,6 +158,7 @@ export interface TransformPlan {
 
 export interface PlanOptions {
     keepCircles?: boolean; // Stretch / skew keeps circles and arcs round (Shift+Alt, owner 2026-12-13)
+    scaleExprs?: boolean; // Dimensions holding an expression scale to "(expr)*k" instead of being refused
 }
 
 const PLAIN = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
@@ -210,11 +219,11 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             if (replaceWith) plan.replace.push({ id: c.id, c: replaceWith });
             return;
         }
-        if (!PLAIN.test(c.expr)) {
+        if (!PLAIN.test(c.expr) && !opts.scaleExprs) {
             plan.exprDims.push(c.id);
             return;
         }
-        const expr = fmt(Number(c.expr) * f);
+        const expr = PLAIN.test(c.expr) ? fmt(Number(c.expr) * f) : '(' + c.expr + ')*' + fmt(f);
         if (replaceWith && isDimNew(replaceWith)) plan.replace.push({ id: c.id, c: { ...replaceWith, expr } as NewConstraint });
         else plan.scaled.push({ id: c.id, expr });
     };
@@ -376,6 +385,16 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
         }
         if (e?.type === 'spline' && e.fit) tx.updateEntity(id, { fit: e.fit.map(f) });
         if (e?.type === 'text') tx.updateEntity(id, textPatch(e, m));
+        if (e?.type === 'partRef') {
+            // An instance stays rigid: its direction point goes back to 1 mm from the base,
+            // the scale takes the (mean) factor, a mirror flips it (SPEC 11.2).
+            const b = d.point(e.b), q = d.point(e.d);
+            if (b && q) {
+                const l = Math.hypot(q.x - b.x, q.y - b.y) || 1;
+                tx.movePoint(e.d, b.x + (q.x - b.x) / l, b.y + (q.y - b.y) / l);
+            }
+            tx.updateEntity(id, { scale: e.scale * plan.k, mirror: plan.flipArcs ? !e.mirror : e.mirror });
+        }
         if (e?.type === 'ellipseArc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
         if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
         if (e?.type === 'arc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });

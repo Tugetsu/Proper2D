@@ -7,6 +7,9 @@ import type { Actions } from './actions';
 import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
 import type { Platform } from './platform';
+import { FsaLibrary, IdbLibrary } from './library';
+import { addInstance, contentFromSelection } from '../core/parts';
+import { readZip } from '../io/zip';
 
 export interface AppParts {
     editor: Editor;
@@ -21,6 +24,14 @@ export interface TestHook extends AppParts {
     solverReady: boolean;
     solverError: string | null;
     solveSmoke: () => SmokeResult;
+    // Library stores and part / zip helpers for e2e (File System Access through OPFS).
+    lib: {
+        FsaLibrary: typeof FsaLibrary;
+        IdbLibrary: typeof IdbLibrary;
+        contentFromSelection: typeof contentFromSelection;
+        addInstance: typeof addInstance;
+        readZip: typeof readZip;
+    };
 }
 
 declare global {
@@ -35,6 +46,7 @@ export function installTestHook(state: { gcs: GcsWrapper | null; error: string |
         mode: import.meta.env.MODE,
         get solverReady() { return state.gcs !== null; },
         get solverError() { return state.error; },
+        lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip },
         solveSmoke: () => {
             if (!state.gcs) throw new Error('solver not loaded');
             return solveSmoke(state.gcs);

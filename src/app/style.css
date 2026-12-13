@@ -118,7 +118,37 @@ button.opt-btn:hover { border-color: var(--fg2); }
     background: var(--bg2);
     overflow: auto;
 }
-.dock.left { width: 132px; border-right: 1px solid var(--line); }
+.dock.left { width: 132px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.dock.left.wide { width: 250px; }
+.dock-tabs { display: flex; border-bottom: 1px solid var(--line); }
+.dock-tabs button { flex: 1; background: none; border: 0; padding: 3px 0; color: var(--fg2); }
+.dock-tabs button.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* Library panel */
+.lib-panel { display: flex; flex-direction: column; gap: 4px; padding: 4px; min-height: 0; }
+.lib-search { background: var(--bg); border: 1px solid var(--line); padding: 2px 4px; }
+.lib-tree { max-height: 160px; overflow: auto; border: 1px solid var(--line); background: var(--bg); }
+.lib-node { padding: 1px 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-node.lib-lib { font-weight: 600; }
+.lib-node.on { background: #2d4f86; }
+.lib-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; max-height: 260px; overflow: auto; }
+.lib-item { display: flex; flex-direction: column; align-items: center; padding: 3px; border: 1px solid transparent;
+    border-radius: 3px; cursor: pointer; color: var(--fg); }
+.lib-item:hover { background: var(--bg3); }
+.lib-item.on { border-color: var(--accent); background: #24385a; }
+.lib-item.bad { color: var(--err); }
+.lib-name { font-size: 11px; text-align: center; overflow-wrap: anywhere; }
+.lib-badge { color: #ffb050; }
+.lib-thumb { color: #cfd8e6; background: var(--bg); border-radius: 2px; }
+.lib-preview { border-top: 1px solid var(--line); padding-top: 4px; display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
+.lib-preview .lib-thumb { align-self: center; }
+.lib-title { font-weight: 600; }
+.lib-desc, .lib-note { color: var(--fg2); font-size: 11px; overflow-wrap: anywhere; }
+.lib-note.err { color: var(--err); }
+.lib-param { display: flex; justify-content: space-between; gap: 6px; }
+.lib-param input { width: 90px; background: var(--bg); border: 1px solid var(--line); }
+.lib-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.lib-foot { border-top: 1px solid var(--line); padding-top: 4px; }
 .dock.right { width: 390px; border-left: 1px solid var(--line); }
 .dock.right.min { width: 22px; padding: 2px 0; }
 .dock-bar { display: flex; justify-content: flex-end; padding: 2px 4px 0; }

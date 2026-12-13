@@ -12,6 +12,7 @@ import { linetypeDef } from '../../core/linetypes';
 import { partBulge, polyParts } from '../../core/poly';
 import type { Cubic } from '../../core/curve';
 import { distToShape } from '../../core/geom';
+import { explodedCopy } from '../../core/parts';
 import { textLayout } from '../../core/text';
 import type { Entity, Id, Layer, Pt, TextEnt } from '../../core/types';
 import { dxfName, dxfNum } from './common';
@@ -103,7 +104,8 @@ function isExported(e: Readonly<Entity>, l: Readonly<Layer> | undefined): boolea
 
 const deg = (r: number): number => (r * 180) / Math.PI;
 
-export function writeDxfR12(d: Drawing, opts: DxfExportOptions = {}): DxfExportResult {
+export function writeDxfR12(src: Drawing, opts: DxfExportOptions = {}): DxfExportResult {
+    const d = explodedCopy(src); // Part instances go out as their geometry
     const out: string[] = [];
     const g = (code: number, v: string | number): void => {
         out.push(String(code).padStart(3, ' '), typeof v === 'number' ? dxfNum(v) : v);

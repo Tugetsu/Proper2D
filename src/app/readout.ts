@@ -9,6 +9,7 @@ import { lineAngle } from '../core/entities';
 import { nearestSeg, polyArea, polyLength } from '../core/poly';
 import { segView, type Entity, type Pt } from '../core/types';
 import { textFont } from '../core/text';
+import { instanceAngle } from '../core/parts';
 import { fmtDeg, fmtNum } from './format';
 
 // `at`: cursor position; for a polyline it picks the segment shown.
@@ -41,6 +42,11 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
             const f = textFont(e);
             return ['Text: ' + (e.text.split('\n')[0] ?? ''), 'Height: ' + L(e.height),
                 'Font: ' + e.font + (f.missing ? ' (missing)' : '')];
+        }
+        case 'partRef': {
+            const p = P(d, e.b);
+            return ['Part: ' + (d.part(e.part)?.name ?? '?'), 'Base: ' + L(p.x) + ', ' + L(p.y),
+                'Angle: ' + fmtDeg(instanceAngle(d, e), precision), 'Scale: ' + L(e.scale) + (e.mirror ? ', mirrored' : '')];
         }
         case 'polyline': {
             const i = at ? nearestSeg(d, e, at) : 0;

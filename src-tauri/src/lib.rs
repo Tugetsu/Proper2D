@@ -116,6 +116,75 @@ fn collect_fonts(dir: &Path, depth: u32, out: &mut Vec<String>) {
     }
 }
 
+// ---- part library folders (SPEC 11.3) ----
+
+const LIB_MAX_DEPTH: u32 = 8;
+
+// A library path relative to the library folder: '/' separated parts, none empty, '.',
+// '..', or holding characters file systems refuse. Returns the joined full path.
+fn lib_join(root: &str, rel: &str) -> Result<PathBuf, String> {
+    let mut p = PathBuf::from(root);
+    for part in rel.split('/') {
+        let bad = part.is_empty()
+            || part == "."
+            || part == ".."
+            || part.chars().any(|c| c < ' ' || "<>:\"|?*\\".contains(c));
+        if bad {
+            return Err(format!("Bad library path \"{}\"", rel));
+        }
+        p.push(part);
+    }
+    Ok(p)
+}
+
+fn collect_parts(dir: &Path, pre: &str, depth: u32, out: &mut Vec<String>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().to_string();
+        let p = ent.path();
+        if p.is_dir() {
+            if depth < LIB_MAX_DEPTH {
+                collect_parts(&p, &format!("{}{}/", pre, name), depth + 1, out);
+            }
+        } else if name.to_lowercase().ends_with(".p2d") {
+            out.push(format!("{}{}", pre, name));
+        }
+    }
+}
+
+// Part files (.p2d) in a library folder and its sub-folders, as relative '/' paths, sorted.
+#[tauri::command]
+fn lib_list(root: String) -> Result<Vec<String>, String> {
+    if !Path::new(&root).is_dir() {
+        return Err(format!("{}: not a folder", root));
+    }
+    let mut out = Vec::new();
+    collect_parts(Path::new(&root), "", 0, &mut out);
+    out.sort();
+    Ok(out)
+}
+
+#[tauri::command]
+fn lib_read(root: String, path: String) -> Result<String, String> {
+    let p = lib_join(&root, &path)?;
+    fs::read_to_string(&p).map_err(|e| format!("{}: {}", p.display(), e))
+}
+
+// Write a part file; category folders are made as needed.
+#[tauri::command]
+fn lib_write(root: String, path: String, text: String) -> Result<(), String> {
+    let p = lib_join(&root, &path)?;
+    if let Some(dir) = p.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+    }
+    write_atomic(&p, &text)
+}
+
+#[tauri::command]
+fn write_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    fs::write(&path, bytes).map_err(|e| format!("{}: {}", path, e))
+}
+
 // TTF / OTF files in the system font folders, sorted.
 #[tauri::command]
 fn system_fonts() -> Vec<String> {
@@ -163,6 +232,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text,
             read_bytes,
+            write_bytes,
+            lib_list,
+            lib_read,
+            lib_write,
             system_fonts,
             write_text,
             recent_get,
@@ -204,6 +277,36 @@ mod tests {
         assert!(names.contains(&"a.ttf".to_string()));
         assert!(names.contains(&"c.OTF".to_string()));
         assert!(names.contains(&"d.ttf".to_string()));
+    }
+
+    // Library paths stay inside the library folder.
+    #[test]
+    fn lib_join_refuses_paths_outside() {
+        assert!(lib_join("/lib", "Holes/Round/M3.p2d").is_ok());
+        for bad in ["../x.p2d", "a//b.p2d", "/abs.p2d", "a/./b.p2d", "C:/x.p2d", "a\\b.p2d", "a/b?.p2d", ""] {
+            assert!(lib_join("/lib", bad).is_err(), "{}", bad);
+        }
+    }
+
+    // Listing finds .p2d files in sub-folders (relative '/' paths, sorted); writing makes
+    // the category folders; reading gives the text back.
+    #[test]
+    fn lib_list_write_read() {
+        let dir = std::env::temp_dir().join(format!("p2d-lib-{}", std::process::id()));
+        let root = dir.to_string_lossy().to_string();
+        fs::create_dir_all(&dir).unwrap();
+        lib_write(root.clone(), "Holes/Round/M3.p2d".into(), "a".into()).unwrap();
+        lib_write(root.clone(), "Top.P2D".into(), "b".into()).unwrap();
+        fs::write(dir.join("notes.txt"), "x").unwrap();
+        let list = lib_list(root.clone()).unwrap();
+        let text = lib_read(root.clone(), "Holes/Round/M3.p2d".into()).unwrap();
+        let bad = lib_write(root.clone(), "../escape.p2d".into(), "c".into());
+        let missing = lib_list(dir.join("nope").to_string_lossy().to_string());
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(list, vec!["Holes/Round/M3.p2d".to_string(), "Top.P2D".to_string()]);
+        assert_eq!(text, "a");
+        assert!(bad.is_err());
+        assert!(missing.is_err());
     }
 
     // This machine's font folders exist and hold fonts (Windows, macOS, Linux desktops).

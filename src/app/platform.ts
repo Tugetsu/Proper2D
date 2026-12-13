@@ -3,6 +3,8 @@
 // otherwise <input type=file> for open and a download for save. The desktop shell
 // (Tauri) has its own implementation in tauriPlatform.ts.
 
+import { forgetFolder, FsaLibrary, IdbLibrary, saveFolder, savedFolders, type FsDirHandle, type LibraryStore } from './library';
+
 export interface FileRef {
     name: string;
     handle: FileSystemFileHandleLike | null; // Save-in-place handle, browser only
@@ -42,6 +44,12 @@ export interface Platform {
     setTitle(title: string): void;
     // Show the file in the system file manager (desktop).
     reveal(ref: FileRef): Promise<boolean>;
+    // Part libraries (SPEC 11.3): the libraries kept from earlier sessions, add one (pick
+    // a folder; null when cancelled), forget one, and save bytes to a file (zip export).
+    libraries(): Promise<LibraryStore[]>;
+    addLibrary(): Promise<LibraryStore | null>;
+    removeLibrary(id: string): Promise<void>;
+    saveBytes(name: string, bytes: Uint8Array, description: string, ext: string): Promise<boolean>;
 }
 
 // True inside the Tauri webview (the desktop app).
@@ -96,6 +104,36 @@ export class BrowserPlatform implements Platform {
 
     setTitle(title: string): void { document.title = title; }
     reveal(): Promise<boolean> { return Promise.resolve(false); }
+
+    async libraries(): Promise<LibraryStore[]> {
+        if (typeof indexedDB === 'undefined') return [];
+        return [new IdbLibrary(), ...await savedFolders()];
+    }
+
+    // A folder picked with the File System Access API (Chromium); other browsers keep
+    // parts in the browser library (zip import / export).
+    async addLibrary(): Promise<LibraryStore | null> {
+        const pick = (window as unknown as { showDirectoryPicker?: (o: { mode: string }) => Promise<FsDirHandle> })
+            .showDirectoryPicker;
+        if (!pick) throw new Error('This browser cannot open folders: use the browser library (zip import / export)');
+        try {
+            const h = await pick({ mode: 'readwrite' });
+            await saveFolder(h);
+            return new FsaLibrary(h);
+        } catch (e) {
+            if (isAbort(e)) return null;
+            throw e;
+        }
+    }
+
+    async removeLibrary(id: string): Promise<void> {
+        if (id.startsWith('fsa:')) await forgetFolder(id.slice(4));
+    }
+
+    saveBytes(name: string, bytes: Uint8Array, _description: string, _ext: string): Promise<boolean> {
+        download(name, new Blob([bytes as BlobPart], { type: 'application/zip' }));
+        return Promise.resolve(true);
+    }
 
     private get win(): PickerWindow { return window as unknown as PickerWindow; }
 
@@ -171,14 +209,18 @@ export class BrowserPlatform implements Platform {
                 throw e;
             }
         }
-        const url = URL.createObjectURL(new Blob([text], { type: kind.mime }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => { URL.revokeObjectURL(url); }, 10000);
+        download(name, new Blob([text], { type: kind.mime }));
         return { name, handle: null };
     }
+}
+
+function download(name: string, blob: Blob): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { URL.revokeObjectURL(url); }, 10000);
 }

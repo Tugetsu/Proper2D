@@ -2,6 +2,10 @@
 // clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
 // renders from this state, so all behaviour is unit-testable.
 
+import { partSolver } from '../solver/partSolve';
+import { instanceDist, instanceItems, setPartSolver } from '../core/parts';
+import { PartCommands, type ScreenXf } from './partCmds';
+import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
 import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities';
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
@@ -183,6 +187,14 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     overlays = { dir: false, start: false, order: false }; // VD, VS, VO (Phase 5)
     stateColors = true; // Draw entities in constraint state colors (fully constrained green, ...)
     lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
+    readonly partCmds: PartCommands = new PartCommands(this);
+    // In-place part editing: screen map from the editor's (virtual) screen to the real one.
+    screenXf: ScreenXf | null = null;
+    leftTab: 'tools' | 'library' = 'tools'; // Left dock tab (BL shows the library panel)
+    // Drop of a part from the library panel onto the canvas (set by the library commands):
+    // JSON {key, overrides} and the screen point.
+    partDrop: ((data: string, screen: Pt) => void) | null = null;
+    library: LibraryCommands | null = null; // Set by the library commands (app start)
 
     constructor(drawing = new Drawing()) {
         this.drawing = drawing;
@@ -228,6 +240,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Solver ready (loaded asynchronously at start).
     setSolver(s: Solver): void {
         this.solve.solver = s;
+        setPartSolver(partSolver(s));
         this.solve.refresh(this.drawing);
         this.changed();
     }
@@ -247,6 +260,45 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.zoomExtents();
         this.changed();
         this.checkFonts();
+    }
+
+    // Work on another drawing without leaving the file (part editing): selection and tool
+    // reset, view kept.
+    swapDrawing(d: Drawing): void {
+        this.tool?.finish();
+        this.tool = null;
+        this.drawing = d;
+        this.selection.clear();
+        this.selectedConstraints.clear();
+        this.selectedPoints.clear();
+        this.editGroup = null;
+        this.hover = null;
+        this.editingDim = null;
+        this.attachDrawing();
+        this.changed();
+    }
+
+    // The drawing of the file (while a part is edited: the drawing that holds it).
+    get rootDrawing(): Drawing { return this.partCmds.edit?.root ?? this.drawing; }
+
+    // Real screen point -> editor screen point (they differ while a part is edited in place).
+    toVirtual(sx: number, sy: number): Pt {
+        const t = this.screenXf;
+        if (!t) return { x: sx, y: sy };
+        const cx = this.view.width / 2, cy = this.view.height / 2;
+        const { a, b, c, d } = t.lin;
+        const det = a * d - b * c;
+        const x = sx - cx, y = sy - cy;
+        return { x: cx + (d * x - c * y) / det, y: cy + (-b * x + a * y) / det };
+    }
+
+    // Editor screen point -> real screen point (DOM overlays).
+    toReal(p: Pt): Pt {
+        const t = this.screenXf;
+        if (!t) return p;
+        const cx = this.view.width / 2, cy = this.view.height / 2;
+        const x = p.x - cx, y = p.y - cy;
+        return { x: cx + t.lin.a * x + t.lin.c * y, y: cy + t.lin.b * x + t.lin.d * y };
     }
 
     // Load the drawing's font references and warn about texts whose font is missing
@@ -470,6 +522,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             } else this.exitTool();
         } else if (this.selectedPoints.size) {
             this.selectedPoints.clear(); // First Escape: the nodes, then the entities
+        } else if (this.partCmds.edit && this.editGroup === null && this.selection.size === 0
+            && this.selectedConstraints.size === 0) {
+            this.partCmds.finish(); // Esc with nothing selected leaves the part being edited
         } else if (this.editGroup !== null && this.selection.size === 0 && this.selectedConstraints.size === 0) {
             const up = this.drawing.parentGroup(this.editGroup); // Then out of the edited group, one level
             this.setEditGroup(up);
@@ -575,7 +630,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         for (const e of this.drawing.entities()) {
             if (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) continue;
             const d = e.type === 'text' && insideTextBox(world, textLayout(this.drawing, e).box) ? 0
-                : distToShape(world, entityShape(this.drawing, e));
+                : e.type === 'partRef' ? instanceDist(this.drawing, e, world, tol)
+                    : distToShape(world, entityShape(this.drawing, e));
             if (d <= tol && d < bd) {
                 bd = d;
                 best = e.id;
@@ -591,7 +647,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         let bd = Infinity;
         for (const eid of this.selection) {
             const e = this.drawing.entity(eid);
-            if (!e) continue;
+            if (!e || e.type === 'partRef') continue; // An instance moves as a whole
             for (const pid of entityPointIds(e)) {
                 const p = P(this.drawing, pid);
                 const dd = dist(p, world);
@@ -610,15 +666,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         for (const e of this.drawing.entities()) {
             if (!this.isSelectable(e.id)) continue;
             const s = entityShape(this.drawing, e);
-            if (crossing ? shapeTouchesBox(s, b) : boxInside(shapeBox(s), b)) out.push(e.id);
+            const touches = (): boolean => (e.type === 'partRef'
+                ? shapeTouchesBox(s, b) && instanceItems(this.drawing, e).some((it) => shapeTouchesBox(it.shape, b))
+                : shapeTouchesBox(s, b));
+            if (crossing ? touches() : boxInside(shapeBox(s), b)) out.push(e.id);
         }
         return out;
     }
 
     // ---- pointer input (screen coordinates, CSS px) ----
 
-    pointerMove(sx: number, sy: number, mods?: Mods): void {
-        const s = { x: sx, y: sy };
+    pointerMove(rx: number, ry: number, mods?: Mods): void {
+        const s = this.toVirtual(rx, ry);
+        const sx = s.x, sy = s.y;
         if (this.panLast) {
             this.view.panBy(sx - this.panLast.x, sy - this.panLast.y);
             this.panLast = s;
@@ -678,8 +738,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.changed();
     }
 
-    pointerDown(sx: number, sy: number, button: number, mods: Mods): void {
-        const s = { x: sx, y: sy };
+    pointerDown(rx: number, ry: number, button: number, mods: Mods): void {
+        const s = this.toVirtual(rx, ry);
         if (this.contextMenu) {
             this.closeContextMenu(); // A press on the canvas closes the menu and does nothing else
             if (button !== 2) return;
@@ -701,8 +761,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Pick radius in world units (mm) at the current zoom.
     pickRadius(): number { return this.view.px(PICK_RADIUS_PX); }
 
-    pointerUp(sx: number, sy: number, button: number, mods: Mods): void {
-        const s = { x: sx, y: sy };
+    pointerUp(rx: number, ry: number, button: number, mods: Mods): void {
+        const s = this.toVirtual(rx, ry);
         if (this.panLast) {
             this.panLast = null;
             this.changed();
@@ -750,7 +810,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                     this.selectedConstraints.clear();
                 }
             }
-            this.contextMenu = s;
+            this.contextMenu = this.toReal(s);
             this.changed();
             return;
         }
@@ -926,8 +986,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Double click in select mode: select the clicked entity and everything connected to
     // it through shared or coinciding end points. Shift adds to the selection.
-    doubleClick(sx: number, sy: number, mods: Mods): void {
+    doubleClick(rx: number, ry: number, mods: Mods): void {
         if (this.tool) return;
+        const { x: sx, y: sy } = this.toVirtual(rx, ry);
         const an = annotAt(this.annots(), { x: sx, y: sy });
         if (an) {
             const c = this.drawing.constraint(an.id);
@@ -937,6 +998,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const id = this.entityAt(this.view.toWorld({ x: sx, y: sy }));
         if (id === null) return;
         const u = this.unitOf(id);
+        const pe = this.drawing.entity(id);
+        if (u === id && pe?.type === 'partRef') { // Double-click an instance: edit its part in place (SPEC 11.2)
+            this.partCmds.begin(pe.part, pe.id);
+            return;
+        }
         if (this.drawing.group(u)) { // Double-click a group: edit inside it
             this.setEditGroup(u);
             return;
@@ -999,6 +1065,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             out.push(item(cons.every((c) => c.disabled) ? 'Enable' : 'Disable', 'kk'));
             out.push({ label: cons.length === 1 ? 'Delete constraint' : 'Delete constraints', cmd: 'er', enabled: has('er') });
         }
+        const one = n === 1 ? this.drawing.entity([...this.selection][0] ?? 0) : undefined;
+        if (one?.type === 'partRef') {
+            out.push(item('Edit part in place', 'be'), item('Edit part in own view', 'partown'), item('Explode instance', 'xp'),
+                item('Part properties', 'br'));
+        }
+        if (this.partCmds.edit) out.push(item('Finish editing part', 'partfinish'));
         if (n > 0) {
             out.push(...this.constraintContextItems());
             out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
@@ -1142,9 +1214,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.changed();
     }
 
-    wheel(sx: number, sy: number, deltaY: number): void {
+    wheel(rx: number, ry: number, deltaY: number): void {
         if (deltaY === 0) return;
-        this.view.zoomAt({ x: sx, y: sy }, deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
+        this.view.zoomAt(this.toVirtual(rx, ry), deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
         if (this.cursorScreen) this.cursorWorld = this.view.toWorld(this.cursorScreen);
         this.updateSnap();
         this.changed();
@@ -1910,6 +1982,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Explode XP: selected polylines become lines and arcs.
     explodeSelection(): void {
+        const insts = [...this.selection].filter((id) => this.drawing.entity(id)?.type === 'partRef');
+        if (insts.length) {
+            this.partCmds.explode(insts);
+            return;
+        }
         const ids = this.selectedPolylines();
         const texts = [...this.selection].filter((id) => this.drawing.entity(id)?.type === 'text');
         if (texts.length) {
@@ -2157,6 +2234,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('sl', 'spline', () => new SplineTool(this, true));
         for (const k of ['ni', 'na', 'nr', 'np'] as const) tool(k, 'spline', () => new SplineEditTool(this, k));
         tool('bp', 'spline', () => new BezierPenTool(this));
+        this.partCmds.register(add);
         tool('te', 'text', () => new TextTool(this));
         tool('mt', 'text', () => new EditTextTool(this));
         // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.

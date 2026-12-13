@@ -1,10 +1,14 @@
 // .p2d migrations. MIGRATIONS[n] converts a parsed version-n file object to version n + 1.
-// Version 1 is the first version, so there are none yet. When the format changes:
-// bump P2D_VERSION in writer.ts and add MIGRATIONS[old] here, with a test.
+// When the format changes: bump P2D_VERSION in writer.ts and add MIGRATIONS[old] here,
+// with a test.
 
 export type RawFile = Record<string, unknown>;
 
-export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {};
+export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
+    // 1 -> 2 (Phase 8): parts and part instances added. Version 1 files have no parts
+    // ("parts" is always empty) and no partRef entities, so the content stays as it is.
+    1: (f) => ({ ...f, parts: Array.isArray(f['parts']) ? f['parts'] : [] }),
+};
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.
 export function migrate(f: RawFile, from: number, to: number): RawFile {

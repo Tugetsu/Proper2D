@@ -6,7 +6,35 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import type { RecoveryRecord, RecoveryStore } from './autosave';
+import { libPath, type LibraryStore } from './library';
 import type { FileKind, FileRef, OpenResult, Platform } from './platform';
+
+const LIB_KEY = 'proper2d.libraryFolders';
+
+// A library folder on disk (Rust: lib_list, lib_read, lib_write).
+export class FolderLibrary implements LibraryStore {
+    readonly kind = 'folder';
+    readonly id: string;
+    readonly name: string;
+    constructor(readonly root: string) {
+        this.id = 'folder:' + root;
+        this.name = baseName(root.replace(/[\\/]+$/, '')) || root;
+    }
+    list(): Promise<string[]> { return invoke<string[]>('lib_list', { root: this.root }); }
+    read(path: string): Promise<string> { return invoke<string>('lib_read', { root: this.root, path: libPath(path) }); }
+    async write(path: string, text: string): Promise<void> {
+        await invoke('lib_write', { root: this.root, path: libPath(path), text });
+    }
+}
+
+function folderList(): string[] {
+    try {
+        const v = JSON.parse(localStorage.getItem(LIB_KEY) ?? '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
 
 export const RECENT_MAX = 10;
 
@@ -95,6 +123,29 @@ export class TauriPlatform implements Platform {
         this.title = title;
         document.title = title;
         void getCurrentWindow().setTitle(title);
+    }
+
+    libraries(): Promise<LibraryStore[]> {
+        return Promise.resolve(folderList().map((p) => new FolderLibrary(p)));
+    }
+
+    async addLibrary(): Promise<LibraryStore | null> {
+        const path = await openDialog({ multiple: false, directory: true });
+        if (typeof path !== 'string') return null;
+        localStorage.setItem(LIB_KEY, JSON.stringify([...folderList().filter((p) => p !== path), path]));
+        return new FolderLibrary(path);
+    }
+
+    removeLibrary(id: string): Promise<void> {
+        localStorage.setItem(LIB_KEY, JSON.stringify(folderList().filter((p) => 'folder:' + p !== id)));
+        return Promise.resolve();
+    }
+
+    async saveBytes(name: string, bytes: Uint8Array, description: string, ext: string): Promise<boolean> {
+        const path = await saveDialog({ defaultPath: name, filters: [{ name: description, extensions: [ext] }] });
+        if (!path) return false;
+        await invoke('write_bytes', { path, bytes: Array.from(bytes) });
+        return true;
     }
 
     async reveal(r: FileRef): Promise<boolean> {

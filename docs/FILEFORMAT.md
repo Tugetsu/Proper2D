@@ -1,8 +1,9 @@
 # .p2d file format
 
-Version 1. The format may still change until Phase 7 ends (owner decision 2026-12-12);
-after that every change bumps the version and adds a migration. Machine-readable schema: `src/io/p2d/p2d-v1.schema.json` (JSON Schema 2020-12,
-checked by `tests/unit/p2d.test.ts`). Writer: `src/io/p2d/writer.ts`, reader:
+Version 2 (Phase 8: parts and part instances). Every format change bumps the version and
+adds a migration (owner decision 2026-12-12). Machine-readable schema:
+`src/io/p2d/p2d-v2.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`
+and `tests/unit/p2d8.test.ts`; the version 1 schema stays as `p2d-v1.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -15,8 +16,9 @@ checked by `tests/unit/p2d.test.ts`). Writer: `src/io/p2d/writer.ts`, reader:
 
 The writer always produces the same text for the same drawing, so files diff well:
 
-- Top-level keys in this order: `format`, `version`, `units`, `settings`, `layers`,
-  `params`, `points`, `entities`, `constraints`, `groups`, `parts`, `images`.
+- Top-level keys in this order: `format`, `version`, `units`, `part` (library part
+  files only), `settings`, `layers`, `params`, `points`, `entities`, `constraints`,
+  `groups`, `parts`, `images`.
 - Each top-level key starts a line. Arrays put one record per line; an empty array is
   written as `[]` on the key's line.
 - Separators are `": "` and `", "`. Keys inside a record have a fixed order (below).
@@ -30,8 +32,9 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `1` |
-| `units` | `"mm"` | Drawing unit; always mm in version 1 |
+| `version` | integer | Format version, currently `2` |
+| `units` | `"mm"` | Drawing unit; always mm |
+| `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
 | `layers` | array | At least the layer named `"0"` |
 | `params` | array | Parameters `{name, expr}` in user order |
@@ -39,16 +42,20 @@ The writer always produces the same text for the same drawing, so files diff wel
 | `entities` | array | Geometry, see below |
 | `constraints` | array | Constraints and dimensions, sorted by id, see below |
 | `groups` | array | Groups, sorted by id, see below |
-| `parts`, `images` | array | Empty in version 1 (later phases) |
+| `parts` | array | Part definitions, sorted by id, see Parts |
+| `images` | array | Empty (Phase 10) |
 
 IDs are positive integers, unique across layers, points, entities, polyline segments,
-constraints and groups in one file.
+constraints, groups and parts in one file. The content of a part has its own id space
+(the ids inside one part's content are unique within it).
 
 ### settings
 
 `{"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1}`
 
 - `ltscale`: drawing linetype scale > 0 (DXF `$LTSCALE`); missing means 1.
+- `fonts` (optional, Phase 7): font references `{name, kind, source, path}` loaded again
+  on open; `kind` is `"outline"` or `"single"`, `source` `"file"` or `"system"`.
 
 - `precision`: display decimals, 0..9.
 - `grid`: fixed grid spacing in mm, `0` = adaptive grid.
@@ -80,6 +87,11 @@ construction, locked`.
 | `arc` | `c`, `s`, `e` | center, start, end point ids; CCW from `s` to `e`; radius = \|s - c\| |
 | `circle` | `c`, `r` | center point id, radius > 0 |
 | `polyline` | `v`, `segs`, `closed` | vertex point ids (at least 2); segments; closed flag |
+| `ellipse` | `c`, `m`, `ratio` | center and major axis end point ids; minor / major radius in (0, 1] |
+| `ellipseArc` | `c`, `m`, `ratio`, `s`, `e` | as `ellipse`, CCW from start `s` to end `e` (point ids on the ellipse) |
+| `spline` | `degree`, `poles`, `knots`, `weights`, `fit` | clamped NURBS: pole point ids, knots (poles + degree + 1), weights > 0, fit points `[[x, y], ...]` or `null` |
+| `text` | `p`, `text`, `font`, `fontKind`, `height`, `angle`, `spacing`, `lineSpacing`, `halign`, `valign` | insert point id; lines separated by `\n`; cap height mm; angle radians; letter spacing mm; line spacing factor; `left`/`center`/`right`; `baseline`/`middle`/`top` |
+| `partRef` | `b`, `d`, `part`, `scale`, `mirror`, `overrides` | part instance, see Parts |
 
 A polyline has `closed ? v.length : v.length - 1` segments; segment `i` runs from
 `v[i]` to `v[i + 1]` (the last one of a closed polyline back to `v[0]`). Each segment is
@@ -151,11 +163,57 @@ by the solver until enabled again. The key is absent for enabled constraints.
   (directly or through nested groups).
 - Deleting the last member of a group deletes the group.
 
+### Parts
+
+A part definition (SPEC 11.1) in `parts`:
+
+    {"id": 50, "name": "Hole", "description": "", "category": "Holes/Round", "tags": ["m3"], "exposed": ["d"], "source": null, "content": {
+    "layers": [...],
+    "params": [{"name": "d", "expr": "3.2"}],
+    "points": [...],
+    "entities": [...],
+    "constraints": [...],
+    "groups": []
+    }}
+
+- Head keys in this order: `id, name, description, category, tags, exposed, source`,
+  then `content` with the six body lists written like the top-level ones, one record per
+  line.
+- `name`: not empty, unique in the drawing. `category`: `/` separated, may be empty.
+- `exposed`: names of the content's parameters an instance can override.
+- `source`: `null`, or `{library, path, hash}` of the library file the part came from
+  (library name, `/` separated path in it, 64-bit FNV-1a hash of the file text as 16
+  hex digits). A different hash of the current file marks the part "library version
+  newer".
+- `content`: the part's own layers (always a layer `"0"`), parameters, points, entities,
+  constraints and groups, in part coordinates: the base point (insertion point) is the
+  origin. Positions are stored solved for the default parameter values. Content may hold
+  `partRef` instances of other parts of the same file (nesting); no part contains itself
+  directly or through other parts.
+
+A part instance (SPEC 11.2) is the entity `partRef`:
+
+`{"id": 60, "type": "partRef", "layer": 1, "b": 61, "d": 62, "part": 50, "scale": 2, "mirror": false, "overrides": {"d": "5"}}`
+
+- `b`: base point id (the part's origin goes there); `d`: direction point id, 1 mm from
+  `b` (the solver keeps the distance); the part's x axis points from `b` to `d`.
+- `scale` > 0: uniform scale; `mirror`: the part is mirrored in its own x axis before
+  turning.
+- `overrides`: exposed parameter name -> expression (written with the drawing's
+  parameters), keys sorted; a missing key uses the part's default.
+- Part layers: entities on the part's layer `"0"` take the instance's layer; other part
+  layers map to the drawing layer of the same name.
+
+A library part file is an ordinary drawing whose content is the part, plus the `part`
+block after `units`: `{"name", "description", "category", "tags", "exposed"}`. Parts it
+uses travel in its own `parts` list. A `.p2d` without `part` block imports as a part
+named after the file.
+
 ## Example
 
     {
     "format": "proper2d",
-    "version": 1,
+    "version": 2,
     "units": "mm",
     "settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
     "layers": [
@@ -189,4 +247,8 @@ by the solver until enabled again. The key is absent for enabled constraints.
 - Version 1 (2026-12-11): layers, params, points, point/line/arc/circle entities.
   Groups added 2026-12-12 (Phase 4; the format stays open until Phase 7).
   Polylines added 2026-12-12 (Phase 5). Linetype scale (settings and entities) added
-  2026-12-13.
+  2026-12-13. Ellipses, elliptic arcs, splines, text and font references added
+  2026-12-13 (Phase 7).
+- Version 2 (2026-12-13, Phase 8): part definitions in `parts`, the `partRef` entity,
+  and the `part` metadata block of library part files. Migration 1 -> 2 keeps the
+  drawing as it is (`parts` was always empty in version 1).

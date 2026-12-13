@@ -9,11 +9,14 @@ export interface DialogSpec {
     buttons: { id: string; label: string }[];
     cancel: string; // Button id returned for Esc
     field?: { label: string; options: { id: string; label: string }[]; value: string };
+    // More fields (text inputs, or choices with options), returned in `values` by key.
+    fields?: { key: string; label: string; value: string; options?: { id: string; label: string }[] }[];
 }
 
 export interface DialogResult {
     button: string;
     value: string;
+    values: Record<string, string>;
 }
 
 interface Pending {
@@ -47,8 +50,14 @@ export function currentDialog(): DialogSpec | null {
 }
 
 // Answer the open dialog as if a button was pressed (tests and the test hook).
-export function answerDialog(button: string, value?: string): void {
-    if (current) close({ button, value: value ?? current.spec.field?.value ?? '' });
+export function answerDialog(button: string, value?: string, values?: Record<string, string>): void {
+    if (current) {
+        close({ button, value: value ?? current.spec.field?.value ?? '', values: { ...initialValues(current.spec), ...values } });
+    }
+}
+
+function initialValues(s: DialogSpec): Record<string, string> {
+    return Object.fromEntries((s.fields ?? []).map((f) => [f.key, f.value]));
 }
 
 function close(r: DialogResult): void {
@@ -82,15 +91,27 @@ function seqOf(p: Pending): number {
 
 function DialogBody({ spec: s }: { spec: DialogSpec }) {
     const [value, setValue] = useState(s.field?.value ?? '');
+    const [values, setValues] = useState<Record<string, string>>(() => initialValues(s));
     const first = useRef<HTMLButtonElement>(null);
-    useEffect(() => { first.current?.focus(); }, []);
+    const firstInput = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (firstInput.current) {
+            firstInput.current.focus();
+            firstInput.current.select();
+        } else first.current?.focus();
+    }, []);
     const onKey = (e: KeyboardEvent): void => {
         if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
-            close({ button: s.cancel, value });
+            close({ button: s.cancel, value, values });
+        } else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') {
+            e.preventDefault();
+            close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
         }
     };
+    const set = (k: string, v: string): void => { setValues((o) => ({ ...o, [k]: v })); };
+    let firstText = true;
     return (
         <div class="dlg-back" onKeyDown={onKey}>
             <div class="dlg" role="dialog" aria-label={s.title}>
@@ -103,10 +124,26 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                         </select>
                     </label>
                 )}
+                {(s.fields ?? []).map((f) => {
+                    const isFirst = !f.options && firstText;
+                    if (!f.options) firstText = false;
+                    return (
+                        <label key={f.key} class="dlg-field">{f.label}{' '}
+                            {f.options
+                                ? <select data-field={f.key} value={values[f.key] ?? ''}
+                                    onChange={(e) => { set(f.key, (e.target as HTMLSelectElement).value); }}>
+                                    {f.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                                </select>
+                                : <input type="text" data-field={f.key} ref={isFirst ? firstInput : undefined}
+                                    value={values[f.key] ?? ''}
+                                    onInput={(e) => { set(f.key, (e.target as HTMLInputElement).value); }} />}
+                        </label>
+                    );
+                })}
                 <div class="dlg-buttons">
                     {s.buttons.map((b, i) => (
                         <button key={b.id} ref={i === 0 ? first : undefined} data-dlg={b.id}
-                            onClick={() => { close({ button: b.id, value }); }}>{b.label}</button>
+                            onClick={() => { close({ button: b.id, value, values }); }}>{b.label}</button>
                     ))}
                 </div>
             </div>

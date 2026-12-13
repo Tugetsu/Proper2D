@@ -11,6 +11,7 @@ import { DialogHost, dialogOpen } from './dialog';
 import { ContextMenu } from './contextmenu';
 import { RightDock } from './dock';
 import { MenuBar } from './menubar';
+import { LibraryPanel } from './library';
 import { Palette } from './palette';
 import { MainToolbar, ToolOptionsBar } from './toolbars';
 import { TransformBar } from './transformBar';
@@ -160,7 +161,7 @@ export function App({ ed, actions, solver }: Props) {
             if (e.key === ' ') ed.setSpace(false);
         };
         const unload = (e: BeforeUnloadEvent): void => {
-            if (ed.drawing.dirty) e.preventDefault();
+            if (ed.rootDrawing.dirty || ed.partCmds.edit) e.preventDefault();
         };
         window.addEventListener('keydown', down);
         window.addEventListener('keyup', up);
@@ -184,8 +185,14 @@ export function App({ ed, actions, solver }: Props) {
             <TransformBar ed={ed} run={run} />
             <ToolOptionsBar ed={ed} />
             <div class="main">
-                <aside class="dock left" aria-label="Left dock">
-                    <Palette ed={ed} run={run} />
+                <aside class={'dock left' + (ed.leftTab === 'library' ? ' wide' : '')} aria-label="Left dock">
+                    <div class="dock-tabs" role="tablist">
+                        <button role="tab" aria-selected={ed.leftTab === 'tools'} class={ed.leftTab === 'tools' ? 'on' : ''}
+                            onClick={() => { ed.leftTab = 'tools'; ed.changed(); }}>Tools</button>
+                        <button role="tab" aria-selected={ed.leftTab === 'library'} class={ed.leftTab === 'library' ? 'on' : ''}
+                            data-testid="tab-library" onClick={() => { ed.leftTab = 'library'; ed.changed(); }}>Library</button>
+                    </div>
+                    {ed.leftTab === 'tools' ? <Palette ed={ed} run={run} /> : <LibraryPanel ed={ed} actions={actions} />}
                 </aside>
                 <div class="drawing-wrap">
                     <DrawingArea ed={ed} />

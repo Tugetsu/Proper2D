@@ -171,6 +171,7 @@ export function freeDof(d: Drawing, comp: Component): number {
         if (e?.type === 'circle' || e?.type === 'ellipse') n += 1; // Radius / ratio
         else if (e?.type === 'arc') n -= 1;
         else if (e?.type === 'ellipseArc') n -= 1; // Ratio, minus both ends on the ellipse
+        else if (e?.type === 'partRef') n -= 1; // Direction point 1 mm from the base
     }
     return n;
 }
@@ -454,6 +455,9 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
                 prims.push({ id: 'r' + id, type: 'arc_of_ellipse_rules', a_id: EID(id) });
             }
             prims.push({ id: 'm' + id, type: 'internal_alignment_ellipse_major_diameter', e_id: EID(id), p1_id: PID(e.m), p2_id: 'n' + id });
+        } else if (e.type === 'partRef') {
+            // A part instance is rigid: its direction point stays 1 mm from its base (SPEC 11.2).
+            prims.push({ id: 'k' + id, type: 'p2p_distance', p1_id: PID(e.b), p2_id: PID(e.d), distance: 1 });
         } else if (e.type === 'spline' && onSplines.has(id)) {
             const km = knotMult(e.knots);
             prims.push({

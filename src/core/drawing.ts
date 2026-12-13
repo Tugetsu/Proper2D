@@ -7,8 +7,8 @@ import {
 } from './constraints';
 import {
     DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
-    type Group, type Id, type Layer, type Param, type PolylineEnt, type PolySeg, type Pt, type Settings, type SolverPoint,
-    type TextEnt,
+    type Group, type Id, type Layer, type Param, type Part, type PartRefEnt, type PolylineEnt, type PolySeg, type Pt,
+    type Settings, type SolverPoint, type TextEnt,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -35,7 +35,8 @@ export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c
     & { ratio?: number } // Ellipse
     & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null } // Spline
     & Partial<Pick<TextEnt, 'text' | 'font' | 'fontKind' | 'height' | 'angle' | 'spacing' | 'lineSpacing' | 'halign'
-        | 'valign'>>; // Text
+        | 'valign'>> // Text
+    & Partial<Pick<PartRefEnt, 'part' | 'b' | 'd' | 'scale' | 'mirror' | 'overrides'>>; // Part instance
 
 type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
@@ -43,6 +44,7 @@ type Rec =
     | { kind: 'layer'; id: Id; v: Layer | null }
     | { kind: 'constraint'; id: Id; v: Constraint | null }
     | { kind: 'group'; id: Id; v: Group | null }
+    | { kind: 'part'; id: Id; v: Part | null }
     | { kind: 'order'; id: 0; v: Id[] }
     | { kind: 'params'; id: 0; v: Param[] }
     | { kind: 'settings'; id: 0; v: Settings };
@@ -82,6 +84,16 @@ export interface DrawingData {
     entities: Entity[]; // In draw order
     constraints: Constraint[];
     groups?: Group[];
+    parts?: Part[];
+}
+
+export interface DrawingOptions {
+    // Part definitions not found in this drawing are looked up here (the drawing that
+    // holds the part being evaluated or edited).
+    partsFrom?: Drawing;
+    // This drawing is the content of that part (being edited): instances of it, or of
+    // parts that contain it, would be a cycle.
+    editingPart?: Id;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -100,6 +112,7 @@ export class Drawing {
     private lays = new Map<Id, Layer>();
     private cons = new Map<Id, Constraint>();
     private grps = new Map<Id, Group>();
+    private prts = new Map<Id, Part>();
     private prms: Param[] = [];
     private sets: Settings;
     private nextIdValue = 1;
@@ -114,7 +127,12 @@ export class Drawing {
     private hook: CommitHook | null = null;
     private segIndex: Map<Id, { poly: Id; i: number }> | null = null; // Segment id -> polyline (cache)
 
-    constructor(data?: DrawingData) {
+    readonly partsFrom: Drawing | null;
+    readonly editingPart: Id | null;
+
+    constructor(data?: DrawingData, opts: DrawingOptions = {}) {
+        this.partsFrom = opts.partsFrom ?? null;
+        this.editingPart = opts.editingPart ?? null;
         if (data) {
             this.sets = clone(data.settings);
             for (const l of data.layers) this.lays.set(l.id, clone(l));
@@ -126,8 +144,11 @@ export class Drawing {
             }
             for (const c of data.constraints) this.cons.set(c.id, clone(c));
             for (const g of data.groups ?? []) this.grps.set(g.id, clone(g));
+            for (const p of data.parts ?? []) this.prts.set(p.id, clone(p));
             let max = 0;
-            for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps]) for (const id of m.keys()) max = Math.max(max, id);
+            for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps, this.prts]) {
+                for (const id of m.keys()) max = Math.max(max, id);
+            }
             for (const id of this.segMap().keys()) max = Math.max(max, id);
             this.nextIdValue = max + 1;
             this.checkIntegrity();
@@ -195,12 +216,32 @@ export class Drawing {
     /** @internal */
     idInUse(id: Id): boolean {
         return this.ents.has(id) || this.pts.has(id) || this.lays.has(id) || this.cons.has(id) || this.grps.has(id)
-            || this.segMap().has(id);
+            || this.prts.has(id) || this.segMap().has(id);
     }
     point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
     constraint(id: Id): Readonly<Constraint> | undefined { return this.cons.get(id); }
     group(id: Id): Readonly<Group> | undefined { return this.grps.get(id); }
+
+    // Part definition: this drawing's own, else the one of the drawing it belongs to.
+    part(id: Id): Readonly<Part> | undefined { return this.prts.get(id) ?? this.partsFrom?.part(id); }
+
+    // This drawing's own part definitions in id order.
+    parts(): Readonly<Part>[] { return [...this.prts.values()].sort((a, b) => a.id - b.id); }
+
+    // Parts used (directly or nested) by a part, itself not included.
+    partDeps(id: Id): Set<Id> {
+        const out = new Set<Id>();
+        const walk = (pid: Id): void => {
+            for (const e of this.part(pid)?.content.entities ?? []) {
+                if (e.type !== 'partRef' || out.has(e.part)) continue;
+                out.add(e.part);
+                walk(e.part);
+            }
+        };
+        walk(id);
+        return out;
+    }
 
     // Groups in id order.
     groups(): Readonly<Group>[] { return [...this.grps.values()].sort((a, b) => a.id - b.id); }
@@ -270,6 +311,7 @@ export class Drawing {
             entities: [...this.entities()],
             constraints: this.constraints(),
             groups: this.groups(),
+            parts: this.parts(),
         });
     }
 
@@ -407,12 +449,12 @@ export class Drawing {
     /** @internal */
     raw(): {
         pts: Map<Id, SolverPoint>; ents: Map<Id, Entity>; order: Id[]; lays: Map<Id, Layer>;
-        cons: Map<Id, Constraint>; grps: Map<Id, Group>; prms: Param[]; sets: Settings;
+        cons: Map<Id, Constraint>; grps: Map<Id, Group>; prts: Map<Id, Part>; prms: Param[]; sets: Settings;
     } {
         if (!this.active) throw new Error('Change outside a transaction');
         return {
             pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, cons: this.cons, grps: this.grps,
-            prms: this.prms, sets: this.sets,
+            prts: this.prts, prms: this.prms, sets: this.sets,
         };
     }
 
@@ -431,6 +473,7 @@ export class Drawing {
             case 'layer': return { kind: 'layer', id: rec.id, v: clone(this.lays.get(rec.id) ?? null) };
             case 'constraint': return { kind: 'constraint', id: rec.id, v: clone(this.cons.get(rec.id) ?? null) };
             case 'group': return { kind: 'group', id: rec.id, v: clone(this.grps.get(rec.id) ?? null) };
+            case 'part': return { kind: 'part', id: rec.id, v: clone(this.prts.get(rec.id) ?? null) };
             case 'order': return { kind: 'order', id: 0, v: [...this.order] };
             case 'params': return { kind: 'params', id: 0, v: clone(this.prms) };
             case 'settings': return { kind: 'settings', id: 0, v: clone(this.sets) };
@@ -455,6 +498,9 @@ export class Drawing {
             case 'group':
                 if (rec.v) this.grps.set(rec.id, clone(rec.v)); else this.grps.delete(rec.id);
                 break;
+            case 'part':
+                if (rec.v) this.prts.set(rec.id, clone(rec.v)); else this.prts.delete(rec.id);
+                break;
             case 'order': this.order = [...rec.v]; break;
             case 'params': this.prms = clone(rec.v); break;
             case 'settings': this.sets = clone(rec.v); break;
@@ -478,6 +524,33 @@ export class Drawing {
         }
     }
 
+    private checkInstance(e: Readonly<PartRefEnt>): void {
+        const name = 'Part instance ' + e.id;
+        if (!this.part(e.part)) throw new Error(name + ': part ' + e.part + ' missing');
+        if (!(e.scale > 0) || !Number.isFinite(e.scale)) throw new Error(name + ': scale must be > 0');
+        const ep = this.editingPart;
+        if (ep !== null && (e.part === ep || this.partDeps(e.part).has(ep))) {
+            throw new Error(name + ': a part cannot contain itself');
+        }
+    }
+
+    // Part names unique; nested instances refer to existing parts; no part contains itself.
+    private checkParts(): void {
+        const names = new Set<string>();
+        for (const p of this.prts.values()) {
+            if (!p.name.trim()) throw new Error('Part ' + p.id + ' has no name');
+            if (names.has(p.name)) throw new Error('Duplicate part name "' + p.name + '"');
+            names.add(p.name);
+            for (const e of p.content.entities) {
+                if (e.type === 'partRef' && !this.part(e.part)) throw new Error('Part "' + p.name + '": part ' + e.part + ' missing');
+            }
+            if (this.partDeps(p.id).has(p.id)) throw new Error('Part "' + p.name + '" contains itself');
+            for (const x of p.exposed) {
+                if (!p.content.params.some((q) => q.name === x)) throw new Error('Part "' + p.name + '": no parameter ' + x);
+            }
+        }
+    }
+
     // Throws when references are broken. Runs at the end of every transaction.
     checkIntegrity(): void {
         if (!this.layerByName(LAYER0_NAME)) throw new Error('Layer "0" must exist');
@@ -498,6 +571,7 @@ export class Drawing {
                 if (!this.pts.has(p)) throw new Error('Entity ' + id + ': point ' + p + ' missing');
             }
             if (e.type === 'circle' && !(e.r > 0)) throw new Error('Circle ' + id + ': radius must be > 0');
+            if (e.type === 'partRef') this.checkInstance(e);
             if (e.type === 'polyline') this.checkPolyline(e, segIds);
             const ids = entityPointIds(e);
             if (new Set(ids).size !== ids.length) throw new Error('Entity ' + id + ' uses the same point twice');
@@ -515,6 +589,7 @@ export class Drawing {
                 owner.set(m, g.id);
             }
         }
+        this.checkParts();
         for (const g of this.grps.keys()) {
             const seen = new Set<Id>();
             for (let cur: Id | undefined = g; cur !== undefined; cur = owner.get(cur)) {
@@ -854,6 +929,31 @@ export class Tx {
         this.d.touch({ kind: 'layer', id, v: null });
         r.lays.delete(id);
         if (this.d.settings.currentLayer === id) this.setSettings({ currentLayer: this.d.layer0().id });
+    }
+
+    addPart(p: Omit<Part, 'id'>, fixedId?: Id): Id {
+        if (fixedId !== undefined && this.d.idInUse(fixedId)) throw new Error('Id ' + fixedId + ' is in use');
+        const id = fixedId ?? this.d.allocId();
+        this.d.touch({ kind: 'part', id, v: null });
+        this.d.raw().prts.set(id, { ...structuredClone(p), id });
+        return id;
+    }
+
+    updatePart(id: Id, patch: Partial<Omit<Part, 'id'>>): void {
+        const r = this.d.raw();
+        const p = r.prts.get(id);
+        if (!p) throw new Error('No part ' + id);
+        this.d.touch({ kind: 'part', id, v: null });
+        r.prts.set(id, { ...p, ...structuredClone(patch), id });
+    }
+
+    // Removes a part definition. Instances still using it make the transaction fail.
+    removePart(id: Id): void {
+        const r = this.d.raw();
+        if (!r.prts.has(id)) throw new Error('No part ' + id);
+        for (const e of r.ents.values()) if (e.type === 'partRef' && e.part === id) throw new Error('Part ' + id + ' is in use');
+        this.d.touch({ kind: 'part', id, v: null });
+        r.prts.delete(id);
     }
 
     setSettings(patch: Partial<Settings>): void {

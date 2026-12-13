@@ -10,6 +10,7 @@ import { baseName, pushRecent } from '../../src/app/tauriPlatform';
 import { writeP2d } from '../../src/io/p2d/writer';
 import { Drawing } from '../../src/core/drawing';
 import { blockedDesktopKey } from '../../src/ui/app';
+import type { LibraryStore } from '../../src/app/library';
 import { answerDialog, currentDialog } from '../../src/ui/dialog';
 
 // In-memory desktop platform: a fake file system keyed by path.
@@ -57,6 +58,10 @@ class FakeDesktop implements Platform {
     }
     setTitle(t: string): void { this.title = t; }
     reveal(): Promise<boolean> { return Promise.resolve(true); }
+    libraries(): Promise<LibraryStore[]> { return Promise.resolve([]); }
+    addLibrary(): Promise<LibraryStore | null> { return Promise.resolve(null); }
+    removeLibrary(): Promise<void> { return Promise.resolve(); }
+    saveBytes(): Promise<boolean> { return Promise.resolve(false); }
 }
 
 function setup(): { ed: Editor; pf: FakeDesktop; act: Actions; store: MemoryStore } {

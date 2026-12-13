@@ -83,8 +83,8 @@ function glyphPos(d: Drawing, v: View, eid: Id, n: number): Pt | null {
         const k = n; // First glyph at the middle, next ones along the line
         return { x: (s1.x + s2.x) / 2 + ux * k * GLYPH_STEP_PX + nx * GLYPH_OFF_PX, y: (s1.y + s2.y) / 2 + uy * k * GLYPH_STEP_PX + ny * GLYPH_OFF_PX };
     }
-    if (e.type === 'point' || e.type === 'text') {
-        const p = P(e.p);
+    if (e.type === 'point' || e.type === 'text' || e.type === 'partRef') {
+        const p = P(e.type === 'partRef' ? e.b : e.p);
         if (!p) return null;
         const s = v.toScreen(p);
         return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y - GLYPH_OFF_PX };

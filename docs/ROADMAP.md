@@ -185,23 +185,23 @@ Files
 
 ## Phase 8 - Parts and library
 
-- [ ] Part definitions in the drawing (SPEC 11.1): geometry, constraints, parameters,
+- [x] Part definitions in the drawing (SPEC 11.1): geometry, constraints, parameters,
       base point, exposed parameters with defaults, metadata, generated thumbnail
-- [ ] Create part from selection (base point pick, name, category; keep as instance or not)
-- [ ] Part instances `partRef` (SPEC 11.2): rigid transform, uniform scale, mirror,
+- [x] Create part from selection (base point pick, name, category; keep as instance or not)
+- [x] Part instances `partRef` (SPEC 11.2): rigid transform, uniform scale, mirror,
       parameter overrides; solve cache per distinct override set
-- [ ] Constraints on instance base and direction points; snaps on instance geometry
-- [ ] Edit part in place (double-click) and from the library panel; all instances update
-- [ ] Explode instance; nested parts; cycle detection; layer "0" inheritance
-- [ ] Library folders (SPEC 11.3): desktop folders, browser folder (File System Access)
+- [x] Constraints on instance base and direction points; snaps on instance geometry
+- [x] Edit part in place (double-click) and from the library panel; all instances update
+- [x] Explode instance; nested parts; cycle detection; layer "0" inheritance
+- [x] Library folders (SPEC 11.3): desktop folders, browser folder (File System Access)
       or browser storage with zip import/export
-- [ ] Library panel: category tree, search, thumbnails, preview with exposed parameters,
+- [x] Library panel: category tree, search, thumbnails, preview with exposed parameters,
       drag-and-drop / double-click insert
-- [ ] Source path + hash tracking; "library version newer" flag; update from library
-- [ ] Part management: rename, duplicate, delete (explode or delete instances), purge
+- [x] Source path + hash tracking; "library version newer" flag; update from library
+- [x] Part management: rename, duplicate, delete (explode or delete instances), purge
       unused, export to library, import part file
-- [ ] `.p2d` stores parts and instances; round-trip tests incl. nested parts
-- [ ] Performance: 500 instances of a 50-entity part pan/zoom at >= 30 fps
+- [x] `.p2d` stores parts and instances; round-trip tests incl. nested parts
+- [x] Performance: 500 instances of a 50-entity part pan/zoom at >= 30 fps
 
 ## Phase 9 - Import and export complete
 

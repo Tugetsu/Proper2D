@@ -1,5 +1,7 @@
 // Document record types (SPEC 4). Lengths in mm, angles in radians.
 
+import type { Constraint } from './constraints';
+
 export type Id = number;
 
 export interface Pt {
@@ -133,7 +135,23 @@ export interface TextEnt extends Attrs {
     valign: TextVAlign;
 }
 
-export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt;
+// Part instance (SPEC 11.2): base point b and direction point d are solver points (d is
+// kept 1 mm from b and gives the rotation); uniform scale > 0; mirror flips the part's Y
+// axis before rotation; overrides maps exposed parameter names to expressions (evaluated
+// with the parameters of the drawing or part that holds the instance; missing = default).
+export interface PartRefEnt extends Attrs {
+    id: Id;
+    type: 'partRef';
+    part: Id;
+    b: Id;
+    d: Id;
+    scale: number;
+    mirror: boolean;
+    overrides: Record<string, string>;
+}
+
+export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt
+    | PartRefEnt;
 export type EntityType = Entity['type'];
 
 export interface Layer {
@@ -161,6 +179,37 @@ export interface Group {
 export interface Param {
     name: string;
     expr: string;
+}
+
+// Contents of a part definition (SPEC 11.1): a drawing of its own whose origin is the base
+// point. Ids are local to the part. Layers are matched to the drawing's layers by name;
+// layer "0" takes the instance's layer.
+export interface PartContent {
+    layers: Layer[];
+    params: Param[];
+    points: SolverPoint[];
+    entities: Entity[];
+    constraints: Constraint[];
+    groups: Group[];
+}
+
+// Library file a part came from: path inside its library and the content hash when
+// it was inserted or last updated (SPEC 11.3).
+export interface PartSource {
+    library: string;
+    path: string;
+    hash: string;
+}
+
+export interface Part {
+    id: Id;
+    name: string;
+    description: string;
+    category: string; // Subfolder path in a library, '/' separated; '' = top level
+    tags: string[];
+    exposed: string[]; // Parameter names an instance may override; default = the parameter's expression
+    content: PartContent;
+    source: PartSource | null;
 }
 
 export interface Settings {
@@ -200,6 +249,7 @@ export const ENTITY_POINT_KEYS: Readonly<Record<EntityType, readonly string[]>> 
     ellipseArc: ['c', 'm', 's', 'e'],
     spline: [], // Poles are a list
     text: ['p'],
+    partRef: ['b', 'd'],
 };
 
 export function entityPointIds(e: Entity): Id[] {
@@ -220,6 +270,7 @@ export function entityPointIds(e: Entity): Id[] {
         case 'ellipseArc': return [e.c, e.m, e.s, e.e];
         case 'spline': return [...e.poles];
         case 'text': return [e.p];
+        case 'partRef': return [e.b, e.d];
     }
 }
 
@@ -239,6 +290,7 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'ellipseArc': return { ...e, c: m(e.c), m: m(e.m), s: m(e.s), e: m(e.e) };
         case 'spline': return { ...e, poles: e.poles.map(m) };
         case 'text': return { ...e, p: m(e.p) };
+        case 'partRef': return { ...e, b: m(e.b), d: m(e.d), overrides: { ...e.overrides } };
     }
 }
 
@@ -270,4 +322,4 @@ export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt |
 const BEZIER_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1];
 
 // Geometric elements: entities, with polylines replaced by their segment views.
-export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt;
+export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt | PartRefEnt;

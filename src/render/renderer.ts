@@ -13,7 +13,11 @@ import { linetypeDef } from '../core/linetypes';
 import { entityPointIds, segView, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
-import type { View } from './view';
+import { View as ViewCls, type View } from './view';
+import type { Drawing } from '../core/drawing';
+import { instanceBox, instanceItems, instanceMatrix, type InstItem } from '../core/parts';
+import { compose, invert, type Affine } from '../core/transform';
+import type { Entity, Layer, PartRefEnt } from '../core/types';
 
 export const COLORS = {
     background: '#000000',
@@ -133,7 +137,20 @@ export function dashFor(linetype: string, scale: number): number[] {
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
-    const v = ed.view;
+    let v = ed.view;
+    if (ed.screenXf) {
+        // Turned screen (part edited in place): a square view around the screen center
+        // that covers the whole turned screen.
+        const s = Math.hypot(v.width, v.height);
+        const big = new ViewCls();
+        big.setSize(s, s);
+        big.scale = v.scale;
+        big.cx = v.cx;
+        big.cy = v.cy;
+        ctx.save();
+        ctx.translate((v.width - s) / 2, (v.height - s) / 2);
+        v = big;
+    }
     const g = gridSpacing(v.scale, GRID_MIN_PX, ed.drawing.settings.grid);
     const b = v.visibleBox();
     const lines = (step: number, color: string): void => {
@@ -156,6 +173,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
     ctx.setLineDash([]);
     lines(g.minor, COLORS.gridMinor);
     lines(g.major, COLORS.gridMajor);
+    if (ed.screenXf) ctx.restore();
 }
 
 const NODE_HALF = 4; // Whole pixels: with the +0.5 center the outline is crisp
@@ -308,6 +326,182 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
     ctx.stroke();
 }
 
+// ---- part instances ----
+
+// Paths of part entities in part coordinates with Y negated (the canvas transform puts
+// them on screen), cached per evaluated part drawing: every instance of the same part
+// and values reuses them.
+const LOCAL_VIEW = { toScreen: (p: Pt): Pt => ({ x: p.x, y: -p.y }), scale: 1 } as unknown as View;
+const pathCache = new WeakMap<Drawing, Map<number, { path: Path2D; fill: boolean; none: boolean }>>();
+
+function localPath(src: Drawing, e: Readonly<Entity>): { path: Path2D; fill: boolean; none: boolean } {
+    let m = pathCache.get(src);
+    if (!m) {
+        m = new Map();
+        pathCache.set(src, m);
+    }
+    const hit = m.get(e.id);
+    if (hit) return hit;
+    const path = new Path2D();
+    let fill = false, none = false;
+    const ctx = path as unknown as CanvasRenderingContext2D; // Path2D has the same path methods
+    if (e.type === 'text') {
+        const lay = textLayout(src, e);
+        for (const g of lay.paths) tracePath(ctx, LOCAL_VIEW, { k: 'path', parts: g.parts, closed: g.closed });
+        if (lay.paths.length === 0) {
+            tracePath(ctx, LOCAL_VIEW, entityShape(src, e));
+            none = true;
+        }
+        fill = lay.kind === 'outline' && lay.paths.length > 0;
+    } else {
+        tracePath(ctx, LOCAL_VIEW, entityShape(src, e));
+    }
+    const out = { path, fill, none };
+    m.set(e.id, out);
+    return out;
+}
+
+// Canvas matrix: part coordinates (Y negated) -> device pixels.
+function itemMatrix(v: View, m: Readonly<Affine>, dpr: number): DOMMatrix2DInit {
+    const s = v.scale;
+    // Path point (u, w) is part point (u, -w); world = m(part point); the view maps world x
+    // to (x - cx) s + width / 2 and world y to (cy - y) s + height / 2.
+    const a = s * m.a, b = -s * m.b, c = -s * m.c, d = s * m.d;
+    const e = (m.e - v.cx) * s + v.width / 2, f = (v.cy - m.f) * s + v.height / 2;
+    return { a: dpr * a, b: dpr * b, c: dpr * c, d: dpr * d, e: dpr * e, f: dpr * f };
+}
+
+const itemScale = (m: Readonly<Affine>): number => Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+
+// Device matrix of the editor's screen: device pixels, turned while a part is edited in
+// place (Editor.screenXf).
+function baseMatrix(ed: Editor, dpr: number): DOMMatrix {
+    const t = ed.screenXf;
+    if (!t) return new DOMMatrix([dpr, 0, 0, dpr, 0, 0]);
+    const cx = ed.view.width / 2, cy = ed.view.height / 2;
+    const { a, b, c, d } = t.lin;
+    return new DOMMatrix([dpr * a, dpr * b, dpr * c, dpr * d, dpr * (cx - a * cx - c * cy), dpr * (cy - b * cx - d * cy)]);
+}
+
+// The items of an instance merged into one path per drawing style (layer, color,
+// linetype, lineweight, fill, item scale) in the instance's part coordinates (Y negated):
+// one transform and one stroke per style instead of one per entity. Cached per items list
+// (a changed or moved instance gets a new list).
+interface InstGroup {
+    path: Path2D;
+    ent: Readonly<Entity>; // An entity of the group (its style)
+    layer: Readonly<Layer> | undefined;
+    k: number; // Scale of the items inside the instance (nested instances)
+    fill: boolean;
+    none: boolean;
+}
+const groupCache = new WeakMap<readonly InstItem[], InstGroup[]>();
+
+function instGroups(d: Drawing, e: Readonly<PartRefEnt>, items: readonly InstItem[]): InstGroup[] {
+    const hit = groupCache.get(items);
+    if (hit) return hit;
+    const inv = invert(instanceMatrix(d, e));
+    const map = new Map<string, InstGroup>();
+    for (const it of items) {
+        const lp = localPath(it.src, it.ent);
+        const rel = compose(inv, it.m);
+        const k = itemScale(rel);
+        const x = it.ent;
+        const key = [it.layer?.id ?? -1, x.color, x.linetype, x.lineweight, x.ltscale, x.construction ? 1 : 0, k.toFixed(9),
+            lp.fill ? 1 : 0, lp.none ? 1 : 0].join('|');
+        let g = map.get(key);
+        if (!g) {
+            g = { path: new Path2D(), ent: x, layer: it.layer, k, fill: lp.fill, none: lp.none };
+            map.set(key, g);
+        }
+        // Item path (Y negated) -> instance part coordinates (Y negated): F rel F, F = diag(1, -1).
+        g.path.addPath(lp.path, new DOMMatrix([rel.a, -rel.b, -rel.c, rel.d, rel.e, -rel.f]));
+    }
+    const out = [...map.values()];
+    groupCache.set(items, out);
+    return out;
+}
+
+function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: DOMMatrix, e: Readonly<PartRefEnt>,
+    style: { halo: string | null; haloW: number; hover: boolean; state: string | null }): void {
+    const items: InstItem[] = instanceItems(d, e);
+    if (!items.length) return;
+    // Outside the view: nothing to draw.
+    const box = instanceBox(d, e);
+    const a = v.toWorld({ x: 0, y: 0 }), b = v.toWorld({ x: v.width, y: v.height });
+    if (box.minX > Math.max(a.x, b.x) || box.maxX < Math.min(a.x, b.x) || box.minY > Math.max(a.y, b.y)
+        || box.maxY < Math.min(a.y, b.y)) return;
+    const m0 = instanceMatrix(d, e);
+    const im = itemMatrix(v, m0, 1);
+    ctx.setTransform(base);
+    ctx.transform(im.a ?? 1, im.b ?? 0, im.c ?? 0, im.d ?? 1, im.e ?? 0, im.f ?? 0);
+    const k0 = itemScale(m0) * v.scale; // px per part mm
+    const instLayer = d.layer(e.layer);
+    for (const g of instGroups(d, e, items)) {
+        const layer = g.layer;
+        if (layer && (!layer.visible || layer.frozen)) continue;
+        const k = k0 * g.k; // px per item mm
+        // Layer "0" items with ByLayer attributes follow the instance's own color / linetype.
+        const own = g.ent.color === 'bylayer' && layer?.id === instLayer?.id && e.color !== 'bylayer';
+        const col = style.state ?? effectiveColor(own ? e : g.ent, layer);
+        const w = Math.max(1, effectiveLineweight(g.ent, layer) * v.scale);
+        if (style.halo) {
+            ctx.strokeStyle = style.halo;
+            ctx.lineWidth = (w + style.haloW) / k0;
+            ctx.setLineDash([]);
+            ctx.stroke(g.path);
+        }
+        ctx.lineWidth = (style.hover ? w + 1.5 : w) / k0;
+        const dash = g.none || isConstruction(g.ent, layer) ? CONSTRUCTION_DASH
+            : dashFor(effectiveLinetype(g.ent, layer), k * d.settings.ltscale * g.ent.ltscale);
+        ctx.setLineDash(dash.map((x) => x / k0));
+        if (g.fill) {
+            ctx.fillStyle = col;
+            ctx.fill(g.path, 'nonzero');
+        } else {
+            ctx.strokeStyle = col;
+            ctx.stroke(g.path);
+        }
+    }
+    ctx.setTransform(base);
+}
+
+
+// The drawing that holds the part being edited in place, dimmed, in its own view.
+function drawBackdrop(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): void {
+    const s = ed.partCmds.edit;
+    if (s?.mode !== 'place') return;
+    const m = s.m, v = ed.view;
+    const k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    const rv = new ViewCls();
+    rv.setSize(v.width, v.height);
+    rv.scale = v.scale / k;
+    rv.cx = m.a * v.cx + m.c * v.cy + m.e;
+    rv.cy = m.b * v.cx + m.d * v.cy + m.f;
+    const base = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]);
+    ctx.setTransform(base);
+    ctx.globalAlpha = DIMMED_ALPHA;
+    const d = s.root;
+    for (const e of d.entities()) {
+        const layer = d.layer(e.layer);
+        if (layer && (!layer.visible || layer.frozen)) continue;
+        if (e.type === 'partRef') {
+            // The instance being edited is drawn from the edited content instead.
+            if (e.id !== s.inst) drawInstance(ctx, d, rv, base, e, { halo: null, haloW: 0, hover: false, state: null });
+            continue;
+        }
+        ctx.beginPath();
+        if (e.type === 'text') {
+            for (const g of textLayout(d, e).paths) tracePath(ctx, rv, { k: 'path', parts: g.parts, closed: g.closed });
+        } else tracePath(ctx, rv, entityShape(d, e));
+        ctx.strokeStyle = effectiveColor(e, layer);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
 const DIMMED_ALPHA = 0.3;
 const SEL_BOX_PAD_PX = 4;
 
@@ -382,6 +576,9 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, v.width, v.height);
+    drawBackdrop(ctx, ed, dpr);
+    const base = baseMatrix(ed, dpr);
+    ctx.setTransform(base);
     if (ed.gridOn) drawGrid(ctx, ed);
     drawOrigin(ctx, v);
 
@@ -392,10 +589,21 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     for (const e of d.entities()) {
         if (!ed.isVisible(e.id)) continue;
         const layer = d.layer(e.layer);
-        const s = entityShape(d, e);
         const sel = ed.selection.has(e.id);
         const hov = ed.hover === e.id;
         ctx.globalAlpha = ed.isDimmed(e.id) ? DIMMED_ALPHA : 1; // Outside the group being edited
+        if (e.type === 'partRef') {
+            const st = ed.stateColors ? ed.solve.entityState(e.id) : 'free';
+            const flashing = flashEnts.has(e.id) || entityPointIds(e).some((p) => flashPts.has(p));
+            drawInstance(ctx, d, v, base, e, {
+                halo: pickedEnts.has(e.id) ? COLORS.pick : sel ? COLORS.selectHalo : null, haloW: 5, hover: hov,
+                state: flashing || st === 'conflict' ? COLORS.conflict : st === 'redundant' ? COLORS.redundant
+                    : st === 'full' ? COLORS.full : null,
+            });
+            if (sel) nodes.push(P(d, e.b));
+            continue;
+        }
+        const s = entityShape(d, e);
         const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
         // Picked polyline segments (constraint tools) get the halo on that segment only.
         const pickedParts = e.type === 'polyline' && s.k === 'path'

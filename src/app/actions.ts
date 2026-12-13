@@ -14,11 +14,13 @@ import { textDefaults } from '../tools/text';
 import { ask } from '../ui/dialog';
 import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
+import { LibraryCommands } from './libCmds';
 import { listSystemFonts, loadSystemFont, loadUserFont, systemFontsAvailable } from './fontLoader';
 import { DXF_KIND, P2D_KIND, type FileRef, type Platform } from './platform';
 
 export class Actions {
     fileRef: FileRef | null = null;
+    readonly library: LibraryCommands;
 
     constructor(
         private readonly ed: Editor,
@@ -26,7 +28,9 @@ export class Actions {
         private readonly autosave: Autosaver,
         private readonly store: RecoveryStore,
     ) {
+        this.library = new LibraryCommands(ed, platform);
         this.register();
+        this.library.register((id, label, run) => { this.ed.commands.set(id, { id, label, run }); });
     }
 
     private register(): void {
@@ -109,6 +113,7 @@ export class Actions {
 
     // Ask to save unsaved changes. Returns false when the user cancels.
     async confirmDiscard(): Promise<boolean> {
+        this.leavePart();
         if (!this.ed.drawing.dirty) return true;
         const r = await ask({ title: 'Unsaved changes', text: 'Save changes to "' + this.ed.fileName + '"?',
             buttons: [{ id: 'save', label: 'Save' }, { id: 'discard', label: 'Don\'t save' },
@@ -118,9 +123,15 @@ export class Actions {
         return true;
     }
 
+    // A part being edited is written back before file actions (they act on the drawing).
+    private leavePart(): void {
+        if (this.ed.partCmds.edit) this.ed.partCmds.finish();
+    }
+
     private load(d: Drawing, name: string, ref: FileRef | null): void {
         this.fileRef = ref;
         this.ed.setDrawing(d, name);
+        this.library.checkNewer();
     }
 
     async newDrawing(): Promise<void> {
@@ -147,7 +158,7 @@ export class Actions {
 
     // Window title: "*name - Proper2D" (star = unsaved changes).
     title(): string {
-        return (this.ed.drawing.dirty ? '*' : '') + this.ed.fileName + ' - Proper2D';
+        return (this.ed.rootDrawing.dirty || this.ed.partCmds.edit ? '*' : '') + this.ed.fileName + ' - Proper2D';
     }
 
     setTitle(): void { this.platform.setTitle(this.title()); }
@@ -229,6 +240,7 @@ export class Actions {
     }
 
     async save(saveAs: boolean): Promise<boolean> {
+        this.leavePart();
         const d = this.ed.drawing;
         const name = this.ed.fileName.endsWith('.p2d') ? this.ed.fileName : this.ed.fileName + '.p2d';
         const ref = await this.platform.save(P2D_KIND, name, writeP2d(d), this.fileRef, saveAs || !this.fileRef);
@@ -250,6 +262,7 @@ export class Actions {
             this.ed.changed();
             return;
         }
+        this.leavePart();
         if (this.ed.drawing.dirty) {
             const r = await ask({ title: 'Revert', text: 'Discard all changes since the last save?',
                 buttons: [{ id: 'revert', label: 'Revert' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
@@ -292,6 +305,7 @@ export class Actions {
     }
 
     async exportDxf(): Promise<void> {
+        this.leavePart();
         let textAsCurves = false;
         if ([...this.ed.drawing.entities()].some((e) => e.type === 'text')) {
             const q = await ask({ title: 'Export DXF', text: 'How should texts be written?',
