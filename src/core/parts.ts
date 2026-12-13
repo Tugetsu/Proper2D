@@ -452,6 +452,7 @@ function remapPts(e: Entity, map: ReadonlyMap<Id, Id>): Entity {
         case 'spline': out.poles = out.poles.map(m); break;
         case 'text': out.p = m(out.p); break;
         case 'partRef': out.b = m(out.b); out.d = m(out.d); break;
+        case 'image': out.p = m(out.p); break;
     }
     return out;
 }

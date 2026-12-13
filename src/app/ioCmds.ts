@@ -22,6 +22,7 @@ import { dwgToDxfInWorker } from './dwgClient';
 import type { Editor } from './editor';
 import { DXF_KIND, type FileKind, type Platform } from './platform';
 import { renderPng } from './pngExport';
+import { pdfImages } from './imageExport';
 
 export const SVG_KIND: FileKind = { description: 'SVG drawing', ext: '.svg', mime: 'image/svg+xml' };
 
@@ -230,6 +231,13 @@ export class IoCommands {
     }
 
     // Fields shared by the exports: selection only, layers.
+    // "Images: include / leave out" when the drawing has images (PDF and PNG, SPEC 14).
+    private imageFields(): Field[] {
+        if (![...this.ed.drawing.entities()].some((e) => e.type === 'image')) return [];
+        return [{ key: 'images', label: 'Images', value: 'yes', options: [{ id: 'yes', label: 'Include' },
+            { id: 'no', label: 'Leave out' }] }];
+    }
+
     private scopeFields(): Field[] {
         const out: Field[] = [];
         if (this.ed.selection.size) {
@@ -311,6 +319,7 @@ export class IoCommands {
             fields.push({ key: 'dims', label: 'Dimensions', value: 'no', options: [{ id: 'no', label: 'Leave out' },
                 { id: 'yes', label: 'Include' }] });
         }
+        fields.push(...this.imageFields());
         const v = await this.options('Export PDF', fields);
         if (!v) return;
         const margin = Number(v['margin']);
@@ -319,15 +328,18 @@ export class IoCommands {
             return;
         }
         const sel = v['scope'] === 'selection' ? [...this.ed.selection] : null;
-        const g = exportGeometry(d, { selection: sel, allLayers: v['layers'] === 'all' });
-        const r = writePdf(g, { page: v['page'] ?? 'A4', orientation: (v['orient'] ?? 'auto') as 'auto', margin, fit: v['scale'] !== '1',
+        const g = exportGeometry(d, { selection: sel, allLayers: v['layers'] === 'all', images: v['images'] === 'yes' });
+        const imgs = await pdfImages(g.images);
+        const r = writePdf(g, { images: imgs.images, page: v['page'] ?? 'A4', orientation: (v['orient'] ?? 'auto') as 'auto', margin, fit: v['scale'] !== '1',
             title: this.baseName(),
             dims: v['dims'] === 'yes' ? { d, values: evalParams(d.params).values, precision: d.settings.precision } : null });
         const name = this.baseName() + '.pdf';
         if (!(await this.platform.saveBytes(name, r.bytes, 'PDF document', 'pdf'))) return;
         const scale = r.scale === 1 ? '1:1' : 'scale ' + (r.scale >= 1 ? r.scale.toPrecision(4) + ':1' : '1:' + (1 / r.scale).toPrecision(4));
-        this.done(name, g.entities, g.skipped, ' (' + scale + (r.dims ? ', ' + r.dims + ' dimensions' : '') + ')'
-            + (r.fits ? '' : '; the drawing is larger than the page at 1:1 and is cut at the margins'), !r.fits);
+        this.done(name, g.entities, g.skipped, ' (' + scale + (r.dims ? ', ' + r.dims + ' dimensions' : '')
+            + (imgs.images.length ? ', ' + imgs.images.length + ' images' : '') + ')'
+            + (imgs.missing ? '; ' + imgs.missing + ' images could not be read' : '')
+            + (r.fits ? '' : '; the drawing is larger than the page at 1:1 and is cut at the margins'), !r.fits || imgs.missing > 0);
     }
 
     async exportPng(): Promise<void> {
@@ -341,13 +353,14 @@ export class IoCommands {
             { key: 'bg', label: 'Background', value: 'white', options: [{ id: 'white', label: 'White' }, { id: 'black', label: 'Black' },
                 { id: 'transparent', label: 'Transparent' }] },
             { key: 'aa', label: 'Anti-aliasing', value: 'on', options: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off (hard edges)' }] },
+            ...this.imageFields(),
         ];
         const v = await this.options('Export PNG', fields);
         if (!v) return;
         const bg = (v['bg'] ?? 'white') as 'white' | 'black' | 'transparent';
         const g = exportGeometry(this.ed.drawing, { selection: v['scope'] === 'selection' ? [...this.ed.selection] : null,
-            allLayers: v['layers'] === 'all', paper: bg === 'black' ? 'dark' : 'light' });
-        if (!g.items.length) {
+            allLayers: v['layers'] === 'all', paper: bg === 'black' ? 'dark' : 'light', images: v['images'] === 'yes' });
+        if (!g.items.length && !g.images.length) {
             this.error('Nothing to export');
             return;
         }

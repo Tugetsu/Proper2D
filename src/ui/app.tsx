@@ -166,6 +166,12 @@ export function App({ ed, actions, solver }: Props) {
         const paste = (e: ClipboardEvent): void => {
             if (dialogOpen() || isTextTarget(e.target)) return;
             e.preventDefault();
+            // An image on the clipboard (SPEC 12) is inserted as an image.
+            const img = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+            if (img) {
+                void actions.images.pasteImage(img);
+                return;
+            }
             actions.pasteText(e.clipboardData?.getData('text/plain') ?? null);
         };
         const unload = (e: BeforeUnloadEvent): void => {

@@ -11,6 +11,10 @@ export interface DialogSpec {
     field?: { label: string; options: { id: string; label: string }[]; value: string };
     // More fields (text inputs, or choices with options), returned in `values` by key.
     fields?: { key: string; label: string; value: string; options?: { id: string; label: string }[] }[];
+    // Called with the field values when the dialog opens and after every change (live
+    // preview); the text it returns (if any) is shown under the fields.
+    onChange?: (values: Record<string, string>) => string | undefined;
+    side?: boolean; // At the right edge with a clear backdrop, so the canvas stays visible
 }
 
 export interface DialogResult {
@@ -110,10 +114,12 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
             close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
         }
     };
+    const [note, setNote] = useState<string | undefined>(undefined);
+    useEffect(() => { setNote(s.onChange?.(values)); }, [values]);
     const set = (k: string, v: string): void => { setValues((o) => ({ ...o, [k]: v })); };
     let firstText = true;
     return (
-        <div class="dlg-back" onKeyDown={onKey}>
+        <div class={s.side ? 'dlg-back dlg-side' : 'dlg-back'} onKeyDown={onKey}>
             <div class="dlg" role="dialog" aria-label={s.title}>
                 <div class="dlg-title">{s.title}</div>
                 <div class="dlg-text">{s.text}</div>
@@ -140,6 +146,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                         </label>
                     );
                 })}
+                {note !== undefined && <div class="dlg-text" data-dlg-note>{note}</div>}
                 <div class="dlg-buttons">
                     {s.buttons.map((b, i) => (
                         <button key={b.id} ref={i === 0 ? first : undefined} data-dlg={b.id}

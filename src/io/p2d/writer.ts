@@ -2,14 +2,15 @@
 // numbers rounded to 1e-9 without trailing zeros, ASCII only, LF line endings.
 
 import type { Drawing } from '../../core/drawing';
-import type { Group, Param, Part, SolverPoint } from '../../core/types';
+import type { Group, ImageRec, Param, Part, SolverPoint } from '../../core/types';
 import { FILE_DECIMALS } from '../../core/tolerance';
 import { CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, isDim, type Constraint } from '../../core/constraints';
 import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../../core/types';
 
 export const P2D_FORMAT = 'proper2d';
 // Version 2 (Phase 8): part definitions and part instances (partRef).
-export const P2D_VERSION = 2;
+// Version 3 (Phase 10): bitmaps (images table and image entities).
+export const P2D_VERSION = 3;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -72,6 +73,15 @@ function entityRec(e: Readonly<Entity>): Val {
         r['scale'] = e.scale;
         r['mirror'] = e.mirror;
         r['overrides'] = Object.fromEntries(Object.keys(e.overrides).sort().map((k) => [k, e.overrides[k] ?? '']));
+    }
+    if (e.type === 'image') {
+        r['image'] = e.image;
+        r['ax'] = [e.ax.x, e.ax.y];
+        r['ay'] = [e.ay.x, e.ay.y];
+        r['opacity'] = e.opacity;
+        r['brightness'] = e.brightness;
+        r['contrast'] = e.contrast;
+        r['invert'] = e.invert;
     }
     if (e.type === 'polyline') {
         r['v'] = [...e.v];
@@ -142,6 +152,12 @@ export interface PartMeta {
     exposed: string[];
 }
 
+// One line per image (SPEC 15); data is the base64 of the stored PNG or JPEG bytes, null
+// for a linked image.
+function imageRec(m: Readonly<ImageRec>): Val {
+    return { id: m.id, name: m.name, mime: m.mime, w: m.w, h: m.h, data: m.data, path: m.path };
+}
+
 export function writeP2d(d: Drawing, meta?: PartMeta): string {
     const s = d.settings;
     const parts = d.parts();
@@ -156,7 +172,7 @@ export function writeP2d(d: Drawing, meta?: PartMeta): string {
         ...bodyBlocks({ layers: [...d.layers.values()], params: d.params, points: [...d.points.values()],
             entities: [...d.entities()], constraints: d.constraints(), groups: d.groups() }),
         parts.length ? fmtString('parts') + ': [\n' + parts.map(partBlock).join(',\n') + '\n]' : arrayBlock('parts', []),
-        arrayBlock('images', []),
+        arrayBlock('images', d.usedImages().map(imageRec)),
     ];
     return '{\n' + blocks.join(',\n') + '\n}\n';
 }

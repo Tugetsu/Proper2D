@@ -9,6 +9,7 @@ import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
 import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities';
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
+import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
@@ -20,7 +21,7 @@ import {
     CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
     SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type Layer, type Param, type Pt } from '../core/types';
+import { entityPointIds, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -563,7 +564,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const s = snap({
             drawing: this.drawing, cursor: this.cursorWorld, mode: this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
-            snappable: (id) => this.isVisible(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
+            // Images never snap (SPEC 12); their selection box reference points do.
+            snappable: (id) => this.isVisible(id) && this.drawing.entity(id)?.type !== 'image', exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
             distance: this.snapDistance,
         });
         const hasBase = this.tool.base() !== null;
@@ -631,7 +633,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) continue;
             const d = e.type === 'text' && insideTextBox(world, textLayout(this.drawing, e).box) ? 0
                 : e.type === 'partRef' ? instanceDist(this.drawing, e, world, tol)
-                    : distToShape(world, entityShape(this.drawing, e));
+                    : e.type === 'image' ? imagePickDist(this.drawing, e, world, tol)
+                        : distToShape(world, entityShape(this.drawing, e));
             if (d <= tol && d < bd) {
                 bd = d;
                 best = e.id;
@@ -2473,4 +2476,13 @@ class SegmentsTool extends Tool {
         }
         this.ed.joinSelection(chain);
     }
+}
+
+// An image is picked at its frame, or anywhere inside it with the lowest priority (so
+// geometry drawn over it is picked first).
+function imagePickDist(d: Drawing, e: Readonly<ImageEnt>, world: Pt, tol: number): number {
+    const edge = distToShape(world, entityShape(d, e));
+    if (edge <= tol) return edge;
+    const q = imageUv(d, e, world);
+    return q && q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1 ? tol : edge;
 }

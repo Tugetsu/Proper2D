@@ -11,6 +11,7 @@ import { ellParamOfPoint, type Ell } from './curve';
 import { toCubics, type Nurbs } from './nurbs';
 import { polyShape } from './poly';
 import { instanceShape } from './parts';
+import { imageShape } from './image';
 
 export function P(d: Drawing, id: Id): Pt {
     const p = d.point(id);
@@ -70,6 +71,7 @@ export function entityShape(d: Drawing, e: Readonly<Entity>): Shape {
         case 'spline': return splineShape(d, e);
         case 'text': return textShape(d, e);
         case 'partRef': return instanceShape(d, e);
+        case 'image': return imageShape(d, e);
     }
 }
 
@@ -160,5 +162,5 @@ export function isConstruction(e: Readonly<Entity>, layer: Readonly<Layer> | und
 
 export const ENTITY_LABEL: Readonly<Record<Entity['type'], string>> = {
     point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle', polyline: 'Polyline', ellipse: 'Ellipse',
-    ellipseArc: 'Ellipse arc', spline: 'Spline', text: 'Text', partRef: 'Part instance',
+    ellipseArc: 'Ellipse arc', spline: 'Spline', text: 'Text', partRef: 'Part instance', image: 'Image',
 };

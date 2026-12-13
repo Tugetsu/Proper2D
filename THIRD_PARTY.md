@@ -53,6 +53,12 @@ add GTK/WebKitGTK binding crates (MIT). Repeat the survey when Cargo.lock change
 | `tauri-plugin-dialog` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace | Native open/save dialogs |
 | `serde_json` | 1 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | Recent-files list in the app data folder |
 
+## Ported source code
+
+| Name | Version | License | URL | Used for |
+|---|---|---|---|---|
+| Potrace (Peter Selinger) | 1.16 | GPL-2.0-or-later | https://potrace.sourceforge.net | Bitmap tracing algorithm, ported to TypeScript in `src/trace/potrace.ts` (auto trace, Phase 10) |
+
 ## Platform components (not bundled)
 
 | Name | License | Used for |

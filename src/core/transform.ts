@@ -385,6 +385,8 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
         }
         if (e?.type === 'spline' && e.fit) tx.updateEntity(id, { fit: e.fit.map(f) });
         if (e?.type === 'text') tx.updateEntity(id, textPatch(e, m));
+        // An image takes the whole map (its frame vectors), so it may stretch, mirror or skew.
+        if (e?.type === 'image') tx.updateEntity(id, { ax: applyVec(m, e.ax), ay: applyVec(m, e.ay) });
         if (e?.type === 'partRef') {
             // An instance stays rigid: its direction point goes back to 1 mm from the base,
             // the scale takes the (mean) factor, a mirror flips it (SPEC 11.2).

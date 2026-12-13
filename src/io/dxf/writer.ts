@@ -152,7 +152,8 @@ export function writeDxf(src: Drawing, opts: DxfExportOptions = {}): DxfExportRe
     const layerByName = new Map(layerList.map((l) => [l.name, l]));
     const isExported = (e: Readonly<Entity>, l: Readonly<Layer> | undefined): boolean => {
         const dl = l ? layerByName.get(l.name) ?? l : undefined;
-        return !!dl && !e.construction && dl.visible && !dl.frozen && (dl.export || !!opts.allLayers) && !dl.construction;
+        // DXF never holds images (SPEC 14).
+        return !!dl && e.type !== 'image' && !e.construction && dl.visible && !dl.frozen && (dl.export || !!opts.allLayers) && !dl.construction;
     };
 
     // Blocks: one per part and set of parameter values, found through the instances.

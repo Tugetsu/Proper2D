@@ -279,6 +279,8 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .dlg-buttons { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
 .dlg-buttons button { background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; padding: 3px 12px; }
 .dlg-buttons button:focus { outline: 1px solid var(--accent); }
+/* Phase 10: a dialog at the right edge with a clear backdrop (live preview on the canvas) */
+.dlg-back.dlg-side { background: transparent; justify-content: flex-end; align-items: flex-start; padding: 60px 12px; }
 
 /* Phase 2: inline dimension editor, constraints and parameters panels */
 .dim-editor-box {

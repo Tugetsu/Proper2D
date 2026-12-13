@@ -224,16 +224,16 @@ Files
 
 ## Phase 10 - Bitmaps
 
-- [ ] Image entity: insert IM from file, paste from clipboard (Ctrl+V), embedded in `.p2d`
+- [x] Image entity: insert IM from file, paste from clipboard (Ctrl+V), embedded in `.p2d`
       (base64) or linked
-- [ ] Image properties: position, scale, rotation, opacity, lock, brightness/contrast/invert
-- [ ] Scale by two points (with optional align to horizontal)
-- [ ] Manual tracing workflow (locked image layer, opacity, no snapping to image)
-- [ ] Auto trace (Potrace WASM in a Web Worker): threshold, invert, speckle size,
+- [x] Image properties: position, scale, rotation, opacity, lock, brightness/contrast/invert
+- [x] Scale by two points (with optional align to horizontal)
+- [x] Manual tracing workflow (locked image layer, opacity, no snapping to image)
+- [x] Auto trace (Potrace, own TypeScript port, in a Web Worker): threshold, invert, speckle size,
       smoothing, optimization, fit arcs option, live preview, output group of closed
       polylines on chosen layer
-- [ ] Performance: 2000x2000 px trace < 3 s, UI responsive
-- [ ] PNG/PDF export can include images (option)
+- [x] Performance: 2000x2000 px trace < 3 s, UI responsive
+- [x] PNG/PDF export can include images (option)
 
 ## Phase 11 - Boolean operations and analysis
 

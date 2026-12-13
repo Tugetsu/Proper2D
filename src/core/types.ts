@@ -150,8 +150,40 @@ export interface PartRefEnt extends Attrs {
     overrides: Record<string, string>;
 }
 
+// Bitmap (SPEC 12): origin p (solver point) is the lower left corner of the picture; ax
+// and ay are the vectors along its bottom edge and its left edge (whole width and height in
+// mm), so any affine map (rotation, scale, mirror, skew) keeps it exact. The pixels are in
+// Drawing.images (image = record id). Display adjustments do not change the data:
+// opacity 0..1, brightness and contrast -100..100, invert.
+export interface ImageEnt extends Attrs {
+    id: Id;
+    type: 'image';
+    p: Id;
+    image: Id;
+    ax: Pt;
+    ay: Pt;
+    opacity: number;
+    brightness: number;
+    contrast: number;
+    invert: boolean;
+}
+
+// Pixel data of a bitmap (SPEC 12): embedded as base64 (PNG or JPEG bytes as stored), or
+// linked to a file (desktop only; data is then null in the file and read from path on
+// open). w and h are the size in pixels.
+export type ImageMime = 'image/png' | 'image/jpeg';
+export interface ImageRec {
+    id: Id;
+    name: string;
+    mime: ImageMime;
+    w: number;
+    h: number;
+    data: string | null;
+    path: string | null;
+}
+
 export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt
-    | PartRefEnt;
+    | PartRefEnt | ImageEnt;
 export type EntityType = Entity['type'];
 
 export interface Layer {
@@ -250,6 +282,7 @@ export const ENTITY_POINT_KEYS: Readonly<Record<EntityType, readonly string[]>> 
     spline: [], // Poles are a list
     text: ['p'],
     partRef: ['b', 'd'],
+    image: ['p'],
 };
 
 export function entityPointIds(e: Entity): Id[] {
@@ -271,6 +304,7 @@ export function entityPointIds(e: Entity): Id[] {
         case 'spline': return [...e.poles];
         case 'text': return [e.p];
         case 'partRef': return [e.b, e.d];
+        case 'image': return [e.p];
     }
 }
 
@@ -291,6 +325,7 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'spline': return { ...e, poles: e.poles.map(m) };
         case 'text': return { ...e, p: m(e.p) };
         case 'partRef': return { ...e, b: m(e.b), d: m(e.d), overrides: { ...e.overrides } };
+        case 'image': return { ...e, p: m(e.p), ax: { ...e.ax }, ay: { ...e.ay } };
     }
 }
 
@@ -322,4 +357,5 @@ export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt |
 const BEZIER_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1];
 
 // Geometric elements: entities, with polylines replaced by their segment views.
-export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt | PartRefEnt;
+export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt | PartRefEnt
+    | ImageEnt;

@@ -50,6 +50,8 @@ export interface Platform {
     addLibrary(): Promise<LibraryStore | null>;
     removeLibrary(id: string): Promise<void>;
     saveBytes(name: string, bytes: Uint8Array, description: string, ext: string): Promise<boolean>;
+    // Bytes of a file by its path (linked images, desktop); null when it cannot be read.
+    readBytes(path: string): Promise<Uint8Array | null>;
 }
 
 // True inside the Tauri webview (the desktop app).
@@ -169,6 +171,10 @@ export class BrowserPlatform implements Platform {
             input.addEventListener('cancel', () => { resolve(null); });
             input.click();
         });
+    }
+
+    readBytes(_path: string): Promise<Uint8Array | null> {
+        return Promise.resolve(null); // The browser has no file paths
     }
 
     openBytes(_description: string, exts: readonly string[]): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null> {

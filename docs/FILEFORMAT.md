@@ -1,9 +1,10 @@
 # .p2d file format
 
-Version 2 (Phase 8: parts and part instances). Every format change bumps the version and
+Version 3 (Phase 10: bitmaps). Every format change bumps the version and
 adds a migration (owner decision 2026-12-12). Machine-readable schema:
-`src/io/p2d/p2d-v2.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`
-and `tests/unit/p2d8.test.ts`; the version 1 schema stays as `p2d-v1.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
+`src/io/p2d/p2d-v3.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
+`tests/unit/p2d8.test.ts` and `tests/unit/image10.test.ts`; the older schemas stay as
+`p2d-v1.schema.json` and `p2d-v2.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -32,7 +33,7 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `2` |
+| `version` | integer | Format version, currently `3` |
 | `units` | `"mm"` | Drawing unit; always mm |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
@@ -43,10 +44,10 @@ The writer always produces the same text for the same drawing, so files diff wel
 | `constraints` | array | Constraints and dimensions, sorted by id, see below |
 | `groups` | array | Groups, sorted by id, see below |
 | `parts` | array | Part definitions, sorted by id, see Parts |
-| `images` | array | Empty (Phase 10) |
+| `images` | array | Bitmap data used by image entities, sorted by id, see Images |
 
 IDs are positive integers, unique across layers, points, entities, polyline segments,
-constraints, groups and parts in one file. The content of a part has its own id space
+constraints, groups, parts and images in one file. The content of a part has its own id space
 (the ids inside one part's content are unique within it).
 
 ### settings
@@ -92,6 +93,7 @@ construction, locked`.
 | `spline` | `degree`, `poles`, `knots`, `weights`, `fit` | clamped NURBS: pole point ids, knots (poles + degree + 1), weights > 0, fit points `[[x, y], ...]` or `null` |
 | `text` | `p`, `text`, `font`, `fontKind`, `height`, `angle`, `spacing`, `lineSpacing`, `halign`, `valign` | insert point id; lines separated by `\n`; cap height mm; angle radians; letter spacing mm; line spacing factor; `left`/`center`/`right`; `baseline`/`middle`/`top` |
 | `partRef` | `b`, `d`, `part`, `scale`, `mirror`, `overrides` | part instance, see Parts |
+| `image` | `p`, `image`, `ax`, `ay`, `opacity`, `brightness`, `contrast`, `invert` | bitmap, see Images |
 
 A polyline has `closed ? v.length : v.length - 1` segments; segment `i` runs from
 `v[i]` to `v[i + 1]` (the last one of a closed polyline back to `v[0]`). Each segment is
@@ -209,11 +211,35 @@ block after `units`: `{"name", "description", "category", "tags", "exposed"}`. P
 uses travel in its own `parts` list. A `.p2d` without `part` block imports as a part
 named after the file.
 
+### Images
+
+An image entity places a bitmap (SPEC 12):
+
+`{"id": 70, "type": "image", "layer": 1, "p": 71, "image": 72, "ax": [100, 0], "ay": [0, 50], "opacity": 0.5, "brightness": 0, "contrast": 0, "invert": false}`
+
+- `p`: point id of the lower left corner of the picture.
+- `ax`, `ay`: vectors `[x, y]` in mm along the picture's bottom edge (its whole width) and
+  its left edge (its whole height). Any affine map is exact: rotation, scale, mirror
+  (`ay` clockwise from `ax`) and skew.
+- `opacity` 0..1; `brightness`, `contrast` -100..100; `invert`. These change only the
+  display, never the data.
+- `locked` (common attribute): the image cannot be selected (manual tracing).
+
+The `images` array holds the pixel data, one record per line, only records used by
+an image entity:
+
+`{"id": 72, "name": "scan.png", "mime": "image/png", "w": 2000, "h": 1000, "data": "iVBORw0K...", "path": null}`
+
+- `mime`: `image/png` or `image/jpeg`; BMP and WebP files are stored as PNG.
+- `w`, `h`: size in pixels.
+- `data`: base64 of the PNG or JPEG bytes as stored, or `null` for a linked image.
+- `path`: file path of a linked image (desktop only; read again on open), else `null`.
+
 ## Example
 
     {
     "format": "proper2d",
-    "version": 2,
+    "version": 3,
     "units": "mm",
     "settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
     "layers": [
@@ -239,7 +265,7 @@ Copy and Cut also put the copied entities on the system clipboard as a complete 
 document (same format and version as files) whose origin is the reference point picked
 when copying. It holds only the copied entities, their points, the constraints among
 them, the parameters those use, the layers they are on, groups made only of them and the
-parts their instances use. Another Proper2D window pastes it with the origin at the
+parts their instances use, and the bitmap data of copied images. Another Proper2D window pastes it with the origin at the
 picked position.
 
 ## Versions and migrations
@@ -261,3 +287,5 @@ picked position.
 - Version 2 (2026-12-13, Phase 8): part definitions in `parts`, the `partRef` entity,
   and the `part` metadata block of library part files. Migration 1 -> 2 keeps the
   drawing as it is (`parts` was always empty in version 1).
+- Version 3 (2026-12-13, Phase 10): bitmaps: the `image` entity and the `images` table.
+  Migration 2 -> 3 keeps the drawing as it is (`images` was always empty in version 2).

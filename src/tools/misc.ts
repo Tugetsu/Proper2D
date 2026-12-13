@@ -7,7 +7,7 @@ import { entityShape } from '../core/entities';
 import { instanceShape } from '../core/parts';
 import { pasteDrawing } from '../core/paste';
 import { transformShape, translate } from '../core/transform';
-import { entityPointIds, remapEntityPoints, type Entity, type Id, type Pt } from '../core/types';
+import { entityPointIds, remapEntityPoints, type Entity, type Id, type ImageRec, type Pt } from '../core/types';
 import { Tool, type ToolHost } from './tool';
 
 // Internal clipboard content: entities with their points, coordinates relative to the
@@ -15,6 +15,7 @@ import { Tool, type ToolHost } from './tool';
 export interface ClipData {
     points: { id: Id; x: number; y: number }[];
     entities: (Entity & { layerName: string })[];
+    images: ImageRec[]; // Bitmap data of copied images (a paste into another drawing adds it)
 }
 
 export function copyToClip(d: Drawing, ids: Iterable<Id>, ref: Pt): ClipData {
@@ -29,7 +30,8 @@ export function copyToClip(d: Drawing, ids: Iterable<Id>, ref: Pt): ClipData {
         }
         ents.push({ ...structuredClone(e), layerName: d.layer(e.layer)?.name ?? '0' });
     }
-    return { points: [...pts.values()], entities: ents };
+    const images = d.usedImages().filter((m) => ents.some((e) => e.type === 'image' && e.image === m.id));
+    return { points: [...pts.values()], entities: ents, images: structuredClone(images) };
 }
 
 // Insert clip content with its reference point at `at`. Returns the new entity ids.
@@ -37,9 +39,18 @@ export function pasteClip(tx: Tx, clip: ClipData, at: Pt): Id[] {
     const d = tx.drawing;
     const map = new Map<Id, Id>();
     for (const p of clip.points) map.set(p.id, tx.addPoint(p.x + at.x, p.y + at.y));
+    // Image data that this drawing does not have (same id and bytes) is added.
+    const imap = new Map<Id, Id>();
+    for (const m of clip.images) {
+        const have = d.image(m.id);
+        if (have && have.data === m.data && have.path === m.path) continue;
+        const { id, ...rec } = m;
+        imap.set(id, tx.addImage(structuredClone(rec)));
+    }
     const out: Id[] = [];
     for (const ce of clip.entities) {
         const { layerName, ...e } = ce;
+        if (e.type === 'image') e.image = imap.get(e.image) ?? e.image;
         const layer = d.layerByName(layerName)?.id ?? d.settings.currentLayer;
         out.push(tx.addEntity(entityTemplate(remapEntityPoints({ ...e, layer }, map))));
     }
@@ -62,6 +73,13 @@ export function clipShapes(clip: ClipData, at: Pt): Shape[] {
                 let sw = Math.atan2(en.y - c.y, en.x - c.x) - a0;
                 sw = ((sw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
                 out.push({ k: 'arc', c, r: dist(c, s), a0, sweep: sw === 0 ? 2 * Math.PI : sw });
+                break;
+            }
+            case 'image': {
+                const o = P(e.p);
+                const c = [o, { x: o.x + e.ax.x, y: o.y + e.ax.y }, { x: o.x + e.ax.x + e.ay.x, y: o.y + e.ax.y + e.ay.y },
+                    { x: o.x + e.ay.x, y: o.y + e.ay.y }];
+                out.push({ k: 'path', parts: c.map((a, i) => ({ k: 'seg' as const, a, b: c[(i + 1) % 4] ?? a })), closed: true });
                 break;
             }
         }

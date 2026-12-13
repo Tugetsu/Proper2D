@@ -12,6 +12,13 @@ export function pasteDrawing(tx: Tx, src: Drawing, at: Pt): { entities: Id[]; pa
     const d = tx.drawing;
     const pmap = copyParts(tx, src, src.parts().map((p) => p.id));
     const content = contentOfDrawing(src);
+    // Bitmap data is copied into the drawing first (the temporary part's images resolve there).
+    const imap = new Map<Id, Id>();
+    for (const m of src.usedImages()) {
+        const { id, ...rec } = m;
+        imap.set(id, tx.addImage(structuredClone(rec)));
+    }
+    for (const e of content.entities) if (e.type === 'image') e.image = imap.get(e.image) ?? e.image;
     for (const e of content.entities) if (e.type === 'partRef') e.part = pmap.get(e.part) ?? e.part;
     const tmp = tx.addPart({ name: uniquePartName(d, 'Pasted'), description: '', category: '', tags: [], exposed: [], content,
         source: null });

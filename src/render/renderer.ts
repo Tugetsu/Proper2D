@@ -17,7 +17,9 @@ import { View as ViewCls, type View } from './view';
 import type { Drawing } from '../core/drawing';
 import { instanceBox, instanceItems, instanceMatrix, type InstItem } from '../core/parts';
 import { compose, invert, type Affine } from '../core/transform';
-import type { Entity, Layer, PartRefEnt } from '../core/types';
+import type { Entity, ImageEnt, Layer, PartRefEnt } from '../core/types';
+import { imageCorners } from '../core/image';
+import { imageSource } from './imageCache';
 
 export const COLORS = {
     background: '#000000',
@@ -504,6 +506,66 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): v
 }
 
 const DIMMED_ALPHA = 0.3;
+
+// Canvas matrix of an image: the unit square (0, 0) top left .. (1, 1) bottom right of the
+// picture -> screen pixels.
+export function imageMatrix(v: Pick<View, 'scale' | 'cx' | 'cy' | 'width' | 'height'>, p: Pt, e: Readonly<ImageEnt>): DOMMatrix {
+    const s = v.scale, top = { x: p.x + e.ay.x, y: p.y + e.ay.y };
+    return new DOMMatrix([s * e.ax.x, -s * e.ax.y, -s * e.ay.x, s * e.ay.y, (top.x - v.cx) * s + v.width / 2,
+        (v.cy - top.y) * s + v.height / 2]);
+}
+
+// A bitmap with its opacity and adjustments; its frame only when selected, hovered, or
+// while the picture is loading or missing (then dashed, with a cross).
+function drawImageEnt(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: DOMMatrix, e: Readonly<ImageEnt>,
+    o: { halo: string | null; hover: boolean; color: string }): void {
+    const rec = d.image(e.image);
+    const src = rec ? imageSource(rec, e) : 'missing';
+    const c = imageCorners(d, e);
+    if (typeof src !== 'string') {
+        const alpha = ctx.globalAlpha;
+        ctx.setTransform(base.multiply(imageMatrix(v, c[0], e)));
+        ctx.globalAlpha = alpha * e.opacity;
+        ctx.imageSmoothingEnabled = v.scale * Math.hypot(e.ax.x, e.ax.y) < src.width; // Pixels stay sharp when zoomed in
+        ctx.drawImage(src, 0, 0, 1, 1);
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = alpha;
+        ctx.setTransform(base);
+    }
+    const frame = (): void => {
+        ctx.beginPath();
+        tracePath(ctx, v, { k: 'path', parts: c.map((a, i) => ({ k: 'seg' as const, a, b: c[(i + 1) % 4] ?? a })), closed: true });
+    };
+    if (o.halo) {
+        frame();
+        ctx.strokeStyle = o.halo;
+        ctx.lineWidth = 5;
+        ctx.setLineDash([]);
+        ctx.stroke();
+    }
+    if (typeof src === 'string' || o.halo || o.hover) {
+        frame();
+        if (typeof src === 'string') {
+            const s0 = v.toScreen(c[0]), s1 = v.toScreen(c[1]), s2 = v.toScreen(c[2]), s3 = v.toScreen(c[3]);
+            ctx.moveTo(s0.x, s0.y);
+            ctx.lineTo(s2.x, s2.y);
+            ctx.moveTo(s1.x, s1.y);
+            ctx.lineTo(s3.x, s3.y);
+        }
+        ctx.strokeStyle = o.color;
+        ctx.lineWidth = o.hover ? 2 : 1;
+        ctx.setLineDash(typeof src === 'string' ? CONSTRUCTION_DASH : []);
+        ctx.stroke();
+        if (src === 'missing') {
+            const m = v.toScreen({ x: (c[0].x + c[2].x) / 2, y: (c[0].y + c[2].y) / 2 });
+            ctx.fillStyle = o.color;
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Image missing: ' + (rec?.path ?? rec?.name ?? '?'), m.x, m.y - 6);
+            ctx.textAlign = 'start';
+        }
+    }
+}
 const SEL_BOX_PAD_PX = 4;
 
 // Selection box (dashed), its 8 handles (squares: scale; rotate mode: circles at the
@@ -602,6 +664,14 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
                     : st === 'full' ? COLORS.full : null,
             });
             if (sel) nodes.push(P(d, e.b));
+            continue;
+        }
+        if (e.type === 'image') {
+            drawImageEnt(ctx, d, v, base, e, {
+                halo: pickedEnts.has(e.id) ? COLORS.pick : sel ? COLORS.selectHalo : null, hover: hov,
+                color: effectiveColor(e, layer),
+            });
+            if (sel) nodes.push(P(d, e.p));
             continue;
         }
         const s = entityShape(d, e);

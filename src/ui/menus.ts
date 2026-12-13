@@ -302,8 +302,11 @@ export const MENUS: Menu[] = [
         { label: 'Import library zip', cmd: 'libzipimport', phase: 8 },
     ] },
     { label: 'Image', items: [
-        { label: 'Insert image', phase: 10 }, { label: 'Scale by two points', phase: 10 },
-        { label: 'Trace image', phase: 10 },
+        { label: 'Insert image...', cmd: 'im', phase: 10 },
+        { label: 'Scale by two points', cmd: 'imagescale', phase: 10 },
+        { label: 'Trace image...', cmd: 'imagetrace', phase: 10 },
+        { label: 'Set up manual tracing', cmd: 'imagetracing', phase: 10 },
+        { label: 'Unlock images', cmd: 'imageunlock', phase: 10 },
     ] },
     { label: 'Help', items: [
         { label: 'Command codes', cmd: 'help', phase: 1 },

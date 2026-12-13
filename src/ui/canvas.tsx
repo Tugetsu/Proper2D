@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
 import { render } from '../render/renderer';
+import { onImageReady } from '../render/imageCache';
 import { PART_MIME } from './library';
 
 const READOUT_OFFSET = 16;
@@ -138,6 +139,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         const ro = new ResizeObserver(resize);
         ro.observe(box);
         const off = ed.onChange(schedule);
+        const offImg = onImageReady(schedule); // Bitmaps decode asynchronously
         resize();
 
         const local = (e: MouseEvent): { x: number; y: number } => {
@@ -183,6 +185,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         cv.addEventListener('contextmenu', ctxmenu);
         return () => {
             off();
+            offImg();
             ro.disconnect();
             if (frame) cancelAnimationFrame(frame);
             cv.removeEventListener('pointerdown', down);

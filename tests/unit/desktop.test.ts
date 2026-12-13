@@ -12,6 +12,8 @@ import { Drawing } from '../../src/core/drawing';
 import { blockedDesktopKey } from '../../src/ui/app';
 import type { LibraryStore } from '../../src/app/library';
 import { answerDialog, currentDialog } from '../../src/ui/dialog';
+import { imageSource, linkedBytes } from '../../src/render/imageCache';
+import { insertImage } from '../../src/tools/image';
 
 // In-memory desktop platform: a fake file system keyed by path.
 class FakeDesktop implements Platform {
@@ -62,6 +64,8 @@ class FakeDesktop implements Platform {
     addLibrary(): Promise<LibraryStore | null> { return Promise.resolve(null); }
     removeLibrary(): Promise<void> { return Promise.resolve(); }
     saveBytes(): Promise<boolean> { return Promise.resolve(false); }
+    bytes = new Map<string, Uint8Array>();
+    readBytes(path: string): Promise<Uint8Array | null> { return Promise.resolve(this.bytes.get(path) ?? null); }
 }
 
 function setup(): { ed: Editor; pf: FakeDesktop; act: Actions; store: MemoryStore } {
@@ -84,6 +88,31 @@ function drawingText(n: number): string {
 const tick = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
 
 describe('desktop file actions', () => {
+    it('linked images (Phase 10): the files are read again on open; a missing one is reported and drawn as missing',
+        async () => {
+            const { ed, pf, act } = setup();
+            const d = new Drawing();
+            const link = (path: string, x: number): void => {
+                d.transact('Insert', (tx) => insertImage(tx, { rec: { name: path, mime: 'image/png', w: 4, h: 2, data: null,
+                    path }, w: 4, h: 2, toImagesLayer: true }, { x, y: 0 }));
+            };
+            link('/w/plan.png', 0);
+            link('/w/gone.png', 10);
+            pf.files.set('/w/linked.p2d', writeP2d(d));
+            pf.bytes.set('/w/plan.png', new Uint8Array([137, 80, 78, 71]));
+            pf.nextOpen = '/w/linked.p2d';
+            await act.open();
+            await expect.poll(() => ed.messages.at(-1)?.text).toBe('Linked image not found: /w/gone.png');
+            expect(linkedBytes('/w/plan.png')).toEqual(new Uint8Array([137, 80, 78, 71]));
+            const gone = ed.drawing.usedImages().find((m) => m.path === '/w/gone.png');
+            expect(gone?.data).toBeNull();
+            expect(imageSource(gone ?? { id: 0, name: '', mime: 'image/png', w: 1, h: 1, data: null, path: null },
+                { brightness: 0, contrast: 0, invert: false })).toBe('missing');
+            // Saving keeps the links (paths, no data).
+            expect(await act.save(false)).toBe(true);
+            expect(pf.files.get('/w/linked.p2d')).toContain('"data": null, "path": "/w/plan.png"');
+        });
+
     it('recent list: newest first, no duplicates (Windows paths case-insensitive), at most 10', () => {
         let l: string[] = [];
         for (let i = 0; i < 12; i++) l = pushRecent(l, 'C:\\d\\f' + String(i) + '.p2d');

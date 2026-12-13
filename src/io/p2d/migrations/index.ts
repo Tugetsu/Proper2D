@@ -8,6 +8,9 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 1 -> 2 (Phase 8): parts and part instances added. Version 1 files have no parts
     // ("parts" is always empty) and no partRef entities, so the content stays as it is.
     1: (f) => ({ ...f, parts: Array.isArray(f['parts']) ? f['parts'] : [] }),
+    // 2 -> 3 (Phase 10): bitmaps. Version 2 files have an empty "images" array and no image
+    // entities, so the content stays as it is.
+    2: (f) => ({ ...f, images: Array.isArray(f['images']) ? f['images'] : [] }),
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.

@@ -70,6 +70,14 @@ export class TauriPlatform implements Platform {
         return { ref: ref(path), bytes: await invoke<ArrayBuffer>('read_bytes', { path }) };
     }
 
+    async readBytes(path: string): Promise<Uint8Array | null> {
+        try {
+            return new Uint8Array(await invoke<ArrayBuffer>('read_bytes', { path }));
+        } catch {
+            return null;
+        }
+    }
+
     async save(kind: FileKind, name: string, text: string, r: FileRef | null, saveAs: boolean): Promise<FileRef | null> {
         let path = !saveAs && r?.path ? r.path : null;
         if (!path) {

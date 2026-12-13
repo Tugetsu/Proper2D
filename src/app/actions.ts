@@ -18,12 +18,14 @@ import type { Editor } from './editor';
 import { LibraryCommands } from './libCmds';
 import { listSystemFonts, loadSystemFont, loadUserFont, systemFontsAvailable } from './fontLoader';
 import { IoCommands } from './ioCmds';
+import { ImageCommands } from './imageCmds';
 import { P2D_KIND, type FileRef, type Platform } from './platform';
 
 export class Actions {
     fileRef: FileRef | null = null;
     readonly library: LibraryCommands;
     readonly io: IoCommands;
+    readonly images: ImageCommands;
 
     constructor(
         private readonly ed: Editor,
@@ -32,6 +34,7 @@ export class Actions {
         private readonly store: RecoveryStore,
     ) {
         this.library = new LibraryCommands(ed, platform);
+        this.images = new ImageCommands(ed, platform);
         this.io = new IoCommands(ed, platform, { newDrawing: () => this.newDrawing(), leavePart: () => { this.leavePart(); } });
         this.register();
         this.library.register((id, label, run) => { this.ed.commands.set(id, { id, label, run }); });
@@ -52,6 +55,7 @@ export class Actions {
         add('quit', 'Quit', () => { later(this.quit()); });
         add('reveal', 'Show in file manager', () => { later(this.reveal()); });
         this.io.register(add, later);
+        this.images.register(add, later);
         add('cu', 'Convert drawing unit', () => { later(this.convertUnit()); });
         add('cut', 'Cut', () => { this.copy(true); });
         add('cp', 'Copy', () => { this.copy(false); });
@@ -138,6 +142,7 @@ export class Actions {
         this.fileRef = ref;
         this.ed.setDrawing(d, name);
         this.library.checkNewer();
+        if (d.usedImages().some((m) => m.data === null)) void this.images.loadLinked(d);
     }
 
     async newDrawing(): Promise<void> {

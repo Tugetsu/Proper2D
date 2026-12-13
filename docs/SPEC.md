@@ -433,7 +433,8 @@ standard nut, logo, finger-joint tab.
   invert, ignore speckles smaller than N px, smoothing, curve optimization tolerance,
   optional fit lines and arcs, live preview over the image. Output: closed polylines
   (line and cubic segments, or line and arc segments when "fit arcs" is on) on a
-  chosen layer, as a group. Engine: Potrace (WASM).
+  chosen layer, as a group. Engine: Potrace (own TypeScript port of Potrace 1.16, in a
+  Web Worker; owner decision 2026-12-13).
 
 ## 13. Import
 

@@ -7,7 +7,7 @@ import {
 } from './constraints';
 import {
     DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
-    type Group, type Id, type Layer, type Param, type Part, type PartRefEnt, type PolylineEnt, type PolySeg, type Pt,
+    type Group, type Id, type ImageEnt, type ImageRec, type Layer, type Param, type Part, type PartRefEnt, type PolylineEnt, type PolySeg, type Pt,
     type Settings, type SolverPoint, type TextEnt,
 } from './types';
 
@@ -36,7 +36,8 @@ export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c
     & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null } // Spline
     & Partial<Pick<TextEnt, 'text' | 'font' | 'fontKind' | 'height' | 'angle' | 'spacing' | 'lineSpacing' | 'halign'
         | 'valign'>> // Text
-    & Partial<Pick<PartRefEnt, 'part' | 'b' | 'd' | 'scale' | 'mirror' | 'overrides'>>; // Part instance
+    & Partial<Pick<PartRefEnt, 'part' | 'b' | 'd' | 'scale' | 'mirror' | 'overrides'>> // Part instance
+    & Partial<Pick<ImageEnt, 'image' | 'ax' | 'ay' | 'opacity' | 'brightness' | 'contrast' | 'invert'>>; // Image
 
 type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
@@ -45,6 +46,7 @@ type Rec =
     | { kind: 'constraint'; id: Id; v: Constraint | null }
     | { kind: 'group'; id: Id; v: Group | null }
     | { kind: 'part'; id: Id; v: Part | null }
+    | { kind: 'image'; id: Id; v: ImageRec | null }
     | { kind: 'order'; id: 0; v: Id[] }
     | { kind: 'params'; id: 0; v: Param[] }
     | { kind: 'settings'; id: 0; v: Settings };
@@ -85,6 +87,7 @@ export interface DrawingData {
     constraints: Constraint[];
     groups?: Group[];
     parts?: Part[];
+    images?: ImageRec[];
 }
 
 export interface DrawingOptions {
@@ -113,6 +116,7 @@ export class Drawing {
     private cons = new Map<Id, Constraint>();
     private grps = new Map<Id, Group>();
     private prts = new Map<Id, Part>();
+    private imgs = new Map<Id, ImageRec>();
     private prms: Param[] = [];
     private sets: Settings;
     private nextIdValue = 1;
@@ -145,8 +149,9 @@ export class Drawing {
             for (const c of data.constraints) this.cons.set(c.id, clone(c));
             for (const g of data.groups ?? []) this.grps.set(g.id, clone(g));
             for (const p of data.parts ?? []) this.prts.set(p.id, clone(p));
+            for (const m of data.images ?? []) this.imgs.set(m.id, clone(m));
             let max = 0;
-            for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps, this.prts]) {
+            for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps, this.prts, this.imgs]) {
                 for (const id of m.keys()) max = Math.max(max, id);
             }
             for (const id of this.segMap().keys()) max = Math.max(max, id);
@@ -216,7 +221,18 @@ export class Drawing {
     /** @internal */
     idInUse(id: Id): boolean {
         return this.ents.has(id) || this.pts.has(id) || this.lays.has(id) || this.cons.has(id) || this.grps.has(id)
-            || this.prts.has(id) || this.segMap().has(id);
+            || this.prts.has(id) || this.imgs.has(id) || this.segMap().has(id);
+    }
+
+    // Bitmap record (SPEC 12).
+    // A pasted drawing goes in as a part whose images are already in the drawing it belongs to.
+    image(id: Id): Readonly<ImageRec> | undefined { return this.imgs.get(id) ?? this.partsFrom?.image(id); }
+
+    // Bitmap records used by image entities, in id order (unused ones are not saved).
+    usedImages(): Readonly<ImageRec>[] {
+        const used = new Set<Id>();
+        for (const e of this.ents.values()) if (e.type === 'image') used.add(e.image);
+        return [...this.imgs.values()].filter((m) => used.has(m.id)).sort((a, b) => a.id - b.id);
     }
     point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
@@ -312,6 +328,7 @@ export class Drawing {
             constraints: this.constraints(),
             groups: this.groups(),
             parts: this.parts(),
+            images: this.usedImages(),
         });
     }
 
@@ -449,12 +466,13 @@ export class Drawing {
     /** @internal */
     raw(): {
         pts: Map<Id, SolverPoint>; ents: Map<Id, Entity>; order: Id[]; lays: Map<Id, Layer>;
-        cons: Map<Id, Constraint>; grps: Map<Id, Group>; prts: Map<Id, Part>; prms: Param[]; sets: Settings;
+        cons: Map<Id, Constraint>; grps: Map<Id, Group>; prts: Map<Id, Part>; imgs: Map<Id, ImageRec>; prms: Param[];
+        sets: Settings;
     } {
         if (!this.active) throw new Error('Change outside a transaction');
         return {
             pts: this.pts, ents: this.ents, order: this.order, lays: this.lays, cons: this.cons, grps: this.grps,
-            prts: this.prts, prms: this.prms, sets: this.sets,
+            prts: this.prts, imgs: this.imgs, prms: this.prms, sets: this.sets,
         };
     }
 
@@ -474,6 +492,7 @@ export class Drawing {
             case 'constraint': return { kind: 'constraint', id: rec.id, v: clone(this.cons.get(rec.id) ?? null) };
             case 'group': return { kind: 'group', id: rec.id, v: clone(this.grps.get(rec.id) ?? null) };
             case 'part': return { kind: 'part', id: rec.id, v: clone(this.prts.get(rec.id) ?? null) };
+            case 'image': return { kind: 'image', id: rec.id, v: clone(this.imgs.get(rec.id) ?? null) };
             case 'order': return { kind: 'order', id: 0, v: [...this.order] };
             case 'params': return { kind: 'params', id: 0, v: clone(this.prms) };
             case 'settings': return { kind: 'settings', id: 0, v: clone(this.sets) };
@@ -501,6 +520,9 @@ export class Drawing {
             case 'part':
                 if (rec.v) this.prts.set(rec.id, clone(rec.v)); else this.prts.delete(rec.id);
                 break;
+            case 'image':
+                if (rec.v) this.imgs.set(rec.id, clone(rec.v)); else this.imgs.delete(rec.id);
+                break;
             case 'order': this.order = [...rec.v]; break;
             case 'params': this.prms = clone(rec.v); break;
             case 'settings': this.sets = clone(rec.v); break;
@@ -521,6 +543,18 @@ export class Drawing {
                 throw new Error(name + ': segment id ' + g.id + ' is not unique');
             }
             seen.add(g.id);
+        }
+    }
+
+    private checkImage(e: Readonly<ImageEnt>): void {
+        const name = 'Image ' + e.id;
+        const m = this.image(e.image);
+        if (!m) throw new Error(name + ': image data ' + e.image + ' missing');
+        if (!(m.w > 0 && m.h > 0)) throw new Error(name + ': image size must be > 0');
+        if (Math.abs(e.ax.x * e.ay.y - e.ax.y * e.ay.x) < 1e-12) throw new Error(name + ': width and height must be > 0');
+        if (!(e.opacity >= 0 && e.opacity <= 1)) throw new Error(name + ': opacity must be 0..1');
+        if (!(Math.abs(e.brightness) <= 100 && Math.abs(e.contrast) <= 100)) {
+            throw new Error(name + ': brightness and contrast must be -100..100');
         }
     }
 
@@ -572,6 +606,7 @@ export class Drawing {
             }
             if (e.type === 'circle' && !(e.r > 0)) throw new Error('Circle ' + id + ': radius must be > 0');
             if (e.type === 'partRef') this.checkInstance(e);
+            if (e.type === 'image') this.checkImage(e);
             if (e.type === 'polyline') this.checkPolyline(e, segIds);
             const ids = entityPointIds(e);
             if (new Set(ids).size !== ids.length) throw new Error('Entity ' + id + ' uses the same point twice');
@@ -954,6 +989,23 @@ export class Tx {
         for (const e of r.ents.values()) if (e.type === 'partRef' && e.part === id) throw new Error('Part ' + id + ' is in use');
         this.d.touch({ kind: 'part', id, v: null });
         r.prts.delete(id);
+    }
+
+    // Adds a bitmap record (pixel data shared by image entities).
+    addImage(m: Omit<ImageRec, 'id'>, fixedId?: Id): Id {
+        if (fixedId !== undefined && this.d.idInUse(fixedId)) throw new Error('Id ' + fixedId + ' is in use');
+        const id = fixedId ?? this.d.allocId();
+        this.d.touch({ kind: 'image', id, v: null });
+        this.d.raw().imgs.set(id, { ...m, id });
+        return id;
+    }
+
+    updateImage(id: Id, patch: Partial<Omit<ImageRec, 'id'>>): void {
+        const r = this.d.raw();
+        const m = r.imgs.get(id);
+        if (!m) throw new Error('No image ' + id);
+        this.d.touch({ kind: 'image', id, v: null });
+        r.imgs.set(id, { ...m, ...patch, id });
     }
 
     setSettings(patch: Partial<Settings>): void {

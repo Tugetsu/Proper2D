@@ -535,7 +535,8 @@ function entityUses(e: Readonly<Entity>, p: Id): boolean {
         case 'ellipseArc':
         case 'spline':
         case 'text':
-        case 'partRef': return entityPointIds(e).includes(p);
+        case 'partRef':
+        case 'image': return entityPointIds(e).includes(p);
     }
 }
 

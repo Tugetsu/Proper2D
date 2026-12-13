@@ -15,7 +15,8 @@ import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
 import { MIN_LENGTH } from '../core/tolerance';
-import type { Entity, EntityType, Id, PartRefEnt, PolylineEnt } from '../core/types';
+import type { Entity, EntityType, Id, ImageEnt, PartRefEnt, PolylineEnt } from '../core/types';
+import { frameVectors, imageFrame } from '../core/image';
 import { evalExpr } from '../core/expr';
 import { evalParams } from '../core/params';
 import { instanceAngle, instanceEval, overrideValues } from '../core/parts';
@@ -62,6 +63,10 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
     partRef: [{ key: 'part', label: 'Part', choice: true }, { key: 'x', label: 'Base X' }, { key: 'y', label: 'Base Y' },
         { key: 'angle', label: 'Angle' }, { key: 'scale', label: 'Scale' }, { key: 'mirror', label: 'Mirrored' },
         { key: 'status', label: 'Status', readonly: true }],
+    image: [{ key: 'x', label: 'Origin X' }, { key: 'y', label: 'Origin Y' }, { key: 'width', label: 'Width' },
+        { key: 'height', label: 'Height' }, { key: 'angle', label: 'Angle' }, { key: 'opacity', label: 'Opacity %' },
+        { key: 'brightness', label: 'Brightness' }, { key: 'contrast', label: 'Contrast' }, { key: 'invert', label: 'Invert' },
+        { key: 'locked', label: 'Locked' }, { key: 'source', label: 'Source', readonly: true }],
 };
 
 // Override rows of a single selected instance: one per exposed parameter (empty = default).
@@ -174,6 +179,25 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 }
             }
         }
+        case 'image': {
+            const p = P(d, e.p), f = imageFrame(e);
+            switch (key) {
+                case 'x': return L(p.x);
+                case 'y': return L(p.y);
+                case 'width': return L(f.w);
+                case 'height': return L(f.h);
+                case 'angle': return fmtDegPlain(norm(f.angle), prec);
+                case 'opacity': return fmtNum(e.opacity * 100, 0);
+                case 'brightness': return fmtNum(e.brightness, 0);
+                case 'contrast': return fmtNum(e.contrast, 0);
+                case 'invert': return e.invert ? 'true' : 'false';
+                case 'locked': return e.locked ? 'true' : 'false';
+                default: {
+                    const r = d.image(e.image);
+                    return r ? r.name + ', ' + r.w + ' x ' + r.h + ' px, ' + (r.data === null ? 'linked' : 'embedded') : '?';
+                }
+            }
+        }
         case 'spline':
             switch (key) {
                 case 'degree': return String(e.degree);
@@ -260,6 +284,11 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
             if (f.key === 'mirror') {
                 fields.push({ key: 'mirror', label: f.label, kind: 'bool',
                     value: common(ents.map((e) => e.type === 'partRef' && e.mirror)) });
+                continue;
+            }
+            if (f.key === 'invert' || f.key === 'locked') {
+                const k = f.key;
+                fields.push({ key: k, label: f.label, kind: 'bool', value: common(ents.map((e) => e.type === 'image' && e[k])) });
                 continue;
             }
             if (f.key === 'closed') {
@@ -354,6 +383,10 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             setClosed(tx, e.id, raw === true || str === 'true');
             return;
         default: break;
+    }
+    if (e.type === 'image') {
+        applyImage(tx, d, e, key, raw, evalNum);
+        return;
     }
     if (e.type === 'partRef') {
         applyInstance(tx, d, e, key, str, raw, evalNum);
@@ -540,6 +573,36 @@ function applyInstance(tx: Tx, d: Drawing, e: Readonly<PartRefEnt>, key: string,
             if (!(v > 0)) throw new Error('Scale must be greater than zero');
             tx.updateEntity(e.id, { scale: v });
             return;
+    }
+    throw new Error('Field ' + key + ' cannot be edited');
+}
+
+function applyImage(tx: Tx, d: Drawing, e: Readonly<ImageEnt>, key: string, raw: string | boolean,
+    evalNum: (s: string) => number): void {
+    const str = typeof raw === 'string' ? raw : String(raw);
+    if (key === 'invert' || key === 'locked') {
+        tx.updateEntity(e.id, { [key]: raw === true || str === 'true' });
+        return;
+    }
+    const v = evalNum(str);
+    const p = P(d, e.p), f = imageFrame(e);
+    const frame = (w: number, h: number, a: number): void => {
+        if (!(w >= MIN_LENGTH && h >= MIN_LENGTH)) throw new Error('Size must be greater than zero');
+        tx.updateEntity(e.id, frameVectors(w, h, a, f.mirrored));
+    };
+    const pct = (lo: number, hi: number, what: string): number => {
+        if (!(v >= lo && v <= hi)) throw new Error(what + ' must be ' + lo + '..' + hi);
+        return v;
+    };
+    switch (key) {
+        case 'x': tx.movePoint(e.p, v, p.y); return;
+        case 'y': tx.movePoint(e.p, p.x, v); return;
+        case 'width': frame(v, f.h * v / (f.w || 1), f.angle); return; // Aspect ratio kept
+        case 'height': frame(f.w * v / (f.h || 1), v, f.angle); return;
+        case 'angle': frame(f.w, f.h, v * DEG); return;
+        case 'opacity': tx.updateEntity(e.id, { opacity: pct(0, 100, 'Opacity') / 100 }); return;
+        case 'brightness': tx.updateEntity(e.id, { brightness: pct(-100, 100, 'Brightness') }); return;
+        case 'contrast': tx.updateEntity(e.id, { contrast: pct(-100, 100, 'Contrast') }); return;
     }
     throw new Error('Field ' + key + ' cannot be edited');
 }

@@ -2,8 +2,9 @@
 // orientation, margins, line weights from layers / entities (true mm on paper at any
 // scale), optional dimensions (geometry and value labels in Helvetica). Arcs and
 // ellipses become cubic Beziers (PDF has no arcs). The drawing is clipped to the area
-// inside the margins. Own writer, no dependency. No DOM.
-// Images are not part of drawings yet (Phase 10): the option comes with them.
+// inside the margins. Optional images (Phase 10): image XObjects prepared by the app
+// (pixels compressed, or JPEG bytes as they are) drawn under the vector geometry. Own
+// writer, no dependency. No DOM.
 
 import { isDim } from '../../core/constraints';
 import { ellToCubics } from '../../core/curve';
@@ -27,6 +28,21 @@ export interface PdfOptions {
     fit?: boolean; // Fit to the page (default); false: 1:1
     dims?: { d: Drawing; values: ParamValues; precision: number } | null; // Draw the dimensions of d
     title?: string;
+    images?: PdfImage[]; // Drawn first, in this order
+}
+
+// An image ready for the PDF: 8-bit RGB pixels (FlateDecode: zlib-compressed; DCTDecode:
+// JPEG bytes), an optional 8-bit alpha mask (zlib-compressed), and its frame in drawing
+// mm (lower left corner o, edge vectors ax and ay).
+export interface PdfImage {
+    w: number;
+    h: number;
+    filter: 'FlateDecode' | 'DCTDecode';
+    data: Uint8Array;
+    alpha: Uint8Array | null;
+    o: Pt;
+    ax: Pt;
+    ay: Pt;
 }
 
 export interface PdfResult {
@@ -151,6 +167,11 @@ export function writePdf(g: ExportGeom, o: PdfOptions = {}): PdfResult {
     ops.push('q', num(m * PT) + ' ' + num(m * PT) + ' ' + num(aw * PT) + ' ' + num(ah * PT) + ' re W n');
     ops.push('1 J 1 j'); // Round caps and joins
     ops.push('q ' + num(k, 9) + ' 0 0 ' + num(k, 9) + ' ' + num(ox * PT, 6) + ' ' + num(oy * PT, 6) + ' cm');
+    // Images: the unit square of image space onto the frame.
+    (o.images ?? []).forEach((im, i) => {
+        ops.push('q ' + [im.ax.x, im.ax.y, im.ay.x, im.ay.y, im.o.x, im.o.y].map((v) => num(v, 9)).join(' ') + ' cm /Im' + (i + 1)
+            + ' Do Q');
+    });
     let color = '', width = -1;
     for (const it of g.items) {
         if (it.color !== color) {
@@ -196,31 +217,74 @@ export function writePdf(g: ExportGeom, o: PdfOptions = {}): PdfResult {
         ops.push('[] 0 d', ...labels);
     }
     ops.push('Q');
-    return { bytes: pdfFile(ops.join('\n'), PW * PT, PH * PT, o.title ?? 'Proper2D drawing'), scale: s, fits, page: [PW, PH], dims };
+    return { bytes: pdfFile(ops.join('\n'), PW * PT, PH * PT, o.title ?? 'Proper2D drawing', o.images ?? []), scale: s, fits,
+        page: [PW, PH], dims };
 }
 
-export function pdfFile(content: string, w: number, h: number, title: string): Uint8Array {
-    const objs = [
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + num(w) + ' ' + num(h) + '] /Contents 4 0 R '
-            + '/Resources << /Font << /F1 5 0 R >> >> >>',
-        '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream',
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-        '<< /Title ' + pdfString(title) + ' /Producer (Proper2D) >>',
+const latin1 = (s: string): Uint8Array => {
+    const b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255;
+    return b;
+};
+
+// A PDF object: dictionary text, and stream bytes for a stream object.
+interface PdfObj {
+    dict: string;
+    stream?: Uint8Array;
+}
+
+export function pdfFile(content: string, w: number, h: number, title: string, images: readonly PdfImage[] = []): Uint8Array {
+    // Objects 1..5 are fixed; then each image (and its mask); the info dictionary is last.
+    const objs: PdfObj[] = [
+        { dict: '<< /Type /Catalog /Pages 2 0 R >>' },
+        { dict: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+        { dict: '' }, // Page, below (needs the image object numbers)
+        { dict: '<< /Length ' + content.length + ' >>', stream: latin1(content) },
+        { dict: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>' },
     ];
-    let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+    const xo: string[] = [];
+    images.forEach((im, i) => {
+        let mask = '';
+        if (im.alpha) {
+            objs.push({ dict: '<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h
+                + ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' + im.alpha.length + ' >>',
+            stream: im.alpha });
+            mask = ' /SMask ' + objs.length + ' 0 R';
+        }
+        objs.push({ dict: '<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h
+            + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /' + im.filter + mask + ' /Length ' + im.data.length + ' >>',
+        stream: im.data });
+        xo.push('/Im' + (i + 1) + ' ' + objs.length + ' 0 R');
+    });
+    objs[2] = { dict: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + num(w) + ' ' + num(h) + '] /Contents 4 0 R '
+        + '/Resources << /Font << /F1 5 0 R >>' + (xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : '') + ' >> >>' };
+    objs.push({ dict: '<< /Title ' + pdfString(title) + ' /Producer (Proper2D) >>' });
+    const parts: Uint8Array[] = [latin1('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')];
+    let size = parts[0]?.length ?? 0;
+    const add = (b: Uint8Array): void => {
+        parts.push(b);
+        size += b.length;
+    };
     const offs: number[] = [];
     objs.forEach((o, i) => {
-        offs.push(out.length);
-        out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
+        offs.push(size);
+        add(latin1((i + 1) + ' 0 obj\n' + o.dict + (o.stream ? '\nstream\n' : '')));
+        if (o.stream) {
+            add(o.stream);
+            add(latin1('\nendstream'));
+        }
+        add(latin1('\nendobj\n'));
     });
-    const xref = out.length;
-    out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
-    for (const off of offs) out += String(off).padStart(10, '0') + ' 00000 n \n';
-    out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + objs.length + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
-    // Latin-1 bytes (all content is ASCII but the binary comment).
-    const bytes = new Uint8Array(out.length);
-    for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+    const xref = size;
+    let tail = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+    for (const off of offs) tail += String(off).padStart(10, '0') + ' 00000 n \n';
+    tail += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + objs.length + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+    add(latin1(tail));
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) {
+        bytes.set(p, at);
+        at += p.length;
+    }
     return bytes;
 }

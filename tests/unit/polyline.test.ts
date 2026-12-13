@@ -109,7 +109,7 @@ describe('polyline entity', () => {
         const e = poly(d, id);
         d.transact('c', (tx) => { tx.addConstraint({ type: 'hor', l: e.segs[0]?.id ?? 0 }); });
         const text = writeP2d(d);
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v2.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v3.schema.json', 'utf8')) as object;
         const validate = new Ajv2020({ allErrors: true }).compile(schema);
         expect(validate(JSON.parse(text))).toBe(true);
         const d2 = parseP2d(text);

@@ -59,7 +59,7 @@ describe('linetype scale', () => {
         const text = writeP2d(d);
         expect(text).toContain('"ltscale": 4}');
         expect(text).toContain('"linetype": "DASHED", "ltscale": 1.5');
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v2.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v3.schema.json', 'utf8')) as object;
         expect(new Ajv2020({ allErrors: true }).compile(schema)(JSON.parse(text))).toBe(true);
         const d2 = parseP2d(text);
         expect(d2.settings.ltscale).toBe(4);

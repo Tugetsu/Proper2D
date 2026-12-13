@@ -8,7 +8,7 @@ import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
 import type {
-    Color, Entity, FontRef, Group, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
+    Color, Entity, FontRef, Group, ImageRec, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
 } from '../../core/types';
 import { contentData } from '../../core/parts';
 import { checkNurbs } from '../../core/nurbs';
@@ -95,6 +95,7 @@ const GEO_KEYS: Record<string, readonly string[]> = {
     ellipse: ['c', 'm', 'ratio'], ellipseArc: ['c', 'm', 'ratio', 's', 'e'], spline: ['degree', 'poles', 'knots', 'weights', 'fit'],
     text: ['p', 'text', 'font', 'fontKind', 'height', 'angle', 'spacing', 'lineSpacing', 'halign', 'valign'],
     partRef: ['b', 'd', 'part', 'scale', 'mirror', 'overrides'],
+    image: ['p', 'image', 'ax', 'ay', 'opacity', 'brightness', 'contrast', 'invert'],
 };
 
 function oneOf<T extends string>(o: Obj, k: string, where: string, allowed: readonly T[]): T {
@@ -203,6 +204,20 @@ function readEntity(o: Obj, where: string): Entity {
                 ...attrs, type, b: id(o, 'b', where), d: id(o, 'd', where), part: id(o, 'part', where),
                 scale: positive(o, 'scale', where), mirror: bool(o, 'mirror', where), overrides: { ...ov as Record<string, string> },
             };
+        }
+        case 'image': {
+            const vec = (k: string): Pt => {
+                const v = o[k];
+                if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+                    fail(where, `"${k}" must be [x, y]`);
+                }
+                return { x: v[0] as number, y: v[1] as number };
+            };
+            const opacity = num(o, 'opacity', where), brightness = num(o, 'brightness', where), contrast = num(o, 'contrast', where);
+            if (!(opacity >= 0 && opacity <= 1)) fail(where, '"opacity" must be 0..1');
+            if (Math.abs(brightness) > 100 || Math.abs(contrast) > 100) fail(where, '"brightness" and "contrast" must be -100..100');
+            return { ...attrs, type, p: id(o, 'p', where), image: id(o, 'image', where), ax: vec('ax'), ay: vec('ay'), opacity,
+                brightness, contrast, invert: bool(o, 'invert', where) };
         }
         case 'text': {
             const text = str(o, 'text', where);
@@ -394,6 +409,20 @@ function readPart(o: Obj, where: string): Part {
     };
 }
 
+function readImage(o: Obj, where: string): ImageRec {
+    onlyKeys(o, ['id', 'name', 'mime', 'w', 'h', 'data', 'path'], where);
+    const w = num(o, 'w', where), h = num(o, 'h', where);
+    if (!(Number.isInteger(w) && w > 0 && Number.isInteger(h) && h > 0)) fail(where, '"w" and "h" must be positive integers');
+    const data = o['data'], path = o['path'];
+    if (data !== null && (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4 !== 0)) {
+        fail(where, '"data" must be null or base64 text');
+    }
+    if (path !== null && typeof path !== 'string') fail(where, '"path" must be null or a string');
+    if (data === null && (path === null || path === '')) fail(where, 'an image needs "data" or "path"');
+    return { id: id(o, 'id', where), name: str(o, 'name', where), mime: oneOf(o, 'mime', where, ['image/png', 'image/jpeg']),
+        w, h, data, path };
+}
+
 export function validate(f: RawFile): DrawingData {
     onlyKeys(f, ['format', 'version', 'units', 'part', 'settings', ...BODY_KEYS, 'parts', 'images'], 'file');
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
@@ -410,14 +439,14 @@ export function validate(f: RawFile): DrawingData {
 
     const body = readBody(f, '');
     const parts = arr(f, 'parts', 'file').map((o, i) => readPart(o, `parts[${i}]`));
-    if (arr(f, 'images', 'file').length > 0) fail('file', '"images" is not supported in this version yet');
+    const images = arr(f, 'images', 'file').map((o, i) => readImage(o, `images[${i}]`));
     const seen = new Set<number>([...body.layers, ...body.points, ...body.entities, ...body.constraints, ...body.groups]
         .map((r) => r.id));
-    for (const p of parts) {
+    for (const p of [...parts, ...images]) {
         if (seen.has(p.id)) fail('file', `duplicate id ${p.id}`);
         seen.add(p.id);
     }
-    const data = { settings, ...body, parts };
+    const data = { settings, ...body, parts, images };
     let d: Drawing;
     try {
         d = new Drawing(data); // Integrity check (references, layer 0, names, part cycles)

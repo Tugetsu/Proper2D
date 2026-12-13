@@ -123,6 +123,7 @@ export class PartCommands {
         const keep = r.values['keep'] === 'instance';
         const made = { part: 0, dropped: 0 };
         const ok = this.ed.runChange('Create part', (tx) => {
+            if ([...ids].some((id) => d.entity(id)?.type === 'image')) throw new Error('Images cannot be part of a part');
             const res = contentFromSelection(d, ids, base);
             const part = tx.addPart({ name, description: '', category: normCategory(r.values['category'] ?? ''), tags: [],
                 exposed: [], content: res.content, source: null });

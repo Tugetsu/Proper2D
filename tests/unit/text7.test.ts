@@ -218,7 +218,7 @@ describe('text tools and file', () => {
         const id = addText(d, { x: 1, y: 2 }, { text: 'A\nB', angle: 0.5, spacing: 0.25, halign: 'right', valign: 'middle' });
         d.transact('f', (tx) => { tx.setSettings({ fonts: [{ name: 'My Font', kind: 'single', source: 'file', path: 'C:/f/my.svg' }] }); });
         const text = writeP2d(d);
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v2.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v3.schema.json', 'utf8')) as object;
         const validate = new Ajv2020({ allErrors: true }).compile(schema);
         expect(validate(JSON.parse(text)), JSON.stringify(validate.errors)).toBe(true);
         const d2 = parseP2d(text);

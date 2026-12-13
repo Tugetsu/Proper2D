@@ -35,7 +35,8 @@ function endPointsOf(e: Readonly<Entity>): Id[] {
         case 'ellipseArc': return [e.s, e.e];
         case 'spline': return e.poles.length ? [e.poles[0] ?? 0, e.poles[e.poles.length - 1] ?? 0] : [];
         case 'text': return [];
-        case 'partRef': return [];
+        case 'partRef':
+        case 'image': return [];
     }
 }
 

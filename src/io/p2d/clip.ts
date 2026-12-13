@@ -25,6 +25,8 @@ export function clipText(d: Drawing, ids: Iterable<Id>, ref: Pt): string {
         settings: { ...data.settings, currentLayer: d.layer0().id }, layers: content.layers, params: content.params,
         points: content.points, entities: content.entities, constraints: content.constraints, groups: content.groups,
         parts: [...parts.values()],
+        images: d.usedImages().filter((m) => content.entities.some((e) => e.type === 'image' && e.image === m.id))
+            .map((m) => structuredClone(m)),
     });
     return writeP2d(out);
 }

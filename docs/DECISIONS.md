@@ -558,14 +558,45 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-13 - Phase 8 explode fix - exploding an instance with a polyline that has arc
   or Bezier segments kept the part's point ids for arc centers and handles (found by the
   Phase 9 block import tests); fixed - Claude, Phase 9.
+- 2026-12-13 - Auto trace engine - own TypeScript port of upstream Potrace 1.16
+  (GPL-2.0-or-later, compatible) run in a Web Worker, instead of a WASM package: the npm
+  Potrace WASM packages say only "GPL-2.0" and return SVG text. SPEC 12 changed from
+  "Potrace (WASM)" accordingly - owner.
+- 2026-12-13 - Linked images - only the desktop app offers Embed or Link (the path is
+  stored and the image read again on open; a missing file shows a placeholder); the
+  browser always embeds - owner.
+- 2026-12-13 - Images layer - the insert dialog has "Layer: current / Images"; the last
+  choice is remembered by the app (browser storage), not in the drawing; it moves to the
+  preferences in Phase 12 - owner.
+- 2026-12-13 - Image model - an image is a corner point plus two edge vectors (width and
+  height edges), so move, rotate, scale, mirror and skew map it exactly; the pixel data
+  lives in a drawing-level images table shared by copies, and only data still used is
+  saved. Images cannot go into parts; DXF export leaves them out (reported as skipped)
+  - Claude, Phase 10.
+- 2026-12-13 - Image size - placed at the resolution in the file header (PNG pHYs, JPEG
+  JFIF, BMP), else 96 dpi; Ctrl+V pastes at that size without a dialog. PNG and JPEG
+  are stored as they are; BMP and WebP are converted to PNG. Only PNG and JPEG can be
+  linked - Claude, Phase 10.
+- 2026-12-13 - Image picking and display - a click inside an image picks it, with the
+  lowest priority (geometry over it wins); the frame is drawn only when the image is
+  selected or under the cursor; a locked image cannot be picked. Snapping never uses
+  images (also not their corners) - Claude, Phase 10.
+- 2026-12-13 - Manual tracing - Image > Set up manual tracing locks the selected images
+  and sets them to at most 50 % opacity; Image > Unlock images unlocks all and selects
+  them - Claude, Phase 10.
+- 2026-12-13 - Auto trace input - traces the raw pixels (transparent counts as white),
+  not the display adjustments; threshold "auto" uses Otsu's method. Arcs are fitted to
+  Bezier pieces within 0.25 px (world size). The dialog sits at the right edge so the
+  preview stays visible - Claude, Phase 10.
+- 2026-12-13 - Images in PDF / PNG export - included by default ("Images: Include"), the
+  option shown only when the drawing has images. In PDF an unadjusted, opaque JPEG is
+  embedded as it is; other images as zlib RGB with an alpha mask - Claude, Phase 10.
 
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json
   says GPL-3.0 (no license file in the package), upstream LibreDWG is GPL-3.0-or-later;
   compatible (see THIRD_PARTY.md). Check again when updating the package.
-- Potrace WASM packages (e.g. `esm-potrace-wasm`) state GPL-2.0. Confirm "or later"
-  wording; if the package is GPL-2.0-only, build Potrace from upstream source instead.
 - Icons: confirm the license of every imported icon file (FreeCAD source icons are
   LGPL-2.1-or-later; FreeCAD/Assets repository is CC-BY-SA-4.0; QCAD CE icons are
   CC-BY-3.0 per its LICENSE.txt, checked 2026-12-11, so not used).
