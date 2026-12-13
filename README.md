@@ -1,2 +1,161 @@
 # Proper2D
-Proper2D is 2d cad software with constraints
+
+Proper2D is 2D CAD software with constraints, made for drawing laser and CNC parts.
+It combines QCAD-style precise drafting with a parametric constraint solver (FreeCAD's
+PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
+app for Windows 11 and Linux.
+
+Status: early development (version 0.0.1). Phases 0 to 10 of the
+[roadmap](docs/ROADMAP.md) are done; Phases 11 (boolean operations, info tools) and 12
+(preferences, user guide, polish) are still to come. There are no released installers
+yet; build them yourself as described below.
+
+## Features
+
+- **Drafting:** lines, arcs, circles, ellipses, splines, Bezier curves, polylines,
+  rectangles, polygons, text (outline and single-line fonts) and dimensions; snaps,
+  coordinate entry and a command line with QCAD two-letter codes (for example `LI` for
+  a line).
+- **Constraints:** horizontal, vertical, parallel, perpendicular, tangent, equal,
+  midpoint, symmetric, fix, distances, radius, diameter and angle; driving dimensions
+  and a named parameter table with expressions.
+- **Object handling:** a selection box with scale and rotate handles; numeric position,
+  size and angle fields; groups, align, distribute and arrays.
+- **Modify tools:** trim, extend, offset, fillet, chamfer, divide, break, stretch and
+  more.
+- **Parts and library:** reusable parts with exposed parameters, stored in a library.
+- **Import:** DXF, DWG, SVG, PDF (vectors) and bitmaps (PNG, JPEG, BMP, WebP), also
+  from the clipboard.
+- **Export:** DXF (R12 or R2000), SVG, PDF and PNG.
+- **Bitmaps:** placing, scaling and adjusting images; manual tracing over a locked,
+  faded image; and auto trace to closed polylines (Potrace algorithm, run in the
+  background).
+- **File format:** its own readable text format, `.p2d`, which stores geometry,
+  constraints, parameters and images (see [docs/FILEFORMAT.md](docs/FILEFORMAT.md)).
+
+## Get the source
+
+You need [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 20.19 or
+newer (Node.js 24 is what the automated build uses).
+
+```
+git clone https://github.com/Tugetsu/Proper2D.git
+cd Proper2D
+npm ci
+```
+
+`npm ci` installs the exact package versions from `package-lock.json`.
+
+## Run in the browser
+
+```
+npm run dev
+```
+
+Open http://localhost:5173 in Chrome, Edge or Firefox. In Chrome and Edge, Save writes
+back to the file you opened. Other browsers save by downloading a file.
+
+### Build a static web version
+
+```
+npm run build
+npm run preview
+```
+
+`npm run build` writes a static site to `dist/`, and `npm run preview` serves it at
+http://localhost:4173. To host it, copy `dist/` to any static web server. Saving in
+place needs HTTPS (or localhost), and the server must send `.wasm` files as
+`application/wasm`.
+
+## Desktop app (Windows and Linux)
+
+The desktop app is the same program in a [Tauri 2](https://tauri.app/) window. On top
+of the browser version it adds:
+
+- native Open and Save dialogs, with real file paths;
+- a list of recent files;
+- `.p2d` file association, and opening a file given on the command line;
+- the Ctrl+N, Ctrl+W and Ctrl+T shortcuts, which browsers keep for themselves;
+- linked images.
+
+### Build the installers on your own PC
+
+Install the build tools first:
+
+- **Windows 11:**
+  - [Rust](https://rustup.rs/) (stable, 1.77 or newer).
+  - Microsoft C++ Build Tools, with the "Desktop development with C++" workload.
+  - WebView2 is already part of Windows 11.
+- **Linux (Debian or Ubuntu):** [Rust](https://rustup.rs/), then:
+
+  ```
+  sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+  ```
+
+  For other distributions, see the
+  [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+Then build, in the project folder:
+
+```
+npm run desktop:build
+```
+
+The installers are written to subfolders of `src-tauri/target/release/bundle/`:
+
+| System | Subfolder and file | Install |
+|---|---|---|
+| Windows | `nsis/` setup `.exe` or `msi/` `.msi` | Run either one |
+| Debian / Ubuntu | `deb/` `.deb` | `sudo apt install ./<file>.deb` |
+| Fedora / RHEL | `rpm/` `.rpm` | `sudo dnf install ./<file>.rpm` |
+| Any Linux | `appimage/` `.AppImage` | `chmod +x <file>.AppImage`, then run it |
+
+To try the desktop app without installing it, run `npm run desktop:dev`.
+
+### Build the installers on GitHub
+
+The workflow [desktop](.github/workflows/desktop.yml) builds the Windows and Linux
+installers on GitHub. It runs when you push a tag that starts with `v`, for example
+`v0.1.0`. You can also start it by hand: open the **Actions** tab, choose **desktop**,
+then **Run workflow**. The installers are attached to the run as downloadable files.
+
+### Where the app keeps its data
+
+The recent-files list and the recovery copy of unsaved work are stored here:
+
+- Windows: `%APPDATA%\io.github.tugetsu.proper2d\`
+- Linux: `~/.local/share/io.github.tugetsu.proper2d/`
+
+Uninstalling leaves this folder in place.
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run lint` | ESLint and TypeScript type check |
+| `npm run check:ascii` | Checks that sources, tests and docs are ASCII only |
+| `npm run test` | Unit tests (Vitest) |
+| `npm run test:e2e` | Browser tests (Playwright); run `npx playwright install chromium` once first |
+| `npm run test:rust` | Tests of the desktop shell (Rust, needs Rust installed) |
+| `npm run ci` | Lint, ASCII check, unit tests and browser tests, stopping at the first failure |
+
+Some unit tests check DXF output with [ezdxf](https://github.com/mozman/ezdxf). Those
+need Python 3 and `pip install ezdxf==1.4.5`.
+
+The GitHub workflow [ci](.github/workflows/ci.yml) runs `npm run ci` on every push.
+
+Project documents:
+
+- [docs/SPEC.md](docs/SPEC.md): what the program should do.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the phases and their acceptance criteria.
+- [docs/DECISIONS.md](docs/DECISIONS.md): design decisions and their reasons.
+- [docs/FILEFORMAT.md](docs/FILEFORMAT.md): the `.p2d` file format.
+- [docs/TESTING-desktop.md](docs/TESTING-desktop.md): the manual checklist for the
+  desktop app.
+
+## License
+
+Proper2D is free software under the [GNU General Public License v3.0 or later](LICENSE)
+(GPL-3.0-or-later). Third-party components and their licenses are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md). They include PlaneGCS, LibreDWG, pdf.js and a
+TypeScript port of Potrace 1.16 (GPL-2.0-or-later).
