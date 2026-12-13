@@ -112,7 +112,28 @@ export interface SplineEnt extends Attrs {
     fit: Pt[] | null;
 }
 
-export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt;
+// Text (SPEC 4.1 / 4.2): insert point p (solver point); height is the cap height in mm;
+// angle in radians; spacing is extra letter spacing in mm; lineSpacing a factor of the
+// font's line height. Lines are separated by '\n'. The font is stored by name with its
+// kind; a missing font is drawn with the fallback of that kind and flagged.
+export type TextHAlign = 'left' | 'center' | 'right';
+export type TextVAlign = 'baseline' | 'middle' | 'top';
+export interface TextEnt extends Attrs {
+    id: Id;
+    type: 'text';
+    p: Id;
+    text: string;
+    font: string;
+    fontKind: 'outline' | 'single';
+    height: number;
+    angle: number;
+    spacing: number;
+    lineSpacing: number;
+    halign: TextHAlign;
+    valign: TextVAlign;
+}
+
+export type Entity = PointEnt | LineEnt | ArcEnt | CircleEnt | PolylineEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt;
 export type EntityType = Entity['type'];
 
 export interface Layer {
@@ -147,6 +168,16 @@ export interface Settings {
     grid: number; // Fixed grid spacing in mm; 0 = adaptive
     currentLayer: Id;
     ltscale: number; // Drawing linetype scale (DXF $LTSCALE), > 0
+    fonts: FontRef[]; // Fonts loaded from files or the system (bundled fonts are not listed)
+}
+
+// Reference to a font that is not bundled (SPEC 4.2): loaded again from `path` when the
+// drawing is opened (desktop), else the user is asked to load it.
+export interface FontRef {
+    name: string;
+    kind: 'outline' | 'single';
+    source: 'file' | 'system';
+    path: string; // File path or system font name
 }
 
 export const DEFAULT_ATTRS: Omit<Attrs, 'layer'> = {
@@ -168,6 +199,7 @@ export const ENTITY_POINT_KEYS: Readonly<Record<EntityType, readonly string[]>> 
     ellipse: ['c', 'm'],
     ellipseArc: ['c', 'm', 's', 'e'],
     spline: [], // Poles are a list
+    text: ['p'],
 };
 
 export function entityPointIds(e: Entity): Id[] {
@@ -187,6 +219,7 @@ export function entityPointIds(e: Entity): Id[] {
         case 'ellipse': return [e.c, e.m];
         case 'ellipseArc': return [e.c, e.m, e.s, e.e];
         case 'spline': return [...e.poles];
+        case 'text': return [e.p];
     }
 }
 
@@ -205,6 +238,7 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'ellipse': return { ...e, c: m(e.c), m: m(e.m) };
         case 'ellipseArc': return { ...e, c: m(e.c), m: m(e.m), s: m(e.s), e: m(e.e) };
         case 'spline': return { ...e, poles: e.poles.map(m) };
+        case 'text': return { ...e, p: m(e.p) };
     }
 }
 
@@ -236,4 +270,4 @@ export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt |
 const BEZIER_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1];
 
 // Geometric elements: entities, with polylines replaced by their segment views.
-export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt;
+export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt;

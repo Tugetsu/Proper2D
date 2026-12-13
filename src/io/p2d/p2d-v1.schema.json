@@ -52,6 +52,40 @@
                 "ltscale": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                },
+                "fonts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                            "name",
+                            "kind",
+                            "source",
+                            "path"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "kind": {
+                                "enum": [
+                                    "outline",
+                                    "single"
+                                ]
+                            },
+                            "source": {
+                                "enum": [
+                                    "file",
+                                    "system"
+                                ]
+                            },
+                            "path": {
+                                "type": "string"
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -704,6 +738,94 @@
                             "knots",
                             "weights",
                             "fit",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "p",
+                        "text",
+                        "font",
+                        "fontKind",
+                        "height",
+                        "angle",
+                        "spacing",
+                        "lineSpacing",
+                        "halign",
+                        "valign"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "text"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "text": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "font": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "fontKind": {
+                            "enum": [
+                                "outline",
+                                "single"
+                            ]
+                        },
+                        "height": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "angle": {
+                            "type": "number"
+                        },
+                        "spacing": {
+                            "type": "number"
+                        },
+                        "lineSpacing": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "halign": {
+                            "enum": [
+                                "left",
+                                "center",
+                                "right"
+                            ]
+                        },
+                        "valign": {
+                            "enum": [
+                                "baseline",
+                                "middle",
+                                "top"
+                            ]
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p",
+                            "text",
+                            "font",
+                            "fontKind",
+                            "height",
+                            "angle",
+                            "spacing",
+                            "lineSpacing",
+                            "halign",
+                            "valign",
                             "color",
                             "linetype",
                             "lineweight",

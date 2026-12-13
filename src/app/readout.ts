@@ -8,6 +8,7 @@ import { dist } from '../core/geom';
 import { lineAngle } from '../core/entities';
 import { nearestSeg, polyArea, polyLength } from '../core/poly';
 import { segView, type Entity, type Pt } from '../core/types';
+import { textFont } from '../core/text';
 import { fmtDeg, fmtNum } from './format';
 
 // `at`: cursor position; for a polyline it picks the segment shown.
@@ -36,6 +37,11 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
                 'Length: ' + L(curveLength(g))];
         }
         case 'spline': return ['Length: ' + L(nurbsLength(splineNurbs(d, e)))];
+        case 'text': {
+            const f = textFont(e);
+            return ['Text: ' + (e.text.split('\n')[0] ?? ''), 'Height: ' + L(e.height),
+                'Font: ' + e.font + (f.missing ? ' (missing)' : '')];
+        }
         case 'polyline': {
             const i = at ? nearestSeg(d, e, at) : 0;
             const seg = entityReadout(d, segView(e, i), precision);

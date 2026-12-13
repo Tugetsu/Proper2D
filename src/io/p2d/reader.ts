@@ -7,7 +7,9 @@ import { linetypeDef } from '../../core/linetypes';
 import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
-import type { Color, Entity, Group, Layer, Lineweight, Param, PolySeg, Pt, SolverPoint, SplineEnt } from '../../core/types';
+import type {
+    Color, Entity, FontRef, Group, Layer, Lineweight, Param, PolySeg, Pt, SolverPoint, SplineEnt,
+} from '../../core/types';
 import { checkNurbs } from '../../core/nurbs';
 import { migrate, type RawFile } from './migrations';
 import { P2D_FORMAT, P2D_VERSION } from './writer';
@@ -90,7 +92,22 @@ const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'ltscale', 'construction',
 const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
     ellipse: ['c', 'm', 'ratio'], ellipseArc: ['c', 'm', 'ratio', 's', 'e'], spline: ['degree', 'poles', 'knots', 'weights', 'fit'],
+    text: ['p', 'text', 'font', 'fontKind', 'height', 'angle', 'spacing', 'lineSpacing', 'halign', 'valign'],
 };
+
+function oneOf<T extends string>(o: Obj, k: string, where: string, allowed: readonly T[]): T {
+    const v = str(o, k, where);
+    if (!(allowed as readonly string[]).includes(v)) fail(where, `"${k}" must be one of ${allowed.join(', ')}`);
+    return v as T;
+}
+
+function readFontRef(o: Obj, where: string): FontRef {
+    onlyKeys(o, ['name', 'kind', 'source', 'path'], where);
+    const name = str(o, 'name', where);
+    if (name.trim() === '') fail(where, '"name" must not be empty');
+    return { name, kind: oneOf(o, 'kind', where, ['outline', 'single']), source: oneOf(o, 'source', where, ['file', 'system']),
+        path: str(o, 'path', where) };
+}
 
 function readSegs(o: Obj, where: string): PolySeg[] {
     return arr(o, 'segs', where).map((g, i) => {
@@ -175,6 +192,18 @@ function readEntity(o: Obj, where: string): Entity {
             return { ...base, type, s: id(o, 's', where), e: id(o, 'e', where) };
         }
         case 'spline': return readSpline(o, where, attrs);
+        case 'text': {
+            const text = str(o, 'text', where);
+            if (text.trim() === '') fail(where, '"text" must not be empty');
+            const font = str(o, 'font', where);
+            if (font.trim() === '') fail(where, '"font" must not be empty');
+            return {
+                ...attrs, type, p: id(o, 'p', where), text, font, fontKind: oneOf(o, 'fontKind', where, ['outline', 'single']),
+                height: positive(o, 'height', where), angle: num(o, 'angle', where), spacing: num(o, 'spacing', where),
+                lineSpacing: positive(o, 'lineSpacing', where), halign: oneOf(o, 'halign', where, ['left', 'center', 'right']),
+                valign: oneOf(o, 'valign', where, ['baseline', 'middle', 'top']),
+            };
+        }
         default: {
             const r = num(o, 'r', where);
             if (!(r > 0)) fail(where, '"r" must be > 0');
@@ -275,13 +304,14 @@ export function validate(f: RawFile): DrawingData {
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
-    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale'], 'settings');
+    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale', 'fonts'], 'settings');
     const precision = num(so, 'precision', 'settings');
     if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
     const grid = num(so, 'grid', 'settings');
     if (grid < 0) fail('settings', '"grid" must be >= 0');
     const ltscale = 'ltscale' in so ? positive(so, 'ltscale', 'settings') : 1;
-    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale };
+    const fonts = 'fonts' in so ? arr(so, 'fonts', 'settings').map((o, i) => readFontRef(o, `settings.fonts[${i}]`)) : [];
+    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts };
 
     const layers = arr(f, 'layers', 'file').map((o, i) => readLayer(o, `layers[${i}]`));
     const params: Param[] = arr(f, 'params', 'file').map((o, i) => {

@@ -68,6 +68,66 @@ fn recovery_clear(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn read_bytes(path: String) -> Result<tauri::ipc::Response, String> {
+    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("{}: {}", path, e))
+}
+
+// Font folders of the operating system (SPEC 4.2: system font list on the desktop).
+fn font_dirs() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if cfg!(windows) {
+        let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        v.push(PathBuf::from(win).join("Fonts"));
+        if let Ok(l) = std::env::var("LOCALAPPDATA") {
+            v.push(PathBuf::from(l).join("Microsoft").join("Windows").join("Fonts"));
+        }
+    } else if cfg!(target_os = "macos") {
+        v.push(PathBuf::from("/System/Library/Fonts"));
+        v.push(PathBuf::from("/Library/Fonts"));
+        if let Ok(h) = std::env::var("HOME") {
+            v.push(PathBuf::from(h).join("Library").join("Fonts"));
+        }
+    } else {
+        v.push(PathBuf::from("/usr/share/fonts"));
+        v.push(PathBuf::from("/usr/local/share/fonts"));
+        if let Ok(h) = std::env::var("HOME") {
+            v.push(PathBuf::from(&h).join(".local").join("share").join("fonts"));
+            v.push(PathBuf::from(h).join(".fonts"));
+        }
+    }
+    v
+}
+
+fn collect_fonts(dir: &Path, depth: u32, out: &mut Vec<String>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for ent in rd.flatten() {
+        let p = ent.path();
+        if p.is_dir() {
+            if depth < 4 {
+                collect_fonts(&p, depth + 1, out);
+            }
+            continue;
+        }
+        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if ext == "ttf" || ext == "otf" {
+            out.push(p.to_string_lossy().to_string());
+        }
+    }
+}
+
+// TTF / OTF files in the system font folders, sorted.
+#[tauri::command]
+fn system_fonts() -> Vec<String> {
+    let mut out = Vec::new();
+    for d in font_dirs() {
+        collect_fonts(&d, 0, &mut out);
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 // First command-line argument that is an existing file (file association: the OS
 // passes the double-clicked file).
 #[tauri::command]
@@ -102,6 +162,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             read_text,
+            read_bytes,
+            system_fonts,
             write_text,
             recent_get,
             recent_set,
@@ -114,4 +176,40 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Proper2D");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The font scan finds TTF / OTF files in sub-folders (any case), nothing else.
+    #[test]
+    fn collect_fonts_finds_ttf_and_otf() {
+        let dir = std::env::temp_dir().join(format!("p2d-fonts-{}", std::process::id()));
+        let sub = dir.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        for f in ["a.ttf", "b.TXT", "c.OTF"] {
+            fs::write(dir.join(f), b"x").unwrap();
+        }
+        fs::write(sub.join("d.ttf"), b"x").unwrap();
+        let mut out = Vec::new();
+        collect_fonts(&dir, 0, &mut out);
+        out.sort();
+        let names: Vec<String> = out
+            .iter()
+            .map(|p| Path::new(p).file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(names.len(), 3);
+        assert!(names.contains(&"a.ttf".to_string()));
+        assert!(names.contains(&"c.OTF".to_string()));
+        assert!(names.contains(&"d.ttf".to_string()));
+    }
+
+    // This machine's font folders exist and hold fonts (Windows, macOS, Linux desktops).
+    #[test]
+    fn system_fonts_lists_fonts() {
+        assert!(!font_dirs().is_empty());
+        assert!(system_fonts().iter().any(|p| p.to_lowercase().ends_with(".ttf") || p.to_lowercase().ends_with(".otf")));
+    }
 }

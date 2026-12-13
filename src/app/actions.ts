@@ -3,15 +3,18 @@
 // commands so menus, toolbar, keys and the command line share them.
 
 import { Drawing } from '../core/drawing';
-import type { Id } from '../core/types';
+import type { TextFont } from '../core/fonts';
+import type { FontRef, Id } from '../core/types';
 import { UNIT_CHOICES } from '../io/dxf/common';
 import { DxfError, importDxf, parseDxf, reportText } from '../io/dxf/reader';
 import { writeDxfR12 } from '../io/dxf/writer';
 import { P2dError, parseP2d } from '../io/p2d/reader';
 import { writeP2d } from '../io/p2d/writer';
+import { textDefaults } from '../tools/text';
 import { ask } from '../ui/dialog';
 import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
+import { listSystemFonts, loadSystemFont, loadUserFont, systemFontsAvailable } from './fontLoader';
 import { DXF_KIND, P2D_KIND, type FileRef, type Platform } from './platform';
 
 export class Actions {
@@ -49,6 +52,8 @@ export class Actions {
         add('ye', 'Rename current layer', () => { this.ed.message('Rename the layer in the layer list (double-click its name)'); });
         add('yr', 'Delete current layer', () => { later(this.deleteLayer(this.ed.drawing.settings.currentLayer)); });
         add('snapradius', 'Snap radius', () => { later(this.snapRadius()); });
+        add('lf', 'Load font file', () => { later(this.loadFontFile()); });
+        add('fy', 'Load system font', () => { later(this.loadSystemFontDialog()); });
         add('help', 'Command codes', () => {
             const codes = [...this.ed.commands.values()].filter((c) => /^[a-z][a-z0-9]$/.test(c.id))
                 .map((c) => c.id.toUpperCase() + ' ' + c.label);
@@ -58,6 +63,43 @@ export class Actions {
             void ask({ title: 'About Proper2D', text: 'Proper2D - parametric 2D CAD. License: GPL-3.0-or-later.',
                 buttons: [{ id: 'ok', label: 'OK' }], cancel: 'ok' });
         });
+    }
+
+    // Remember a loaded font in the drawing (SPEC 4.2: font references) and make it the
+    // font of the text tools.
+    private useFont(f: TextFont, ref: FontRef): void {
+        const refs = this.ed.drawing.settings.fonts.filter((r) => r.name !== f.name);
+        this.ed.drawing.transact('Load font', (tx) => { tx.setSettings({ fonts: [...refs, ref] }); });
+        textDefaults.font = f.name;
+        textDefaults.fontKind = f.kind;
+        this.ed.message('Loaded font "' + f.name + '" (' + (f.kind === 'single' ? 'single-line' : 'outline') + ')');
+        this.ed.checkFonts();
+    }
+
+    async loadFontFile(): Promise<void> {
+        const r = await this.platform.openBytes('Fonts', ['ttf', 'otf', 'svg', 'jhf']);
+        if (!r) return;
+        const f = await loadUserFont(r.ref.name, r.bytes);
+        this.useFont(f, { name: f.name, kind: f.kind, source: 'file', path: r.ref.path ?? r.ref.name });
+    }
+
+    async loadSystemFontDialog(): Promise<void> {
+        if (!systemFontsAvailable()) {
+            this.ed.message('This browser cannot list system fonts; load a font file (LF) instead', 'error');
+            return;
+        }
+        const list = await listSystemFonts();
+        if (!list.length) {
+            this.ed.message('No system fonts found', 'error');
+            return;
+        }
+        const r = await ask({ title: 'System font', text: 'Font to load (' + list.length + ' found).',
+            field: { label: 'Font', value: list[0]?.path ?? '', options: list.map((f) => ({ id: f.path, label: f.name })) },
+            buttons: [{ id: 'ok', label: 'Load' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+        const sf = list.find((f) => f.path === r.value);
+        if (r.button !== 'ok' || !sf) return;
+        const f = await loadSystemFont(sf);
+        this.useFont(f, { name: f.name, kind: f.kind, source: this.platform.desktop ? 'file' : 'system', path: sf.path });
     }
 
     private fail(e: unknown): void {
@@ -250,12 +292,24 @@ export class Actions {
     }
 
     async exportDxf(): Promise<void> {
-        const r = writeDxfR12(this.ed.drawing);
+        let textAsCurves = false;
+        if ([...this.ed.drawing.entities()].some((e) => e.type === 'text')) {
+            const q = await ask({ title: 'Export DXF', text: 'How should texts be written?',
+                field: { label: 'Text', value: 'text', options: [{ id: 'text', label: 'TEXT entities (font by name)' },
+                    { id: 'curves', label: 'Curves (polylines, look the same everywhere)' }] },
+                buttons: [{ id: 'ok', label: 'Export' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+            if (q.button !== 'ok') return;
+            textAsCurves = q.value === 'curves';
+        }
+        const r = writeDxfR12(this.ed.drawing, { textAsCurves });
         const name = this.ed.fileName.replace(/\.p2d$/i, '') + '.dxf';
         const ref = await this.platform.save(DXF_KIND, name, r.text, null, true);
         if (!ref) return;
+        const unsup = [...r.unsupported].map(([k, n]) => n + ' ' + k + (n > 1 ? 's' : ''));
         this.ed.message('Exported ' + ref.name + ': ' + r.entities + ' entities'
-            + (r.skipped ? ', skipped ' + r.skipped + ' (construction, hidden or non-exportable layers)' : ''));
+            + (r.skipped ? ', skipped ' + r.skipped + ' (construction, hidden or non-exportable layers)' : '')
+            + (unsup.length ? '; not in DXF R12 (comes with the R2000 export): ' + unsup.join(', ') : ''),
+        unsup.length ? 'warn' : 'info');
         this.ed.changed();
     }
 

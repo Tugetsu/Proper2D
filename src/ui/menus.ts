@@ -164,7 +164,12 @@ export const MENUS: Menu[] = [
         { label: 'Remove fit point', cmd: 'nr', phase: 7 },
         { label: 'Simplify spline', cmd: 'np', phase: 7 },
         { label: 'Bezier pen', cmd: 'bp', phase: 7 },
-        { label: 'Text', phase: 7 },
+        'sep',
+        { label: 'Text', cmd: 'te', phase: 7 },
+        { label: 'Edit text', cmd: 'mt', phase: 7 },
+        { label: 'Text to curves (explode)', cmd: 'xp', phase: 7 },
+        { label: 'Load font file', cmd: 'lf', phase: 7 },
+        { label: 'Load system font', cmd: 'fy', phase: 7 },
     ] },
     { label: 'Constrain', items: [
         { label: 'Coincident', cmd: 'kc', phase: 2 }, { label: 'Point on object', cmd: 'ko', phase: 2 },

@@ -406,6 +406,35 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-13 - Tool codes without a QCAD equivalent - BP Bezier pen, KG smooth joint. EP
   takes a typed number at the third step as the ratio (QCAD); a point gives the other
   radius - Claude, Phase 7.
+- 2026-12-13 - DXF R12 export of ellipses, splines and polylines with Bezier segments (R12
+  has no ELLIPSE / SPLINE) - skipped and reported in the export message until the R2000
+  writer (Phase 9) writes them natively - owner.
+- 2026-12-13 - DXF export of text - one R12 TEXT per line (height, angle, alignment, a
+  STYLE per font) by default; an export option writes texts as curves instead (open /
+  closed 2D POLYLINEs; R12 has no curves, so glyph Bezier pieces are flattened to lines
+  within 0.01 mm) - owner (TEXT default), Claude (flattening, forced by R12).
+- 2026-12-13 - DXF import of TEXT / MTEXT fonts - the STYLE font file names the font:
+  SHX fonts with a Hershey counterpart (txt, simplex, romans, romand, romant, scripts,
+  scriptc, italic, gothice, gothicg, gothici, greeks, greekc, cyrillic) map to the
+  bundled Hershey fonts; other SHX files are single-line, TTF / OTF outline, both kept by
+  name (missing fonts show the fallback, flagged). MTEXT formatting codes are dropped
+  (plain text, \P line breaks kept); TEXT "aligned" / "fit" import as left aligned with
+  a warning. A SPLINE with control points imports exactly (unclamped / periodic knots
+  are clamped by knot insertion, same curve); a SPLINE with fit points only is
+  interpolated with Proper2D's own method, which passes through the fit points but can
+  differ from AutoCAD's curve between them - Claude, Phase 7.
+- 2026-12-13 - Mirroring a text keeps it readable: the text's up direction follows the
+  map and the glyphs are not mirrored; non-uniform scale changes the height by
+  sqrt(|det|) - Claude, Phase 7.
+- 2026-12-13 - Text in the solver - only its insert point is a solver point (constraints
+  attach there); a text snaps by its insert point and is picked inside its box. Convert
+  to curves (XP, like QCAD explode) gives polylines with line and cubic segments -
+  Claude, Phase 7.
+- 2026-12-13 - Font codes and storage - LF loads a font file, FY a system font; loaded
+  fonts are stored in the drawing settings as references (name, kind, file / system,
+  path) and loaded again on open (desktop: from the path; browser: system fonts only,
+  else reported missing). Text height is the cap height; a line break is typed as \n
+  in one-line fields - Claude, Phase 7.
 
 ## To verify before use
 

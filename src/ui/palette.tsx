@@ -21,7 +21,7 @@ export const CATEGORIES: Category[] = [
     { id: 'polyline', label: 'Polyline', tools: ['py', 'oc', 'og', 'xp', 'oa', 'op', 'od', 'ob', 'ot', 'or', 'ox',
         'arclines', 'os', 'oe', 'oj', 'rv'] },
     { id: 'shape', label: 'Shape', tools: ['re', 'rs', 'r3', 'pg1', 'pg2', 'pg3', 'pg4', 'pt'] },
-    { id: 'text', label: 'Text', tools: [] },
+    { id: 'text', label: 'Text', tools: ['te', 'mt', 'lf', 'fy'] },
     { id: 'image', label: 'Image', tools: [] },
     { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
     { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'kg', 'ke', 'km', 'ks', 'kf', 'kx'] },

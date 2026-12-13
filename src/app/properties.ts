@@ -8,6 +8,9 @@ import { curveLength } from '../core/curve';
 import { ellSpecOf, setEllipse } from '../core/ellipse';
 import { nurbsLength } from '../core/nurbs';
 import { validFit } from '../core/spline';
+import { fontNames } from '../core/fonts';
+import { textFont } from '../core/text';
+import { textFromField, textToField } from '../tools/text';
 import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
@@ -29,7 +32,7 @@ export interface PropField {
 
 const DEG = Math.PI / 180;
 
-const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: boolean }[]> = {
+const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: boolean; choice?: boolean }[]> = {
     polyline: [{ key: 'vertices', label: 'Vertices', readonly: true }, { key: 'closed', label: 'Closed' },
         { key: 'length', label: 'Total length', readonly: true }, { key: 'area', label: 'Area', readonly: true }],
     point: [{ key: 'x', label: 'X' }, { key: 'y', label: 'Y' }],
@@ -48,7 +51,21 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
         { key: 't1', label: 'End parameter' }, { key: 'arclength', label: 'Length', readonly: true }],
     spline: [{ key: 'degree', label: 'Degree', readonly: true }, { key: 'poles', label: 'Control points', readonly: true },
         { key: 'fit', label: 'Fit points', readonly: true }, { key: 'length', label: 'Length', readonly: true }],
+    text: [{ key: 'x', label: 'Insert X' }, { key: 'y', label: 'Insert Y' }, { key: 'text', label: 'Text' },
+        { key: 'font', label: 'Font', choice: true }, { key: 'fontStatus', label: 'Font status', readonly: true },
+        { key: 'height', label: 'Height' }, { key: 'angle', label: 'Angle' }, { key: 'spacing', label: 'Letter spacing' },
+        { key: 'lineSpacing', label: 'Line spacing' }, { key: 'halign', label: 'Horizontal align', choice: true },
+        { key: 'valign', label: 'Vertical align', choice: true }],
 };
+
+
+function choicesOf(key: string, d: Drawing): { id: string; label: string }[] {
+    if (key === 'halign') return [{ id: 'left', label: 'Left' }, { id: 'center', label: 'Center' }, { id: 'right', label: 'Right' }];
+    if (key === 'valign') return [{ id: 'baseline', label: 'Baseline' }, { id: 'middle', label: 'Middle' }, { id: 'top', label: 'Top' }];
+    const names = new Set(fontNames().map((f) => f.name));
+    for (const e of d.entities()) if (e.type === 'text') names.add(e.font);
+    return [...names].sort().map((n) => ({ id: n, label: n }));
+}
 
 function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): string {
     const L = (v: number): string => fmtNum(v, prec);
@@ -103,6 +120,25 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 default: return L(curveLength(g));
             }
         }
+        case 'text': {
+            const p = P(d, e.p);
+            switch (key) {
+                case 'x': return L(p.x);
+                case 'y': return L(p.y);
+                case 'text': return textToField(e.text);
+                case 'font': return e.font;
+                case 'fontStatus': {
+                    const f = textFont(e);
+                    return f.missing ? 'Missing - shown with ' + (f.font?.name ?? 'no font') : 'Loaded';
+                }
+                case 'height': return L(e.height);
+                case 'angle': return fmtDegPlain(e.angle, prec);
+                case 'spacing': return L(e.spacing);
+                case 'lineSpacing': return fmtNum(e.lineSpacing, prec);
+                case 'halign': return e.halign;
+                default: return e.valign;
+            }
+        }
         case 'spline':
             switch (key) {
                 case 'degree': return String(e.degree);
@@ -138,7 +174,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
 // Vertex and segment rows of a single selected polyline (up to this many vertices).
 export const POLY_FIELD_LIMIT = 200;
 
-function polyFields(e: Readonly<PolylineEnt>): { key: string; label: string; readonly?: boolean }[] {
+function polyFields(e: Readonly<PolylineEnt>): { key: string; label: string; readonly?: boolean; choice?: boolean }[] {
     if (e.v.length > POLY_FIELD_LIMIT) return [];
     const out: { key: string; label: string; readonly?: boolean }[] = [];
     e.v.forEach((_, i) => {
@@ -189,6 +225,11 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
             if (f.key === 'closed') {
                 fields.push({ key: 'closed', label: f.label, kind: 'bool',
                     value: common(ents.map((e) => e.type === 'polyline' && e.closed)) });
+                continue;
+            }
+            if (f.choice) {
+                fields.push({ key: f.key, label: f.label, kind: 'choice', choices: choicesOf(f.key, d),
+                    value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
                 continue;
             }
             fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false,
@@ -273,6 +314,28 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             return;
         default: break;
     }
+    if (e.type === 'text') {
+        switch (key) {
+            case 'text':
+                if (textFromField(str).trim() === '') throw new Error('Text must not be empty');
+                tx.updateEntity(e.id, { text: textFromField(str) });
+                return;
+            case 'font': {
+                const f = fontNames().find((n) => n.name === str);
+                tx.updateEntity(e.id, f ? { font: f.name, fontKind: f.kind } : { font: str });
+                return;
+            }
+            case 'halign':
+                if (str !== 'left' && str !== 'center' && str !== 'right') throw new Error('Align must be left, center or right');
+                tx.updateEntity(e.id, { halign: str });
+                return;
+            case 'valign':
+                if (str !== 'baseline' && str !== 'middle' && str !== 'top') throw new Error('Align must be baseline, middle or top');
+                tx.updateEntity(e.id, { valign: str });
+                return;
+            default: break;
+        }
+    }
     const v = evalNum(str);
     const mv = (pid: number, x: number, y: number): void => { tx.movePoint(pid, x, y); };
     switch (e.type) {
@@ -350,6 +413,24 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             break;
         }
         case 'spline': break;
+        case 'text': {
+            const p = P(d, e.p);
+            switch (key) {
+                case 'x': mv(e.p, v, p.y); return;
+                case 'y': mv(e.p, p.x, v); return;
+                case 'height':
+                    if (!(v >= MIN_LENGTH)) throw new Error('Height must be greater than zero');
+                    tx.updateEntity(e.id, { height: v });
+                    return;
+                case 'angle': tx.updateEntity(e.id, { angle: v * DEG }); return;
+                case 'spacing': tx.updateEntity(e.id, { spacing: v }); return;
+                case 'lineSpacing':
+                    if (!(v > 0)) throw new Error('Line spacing must be greater than zero');
+                    tx.updateEntity(e.id, { lineSpacing: v });
+                    return;
+            }
+            break;
+        }
         case 'circle': {
             const c = P(d, e.c);
             switch (key) {

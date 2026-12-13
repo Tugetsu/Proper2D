@@ -54,6 +54,17 @@ function entityRec(e: Readonly<Entity>): Val {
         r['weights'] = [...e.weights];
         r['fit'] = e.fit ? e.fit.map((p): Val => [p.x, p.y]) : null;
     }
+    if (e.type === 'text') {
+        r['text'] = e.text;
+        r['font'] = e.font;
+        r['fontKind'] = e.fontKind;
+        r['height'] = e.height;
+        r['angle'] = e.angle;
+        r['spacing'] = e.spacing;
+        r['lineSpacing'] = e.lineSpacing;
+        r['halign'] = e.halign;
+        r['valign'] = e.valign;
+    }
     if (e.type === 'polyline') {
         r['v'] = [...e.v];
         r['segs'] = e.segs.map((g): Val => (g.k === 'line' ? { id: g.id, k: 'line' }
@@ -97,7 +108,7 @@ export function writeP2d(d: Drawing): string {
         fmtString('version') + ': ' + String(P2D_VERSION),
         fmtString('units') + ': ' + fmtString('mm'),
         fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer,
-            ltscale: s.ltscale }),
+            ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}) }),
         arrayBlock('layers', [...d.layers.values()].sort((a, b) => a.id - b.id).map(layerRec)),
         arrayBlock('params', d.params.map((p) => ({ name: p.name, expr: p.expr }))),
         arrayBlock('points', [...d.points.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),

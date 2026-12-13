@@ -23,6 +23,7 @@ license field of its package.
 | `globals` | 17.15.0 | MIT | https://github.com/sindresorhus/globals | ESLint global names (dev only) |
 | `@playwright/test` | 1.66.0 | Apache-2.0 | https://github.com/microsoft/playwright | E2e tests with Chromium (dev only) |
 | `ajv` | 8.20.0 | MIT | https://github.com/ajv-validator/ajv | JSON Schema validation of .p2d files in tests (dev only) |
+| `opentype.js` | 2.0.2 | MIT | https://github.com/opentypejs/opentype.js | Reads TTF / OTF fonts (outlines, OpenType-SVG table) for text; shipped in the app |
 | `@types/node` | 26.6.12 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | Node type definitions for tests and scripts (dev only) |
 
 Notes:
@@ -72,4 +73,22 @@ All icons in `assets/icons/` are original drawings made for Proper2D (GPL-3.0-or
 
 ## Fonts
 
-None yet.
+Shipped in `assets/fonts/`, each set with its license / attribution files beside it
+(copied unchanged from the upstream release; the build emits them next to the fonts).
+Downloaded 2026-12-13 (owner decision 2026-12-12).
+
+| Name | Version | License | URL | Files |
+|---|---|---|---|---|
+| Liberation Sans, Serif, Mono (Regular) | 2.1.5 | OFL-1.1 | https://github.com/liberationfonts/liberation-fonts (release 2.1.5, liberation-fonts-ttf-2.1.5.tar.gz) | `liberation/*.ttf`, `LICENSE`, `AUTHORS` |
+| DejaVu Sans (Book) | 2.37 | Bitstream Vera / Arev font license (permissive; DejaVu changes public domain) | https://github.com/dejavu-fonts/dejavu-fonts (release version_2_37, dejavu-fonts-ttf-2.37.zip) | `dejavu/DejaVuSans.ttf`, `LICENSE`, `AUTHORS` |
+| Hershey fonts (.jhf: Roman simplex/duplex/triplex, script simplex/complex, italic, Gothic English/German/Italian, Greek, Greek simplex, Cyrillic, Futura light) | Usenet distribution, as packaged by hershey-fonts (master, 2026-12-13) | Hershey use notice (free use; the acknowledgements in `hershey.txt` must be shipped) | https://github.com/kamalmostafa/hershey-fonts | `hershey/*.jhf`, `hershey.txt` |
+
+Notes:
+
+- OFL-1.1 fonts may be bundled with GPL software; the fonts keep their own license.
+- The Bitstream Vera license allows redistribution with other software; the font names
+  must not be used for modified fonts (the fonts are not modified).
+- The Hershey notice asks that the acknowledgements (Dr. A. V. Hershey, U.S. National
+  Bureau of Standards; data format by James Hurt, Cognition, Inc.) ship with the font
+  data; `hershey/hershey.txt` holds them. The hershey-fonts packaging code (GPL-2.0) is
+  not used; only the .jhf data and the notice are copied.

@@ -23,7 +23,7 @@ export interface ToolHost {
 export interface ToolOption {
     key: string; // Name used in the command line: key=value
     label: string;
-    kind: 'number' | 'choice' | 'button'; // button: setOption(key, '') runs an action
+    kind: 'number' | 'choice' | 'button' | 'text'; // button: setOption(key, '') runs an action; text: free text
     value: string; // Expression text (number) or choice id; unused for buttons
     choices?: readonly { id: string; label: string }[];
 }
@@ -63,6 +63,11 @@ export abstract class Tool {
     // A word was typed in the command line (e.g. "close"). Return false when the tool has
     // no use for it (the editor then runs it as a command).
     word(_w: string): boolean { return false; }
+
+    // True while the tool takes the whole command line as text (TE, MT): input then goes
+    // to text() as typed, not to the coordinate / command parser.
+    takesText(): boolean { return false; }
+    typedText(_s: string): void { /* Default: no text */ }
 
     // Enter / right click: finish the current sequence. Return false if nothing to finish.
     enter(): boolean { return false; }

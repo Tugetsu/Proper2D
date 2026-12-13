@@ -4,7 +4,8 @@ import {
     angleTo, arcEnd, arcStart, ccwSweep, dist, mid, shapeBox, type Box, type Shape, TAU,
 } from './geom';
 import type { Drawing } from './drawing';
-import type { EllipseArcEnt, EllipseEnt, Entity, Id, Layer, Pt, SplineEnt } from './types';
+import type { EllipseArcEnt, EllipseEnt, Entity, Id, Layer, Pt, SplineEnt, TextEnt } from './types';
+import { textLayout } from './text';
 import { aciToHex } from './colors';
 import { ellParamOfPoint, type Ell } from './curve';
 import { toCubics, type Nurbs } from './nurbs';
@@ -66,7 +67,15 @@ export function entityShape(d: Drawing, e: Readonly<Entity>): Shape {
         case 'ellipse':
         case 'ellipseArc': return ellShape(d, e);
         case 'spline': return splineShape(d, e);
+        case 'text': return textShape(d, e);
     }
+}
+
+// A text is picked, boxed and snapped by its box outline (its glyphs are drawn apart).
+export function textShape(d: Drawing, e: Readonly<TextEnt>): Shape {
+    const b = textLayout(d, e).box;
+    const parts = b.map((a, i) => ({ k: 'seg' as const, a, b: b[(i + 1) % 4] ?? a }));
+    return { k: 'path', parts, closed: true };
 }
 
 export function entityBox(d: Drawing, e: Readonly<Entity>): Box {
@@ -149,5 +158,5 @@ export function isConstruction(e: Readonly<Entity>, layer: Readonly<Layer> | und
 
 export const ENTITY_LABEL: Readonly<Record<Entity['type'], string>> = {
     point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle', polyline: 'Polyline', ellipse: 'Ellipse',
-    ellipseArc: 'Ellipse arc', spline: 'Spline',
+    ellipseArc: 'Ellipse arc', spline: 'Spline', text: 'Text',
 };

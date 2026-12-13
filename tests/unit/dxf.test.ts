@@ -131,15 +131,16 @@ msp.add_arc((5, 0), 1, 0, 90, dxfattribs={'extrusion': (0, 0, -1)})
 msp.add_point((1, 1))
 msp.add_text('hi')
 msp.add_lwpolyline([(0, 0), (1, 1)])
+msp.add_hatch(color=2).paths.add_polyline_path([(0, 0), (1, 0), (1, 1)])
 doc.saveas(sys.argv[1])
 print(json.dumps(True))
 `, file);
         const data = parseDxf(readFileSync(file, 'utf8'));
         expect(data.unitMm).toBe(25.4);
-        expect(Object.fromEntries(data.unsupported)).toEqual({ TEXT: 1 }); // LWPOLYLINE is read since Phase 5
+        expect(Object.fromEntries(data.unsupported)).toEqual({ HATCH: 1 }); // LWPOLYLINE since Phase 5, TEXT since Phase 7
         const d = new Drawing();
         const { report } = importDxf(d, data, data.unitMm ?? 1);
-        expect(report.entities).toBe(6);
+        expect(report.entities).toBe(7);
         const holes = d.layerByName('Holes');
         expect(holes?.color).toBe('#00ff00');
         expect(d.layerByName('Off')?.visible).toBe(false);

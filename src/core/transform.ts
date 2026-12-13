@@ -7,9 +7,9 @@ import {
 import type { Drawing, Tx } from './drawing';
 import { affineEll, curveAt, type Ell } from './curve';
 import { arcGeom, ellShape, P } from './entities';
-import type { Shape } from './geom';
+import { normAngle, type Shape } from './geom';
 import { TRANSFORM_EPS } from './tolerance';
-import { entityPointIds, type Entity, type Id, type Pt } from './types';
+import { entityPointIds, type Entity, type Id, type Pt, type TextEnt } from './types';
 
 export interface Affine {
     a: number;
@@ -375,6 +375,7 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
             continue;
         }
         if (e?.type === 'spline' && e.fit) tx.updateEntity(id, { fit: e.fit.map(f) });
+        if (e?.type === 'text') tx.updateEntity(id, textPatch(e, m));
         if (e?.type === 'ellipseArc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
         if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
         if (e?.type === 'arc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
@@ -395,6 +396,15 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
 }
 
 // Circle, arc or ellipse geometry as an ellipse (null for other entities).
+// A text keeps its glyph shapes (no stretch or mirror image): its up direction follows
+// the map, the baseline is square to it, and the height scales by sqrt(|det|). A mirror
+// keeps the text readable (DECISIONS 2026-12-13).
+export function textPatch(e: Readonly<TextEnt>, m: Readonly<Affine>): { angle: number; height: number } {
+    const up = applyVec(m, { x: -Math.sin(e.angle), y: Math.cos(e.angle) });
+    const k = Math.sqrt(Math.abs(det(m)));
+    return { angle: normAngle(Math.atan2(up.y, up.x) - Math.PI / 2), height: e.height * k };
+}
+
 function ellOf(d: Drawing, e: Readonly<Entity>): Ell | null {
     if (e.type === 'circle') return { k: 'ell', c: P(d, e.c), a: e.r, b: e.r, rot: 0, t0: 0, sweep: 2 * Math.PI };
     if (e.type === 'arc') {

@@ -6,6 +6,7 @@ import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
+import { textLayout } from '../core/text';
 import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
 import { linetypeDef } from '../core/linetypes';
@@ -443,6 +444,26 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
                 ctx.strokeStyle = segColors[i] ?? effectiveColor(e, layer);
                 ctx.stroke();
             });
+        } else if (e.type === 'text') {
+            // Glyphs: outline fonts filled, single-line fonts stroked; no font at all: the box.
+            const lay = textLayout(d, e);
+            const col = colorOf(e.id, entityPointIds(e));
+            ctx.beginPath();
+            for (const g of lay.paths) tracePath(ctx, v, { k: 'path', parts: g.parts, closed: g.closed });
+            if (lay.paths.length === 0) tracePath(ctx, v, s);
+            ctx.setLineDash(lay.paths.length === 0 ? CONSTRUCTION_DASH : []);
+            if (lay.kind === 'outline' && lay.paths.length) {
+                ctx.fillStyle = col;
+                ctx.fill('nonzero');
+                if (hov) {
+                    ctx.strokeStyle = col;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            } else {
+                ctx.strokeStyle = col;
+                ctx.stroke();
+            }
         } else {
             ctx.beginPath();
             tracePath(ctx, v, s);

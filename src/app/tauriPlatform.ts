@@ -36,6 +36,12 @@ export class TauriPlatform implements Platform {
         return { ref: ref(path), text: await invoke<string>('read_text', { path }) };
     }
 
+    async openBytes(description: string, exts: readonly string[]): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null> {
+        const path = await openDialog({ multiple: false, directory: false, filters: [{ name: description, extensions: [...exts] }] });
+        if (typeof path !== 'string') return null;
+        return { ref: ref(path), bytes: await invoke<ArrayBuffer>('read_bytes', { path }) };
+    }
+
     async save(kind: FileKind, name: string, text: string, r: FileRef | null, saveAs: boolean): Promise<FileRef | null> {
         let path = !saveAs && r?.path ? r.path : null;
         if (!path) {

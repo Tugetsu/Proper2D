@@ -23,6 +23,8 @@ export interface FileKind {
 export interface Platform {
     readonly desktop: boolean;
     open(kind: FileKind): Promise<OpenResult | null>;
+    // Open a binary file (fonts). exts without the dot.
+    openBytes(description: string, exts: readonly string[]): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null>;
     // Save text. With a writable ref (and not saveAs) the file is written in place. Returns
     // the new reference, or null when the user cancelled.
     save(kind: FileKind, name: string, text: string, ref: FileRef | null, saveAs: boolean): Promise<FileRef | null>;
@@ -125,6 +127,24 @@ export class BrowserPlatform implements Platform {
                     return;
                 }
                 void f.text().then((text) => { resolve({ ref: { name: f.name, handle: null }, text }); });
+            });
+            input.addEventListener('cancel', () => { resolve(null); });
+            input.click();
+        });
+    }
+
+    openBytes(_description: string, exts: readonly string[]): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null> {
+        return new Promise((resolve) => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = exts.map((e) => '.' + e).join(',');
+            input.addEventListener('change', () => {
+                const f = input.files?.[0];
+                if (!f) {
+                    resolve(null);
+                    return;
+                }
+                void f.arrayBuffer().then((bytes) => { resolve({ ref: { name: f.name, handle: null }, bytes }); });
             });
             input.addEventListener('cancel', () => { resolve(null); });
             input.click();

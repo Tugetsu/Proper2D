@@ -6,7 +6,7 @@
 // in the priority order end > intersection > middle > center > perpendicular >
 // tangential > on entity > grid.
 
-import { centerPoints, endPoints, entityShape, midPoints } from '../core/entities';
+import { centerPoints, endPoints, entityShape, midPoints, P } from '../core/entities';
 import type { Drawing } from '../core/drawing';
 import {
     angleOnArc, angleTo, dist, distToShape, closestOnShape, intersect, partLength, perpendicularFeet, pointAlongPart,
@@ -76,7 +76,8 @@ function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
     for (const e of inp.drawing.elements()) {
         const own = inp.drawing.ownerOf(e.id);
         if (!inp.snappable(own) || inp.exclude?.has(own)) continue;
-        const s = entityShape(inp.drawing, e);
+        // A text snaps by its insert point only.
+        const s: Shape = e.type === 'text' ? { k: 'point', p: P(inp.drawing, e.p) } : entityShape(inp.drawing, e);
         const d = distToShape(inp.cursor, s);
         if (d <= range) out.push({ id: e.id, s, d });
     }

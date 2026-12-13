@@ -11,6 +11,7 @@ import { S } from '../ui/strings';
 import { Actions } from './actions';
 import { Autosaver, IdbStore, MemoryStore, type RecoveryStore } from './autosave';
 import { Editor } from './editor';
+import { loadBundledFonts } from './fontLoader';
 import { keepLayout, loadLayout } from './layoutStore';
 import { BrowserPlatform, isTauri, type Platform } from './platform';
 import './style.css';
@@ -52,6 +53,7 @@ async function start(): Promise<void> {
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
     ed.message('Ready. Type a two-letter code (e.g. LI) or pick a tool.');
     ed.changed();
+    void loadBundledFonts(() => { ed.changed(); }).then(() => { ed.checkFonts(); });
 
     try {
         state.gcs = await loadPlaneGcs({ wasmUrl });

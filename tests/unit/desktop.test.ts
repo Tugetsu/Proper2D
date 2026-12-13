@@ -30,6 +30,7 @@ class FakeDesktop implements Platform {
         if (!p) return Promise.resolve(null);
         return Promise.resolve({ ref: this.ref(p), text: this.files.get(p) ?? '' });
     }
+    openBytes(): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null> { return Promise.resolve(null); }
     save(_k: FileKind, name: string, text: string, r: FileRef | null, saveAs: boolean): Promise<FileRef | null> {
         const p = !saveAs && r?.path ? r.path : this.nextSave ?? null;
         if (!p) return Promise.resolve(null);

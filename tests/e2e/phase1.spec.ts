@@ -113,7 +113,7 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
     const drawMenu = page.getByRole('menu', { name: 'Draw' });
     await expect(drawMenu.getByRole('menuitem', { name: /Line from 2 points/ })).toBeEnabled();
-    await expect(drawMenu.getByRole('menuitem', { name: /^Ellipse/ })).toBeDisabled(); // Phase 7
+    await expect(drawMenu.getByRole('menuitem', { name: /^Ellipse center/ })).toBeEnabled(); // Phase 7
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
     const modify = page.getByRole('menu', { name: 'Modify' });

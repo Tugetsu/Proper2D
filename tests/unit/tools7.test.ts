@@ -180,6 +180,30 @@ describe('Bezier pen', () => {
         expect(Math.abs(cross)).toBeLessThan(1e-6);
     });
 
+    it('editing: drag a handle and a node of the selected path with the select tool', () => {
+        const ed = editor();
+        cmd(ed, 'bp');
+        click(ed, { x: 0, y: 0 });
+        dragFrom(ed, { x: 20, y: 10 }, { x: 30, y: 10 });
+        click(ed, { x: 40, y: 0 });
+        ed.enter();
+        ed.exitTool();
+        const [pl] = ents(ed.drawing, 'polyline');
+        if (pl?.type !== 'polyline') throw new Error('no polyline ' + errors(ed).join());
+        const g0 = pl.segs[0], g1 = pl.segs[1];
+        if (g0?.k !== 'cubic' || g1?.k !== 'cubic') throw new Error('cubic');
+        ed.setSelection([pl.id]);
+        dragFrom(ed, { x: 30, y: 10 }, { x: 30, y: 20 }); // Out-handle of the smooth node
+        const v = ed.drawing.point(pl.v[1] ?? 0), hin = ed.drawing.point(g0.h2), hout = ed.drawing.point(g1.h1);
+        if (!v || !hin || !hout) throw new Error('points');
+        expect(hout).toMatchObject({ x: expect.closeTo(30, 6) as number, y: expect.closeTo(20, 6) as number });
+        const cross = (hin.x - v.x) * (hout.y - v.y) - (hin.y - v.y) * (hout.x - v.x);
+        expect(Math.abs(cross)).toBeLessThan(1e-6);
+        ed.setSelection([pl.id]);
+        dragFrom(ed, { x: 40, y: 0 }, { x: 45, y: -5 }); // End node
+        expect(ed.drawing.point(pl.v[2] ?? 0)).toMatchObject({ x: expect.closeTo(45, 6) as number, y: expect.closeTo(-5, 6) as number });
+    });
+
     it('clicking the first node closes the path; corner-only paths are line segments', () => {
         const ed = editor();
         cmd(ed, 'bp');

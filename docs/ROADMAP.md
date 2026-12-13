@@ -162,23 +162,26 @@ Files
 
 ## Phase 7 - Curves and text
 
-- [ ] Ellipse: center-point-ratio EP, ellipse arc EA, with radii EI, with diameters ED
-- [ ] Stretching circles / arcs makes ellipses; a modifier keeps them circles (DECISIONS 2026-12-12)
-- [ ] Spline: control points SP, fit points SL, insert/append/remove fit point NI/NA/NR,
+- [x] Ellipse: center-point-ratio EP, ellipse arc EA, with radii EI, with diameters ED
+- [x] Stretching circles / arcs makes ellipses; a modifier keeps them circles (DECISIONS 2026-12-12)
+- [x] Spline: control points SP, fit points SL, insert/append/remove fit point NI/NA/NR,
       simplify NP
-- [ ] Bezier pen tool (click = corner node, drag = smooth node with handles; edit nodes
+- [x] Bezier pen tool (click = corner node, drag = smooth node with handles; edit nodes
       and handles) producing polyline cubic segments; smooth-joint (G1) constraint
-- [ ] Constraints: point on ellipse/spline, tangent with ellipse, smooth joint
-- [ ] Text TE: outline fonts via opentype.js (bundled Liberation Sans/Serif/Mono and
+- [x] Constraints: point on ellipse/spline, tangent with ellipse, smooth joint
+- [x] Text TE: outline fonts via opentype.js (bundled Liberation Sans/Serif/Mono and
       DejaVu Sans, user TTF/OTF files), height, angle, spacing, alignment, multi-line;
       edit text MT
-- [ ] Single-line fonts (SPEC 4.2): bundled Hershey .jhf set, SVG fonts, OpenType-SVG
+- [x] Single-line fonts (SPEC 4.2): bundled Hershey .jhf set, SVG fonts, OpenType-SVG
       single-line fonts (Relief SingleLine); open strokes, no closing segments
-- [ ] Convert text to curves (closed polylines for outline fonts, open polylines for
-      single-line fonts); text along entity TG (later)
-- [ ] Missing-font fallback and warning; font references stored in the drawing
-- [ ] Desktop: system font list; browser: Local Font Access API where available
-- [ ] DXF import/export of ELLIPSE, SPLINE, TEXT/MTEXT (option: export text as curves)
+- [x] Convert text to curves (closed polylines for outline fonts, open polylines for
+      single-line fonts; XP, DECISIONS 2026-12-13); text along entity TG (later: not done
+      in Phase 7)
+- [x] Missing-font fallback and warning; font references stored in the drawing
+- [x] Desktop: system font list; browser: Local Font Access API where available
+- [x] DXF import/export of ELLIPSE, SPLINE, TEXT/MTEXT (option: export text as curves); the R12
+      export skips and reports ellipses, splines and Bezier polylines until the R2000 writer
+      (Phase 9; owner decision 2026-12-13)
 
 ## Phase 8 - Parts and library
 

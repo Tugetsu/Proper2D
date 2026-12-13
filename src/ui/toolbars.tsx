@@ -104,7 +104,7 @@ function OptionField({ ed, o }: { ed: Editor; o: ToolOption }) {
     };
     return (
         <label class="opt">{o.label}{' '}
-            <input data-opt={o.key} value={text} size={8} onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
+            <input data-opt={o.key} value={text} size={o.kind === 'text' ? 28 : 8} onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
                 onBlur={commit} onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();

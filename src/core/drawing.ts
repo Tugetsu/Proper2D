@@ -8,6 +8,7 @@ import {
 import {
     DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
     type Group, type Id, type Layer, type Param, type PolylineEnt, type PolySeg, type Pt, type Settings, type SolverPoint,
+    type TextEnt,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -32,7 +33,9 @@ export function entityTemplate(e: Readonly<Entity>): NewEntity {
 export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c' | 's' | 'e' | 'm', Id>> & { r?: number }
     & { v?: Id[]; segs?: NewSeg[]; closed?: boolean } // Polyline fields
     & { ratio?: number } // Ellipse
-    & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null }; // Spline
+    & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null } // Spline
+    & Partial<Pick<TextEnt, 'text' | 'font' | 'fontKind' | 'height' | 'angle' | 'spacing' | 'lineSpacing' | 'halign'
+        | 'valign'>>; // Text
 
 type Rec =
     | { kind: 'point'; id: Id; v: SolverPoint | null }
@@ -131,7 +134,7 @@ export class Drawing {
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
             this.lays.set(l0.id, l0);
-            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1 };
+            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [] };
         }
     }
 

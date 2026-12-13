@@ -533,7 +533,8 @@ function entityUses(e: Readonly<Entity>, p: Id): boolean {
             || (g.k === 'cubic' && (g.h1 === p || g.h2 === p)));
         case 'ellipse':
         case 'ellipseArc':
-        case 'spline': return entityPointIds(e).includes(p);
+        case 'spline':
+        case 'text': return entityPointIds(e).includes(p);
     }
 }
 

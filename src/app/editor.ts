@@ -4,6 +4,10 @@
 
 import { Drawing, LAYER0_NAME } from '../core/drawing';
 import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities';
+import { insideTextBox, textLayout, textToCurves } from '../core/text';
+import { EditTextTool, TextTool } from '../tools/text';
+import { getFont } from '../core/fonts';
+import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
 import { evalExpr as evalExprCore } from '../core/expr';
 import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
@@ -242,6 +246,23 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.attachDrawing();
         this.zoomExtents();
         this.changed();
+        this.checkFonts();
+    }
+
+    // Load the drawing's font references and warn about texts whose font is missing
+    // (they are drawn with the fallback font; SPEC 4.2).
+    checkFonts(): void {
+        const d = this.drawing;
+        void bundledFontsLoaded().then(() => loadFontRefs(d.settings.fonts)).then(() => {
+            if (d !== this.drawing) return;
+            const missing = new Set<string>();
+            for (const e of d.entities()) if (e.type === 'text' && !getFont(e.font)) missing.add(e.font);
+            this.changed();
+            if (missing.size) {
+                this.message('Missing fonts, shown with a fallback font: ' + [...missing].join(', ')
+                    + '. Load them with LF (font file) or FY (system font).', 'warn');
+            }
+        });
     }
 
     private pruneSelection(): void {
@@ -553,7 +574,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         let bd = Infinity;
         for (const e of this.drawing.entities()) {
             if (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) continue;
-            const d = distToShape(world, entityShape(this.drawing, e));
+            const d = e.type === 'text' && insideTextBox(world, textLayout(this.drawing, e).box) ? 0
+                : distToShape(world, entityShape(this.drawing, e));
             if (d <= tol && d < bd) {
                 bd = d;
                 best = e.id;
@@ -1208,6 +1230,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     submit(text: string): void {
         const trimmed = text.trim();
         if (trimmed !== '') this.messages.push({ text: trimmed, level: 'input' });
+        if (trimmed !== '' && this.tool?.takesText()) {
+            this.tool.typedText(text);
+            this.changed();
+            return;
+        }
         const r = parseInput(text, this.relZero, this.paramValues());
         switch (r.kind) {
             case 'empty':
@@ -1884,8 +1911,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Explode XP: selected polylines become lines and arcs.
     explodeSelection(): void {
         const ids = this.selectedPolylines();
+        const texts = [...this.selection].filter((id) => this.drawing.entity(id)?.type === 'text');
+        if (texts.length) {
+            // Text to curves (SPEC 4.2): polylines; polylines in the selection stay as they are.
+            let made: Id[] = [];
+            if (this.runChange('Text to curves', (tx) => { made = texts.flatMap((id) => textToCurves(tx, id)); })) {
+                this.setSelection(made);
+                this.message('Converted ' + texts.length + ' text' + (texts.length > 1 ? 's' : '') + ' into ' + made.length
+                    + ' polylines');
+            }
+            return;
+        }
         if (ids.length === 0) {
-            this.message('Select polylines to explode', 'error');
+            this.message('Select polylines or texts to explode', 'error');
             return;
         }
         let made: Id[] = [];
@@ -2119,6 +2157,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('sl', 'spline', () => new SplineTool(this, true));
         for (const k of ['ni', 'na', 'nr', 'np'] as const) tool(k, 'spline', () => new SplineEditTool(this, k));
         tool('bp', 'spline', () => new BezierPenTool(this));
+        tool('te', 'text', () => new TextTool(this));
+        tool('mt', 'text', () => new EditTextTool(this));
         // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.
         const place = (code: string, target: string): void => {
             const t = this.commands.get(target);
