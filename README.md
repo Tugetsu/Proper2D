@@ -7,8 +7,23 @@ app for Windows 11 and Linux.
 
 Status: early development (version 0.0.1). Phases 0 to 10 of the
 [roadmap](docs/ROADMAP.md) are done; Phases 11 (boolean operations, info tools) and 12
-(preferences, user guide, polish) are still to come. There are no released installers
-yet; build them yourself as described below.
+(preferences, user guide, polish) are still to come.
+
+## Download and install (Windows)
+
+1. Open the [latest release](https://github.com/Tugetsu/Proper2D/releases/latest).
+2. Under **Assets**, download `Proper2D_<version>_x64-setup.exe`.
+3. Run it. It installs for your user account only, so no administrator rights are
+   needed.
+4. Start **Proper2D** from the Start menu. Double-clicking a `.p2d` file also opens it.
+
+The installer is not code-signed. Windows SmartScreen may therefore show "Windows
+protected your PC": click **More info**, then **Run anyway**.
+
+To uninstall, use **Settings > Apps > Installed apps > Proper2D > Uninstall**.
+
+The same release has Linux packages (`.deb`, `.rpm` and `.AppImage`). To build the
+installers yourself, see [Desktop app](#desktop-app-windows-and-linux) below.
 
 ## Features
 
@@ -112,12 +127,24 @@ The installers are written to subfolders of `src-tauri/target/release/bundle/`:
 
 To try the desktop app without installing it, run `npm run desktop:dev`.
 
-### Build the installers on GitHub
+### Publish a release on GitHub
 
 The workflow [desktop](.github/workflows/desktop.yml) builds the Windows and Linux
-installers on GitHub. It runs when you push a tag that starts with `v`, for example
-`v0.1.0`. You can also start it by hand: open the **Actions** tab, choose **desktop**,
-then **Run workflow**. The installers are attached to the run as downloadable files.
+installers on GitHub. To publish a new release:
+
+1. Raise the version in `package.json` and `src-tauri/tauri.conf.json` (both must be
+   the same), and commit.
+2. Tag the commit with the same version and push the tag:
+
+   ```
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+The workflow builds the installers and publishes them as a GitHub Release. It stops if
+the tag does not match the version. You can also start it by hand: open the
+**Actions** tab, choose **desktop**, then **Run workflow**. A run started by hand only
+attaches the installers to the run; it does not publish a release.
 
 ### Where the app keeps its data
 

@@ -1,7 +1,9 @@
 name: desktop
 
 # Builds the desktop app installers (Phase 3): Windows NSIS + MSI, Linux AppImage,
-# .deb and .rpm. Runs on tags v* and by hand; artifacts are attached to the run.
+# .deb and .rpm. Run by hand, the installers are attached to the run as artifacts.
+# A pushed tag v* (for example v0.0.1, the same as the version in package.json and
+# src-tauri/tauri.conf.json) also publishes them as a GitHub Release.
 
 on:
     workflow_dispatch:
@@ -30,6 +32,16 @@ jobs:
               run: |
                   sudo apt-get update
                   sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+            - name: Tag matches the app version
+              if: startsWith(github.ref, 'refs/tags/v')
+              shell: bash
+              run: |
+                  v=$(node -p "require('./package.json').version")
+                  t=$(node -p "require('./src-tauri/tauri.conf.json').version")
+                  if [ "v$v" != "$GITHUB_REF_NAME" ] || [ "$v" != "$t" ]; then
+                      echo "Tag $GITHUB_REF_NAME does not match package.json $v / tauri.conf.json $t"
+                      exit 1
+                  fi
             - run: npm ci
             - run: npm run desktop:build
             - uses: actions/upload-artifact@v4
@@ -41,3 +53,30 @@ jobs:
                       src-tauri/target/release/bundle/appimage/*.AppImage
                       src-tauri/target/release/bundle/deb/*.deb
                       src-tauri/target/release/bundle/rpm/*.rpm
+
+    release:
+        if: startsWith(github.ref, 'refs/tags/v')
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  path: installers
+                  merge-multiple: true
+            - run: ls -lR installers
+            - uses: softprops/action-gh-release@v2
+              with:
+                  name: Proper2D ${{ github.ref_name }}
+                  files: installers/**/*
+                  fail_on_unmatched_files: true
+                  body: |
+                      **Windows:** download `Proper2D_*_x64-setup.exe` below, run it, then start
+                      Proper2D from the Start menu. No administrator rights are needed. The
+                      installer is not code-signed, so Windows SmartScreen may say "Windows
+                      protected your PC": click **More info**, then **Run anyway**.
+                      The `.msi` file is the same app for managed installs.
+
+                      **Linux (x86_64):** `.deb` (Debian, Ubuntu), `.rpm` (Fedora) or `.AppImage`
+                      (any distribution: `chmod +x`, then run it).
