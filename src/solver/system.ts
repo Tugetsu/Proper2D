@@ -5,7 +5,7 @@
 
 import type { GcsWrapper, SketchPrimitive } from '@salusoft89/planegcs';
 import {
-    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, isDim, type Constraint,
+    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, enclosedArea, isDim, type Constraint,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { arcGeom, ellShape, splineNurbs } from '../core/entities';
@@ -87,6 +87,23 @@ class UnionFind {
 
 const NO_PINS: ReadonlySet<Id> = new Set();
 
+// Solver elements of an entity reference: a whole polyline (area) is its segments.
+function elementIds(d: Drawing, id: Id): Id[] {
+    const e = d.entity(id);
+    return e?.type === 'polyline' ? e.segs.map((g) => g.id) : [id];
+}
+
+// Area constraints the solver has no equation for (not on a circle): met by an outer loop
+// around the solve (fitAreas).
+function loopAreas(d: Drawing, comp: Component): Constraint[] {
+    const out: Constraint[] = [];
+    for (const id of comp.constraints) {
+        const c = d.constraint(id);
+        if (c?.type === 'area' && d.geo(c.e)?.type !== 'circle') out.push(c);
+    }
+    return out;
+}
+
 // Points kept constant: fix constraints and all points of fixed entities.
 export function fixedPoints(d: Drawing): Set<Id> {
     const out = new Set<Id>();
@@ -117,7 +134,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
         if (!solvable(c)) continue;
         const node = 'c' + c.id;
         uf.find(node);
-        for (const e of constraintEntityRefs(c)) uf.union(node, E(e));
+        for (const e of constraintEntityRefs(c)) for (const x of elementIds(d, e)) uf.union(node, E(x));
         for (const p of constraintPointRefs(c)) if (!fixed.has(p)) uf.union(node, 'p' + p);
     }
     const byRoot = new Map<string, Component>();
@@ -392,6 +409,19 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
         }
         case 'ang':
             return [{ id, type: 'l2l_angle_ll', l1_id: EID(c.l1), l2_id: EID(c.l2), angle: c.sgn * value(c, values) * DEG }];
+        case 'area': {
+            const e = ent(d, c.e);
+            const v = value(c, values);
+            if (!(v > 0)) throw new SolveError('Area ' + c.id + ' must be greater than zero', [c.id]);
+            // A circle has an exact equation; other shapes are fitted around the solve (fitAreas).
+            if (e.type === 'circle') return [{ id, type: 'circle_radius', c_id: EID(e.id), radius: Math.sqrt(v / Math.PI) }];
+            return [];
+        }
+        case 'arclen': {
+            const v = value(c, values);
+            if (!(v > 0)) throw new SolveError('Arc length ' + c.id + ' must be greater than zero', [c.id]);
+            return [{ id, type: 'arc_length', a_id: EID(c.e), dist: v }];
+        }
     }
     throw new SolveError(CONSTRAINT_LABEL[c.type] + ' ' + c.id + ' does not fit its geometry', [c.id]);
 }
@@ -641,8 +671,24 @@ export class Solver {
         // the start state; pass 2 repeats the analysis from the solved state, where it is
         // reliable (SPEC 7.3; DECISIONS 2026-12-12: always two passes, budget 100 ms).
         const r1 = runOnce(this.gcs, prims);
-        const r2 = runOnce(this.gcs, r1.out);
+        const areas = loopAreas(d, comp);
+        let fit: AreaFit | null = null;
+        let r2: Pass;
+        if (areas.length) {
+            try {
+                fit = fitAreas(this.gcs, d, comp, values, r1.out, areas);
+            } catch (e) {
+                if (e instanceof SolveError) return fail(e.message, e.ids);
+                throw e;
+            }
+            r2 = runOnce(this.gcs, buildPrims(new SolvedView(d, fit.points, fit.radii).asDrawing(), comp, values));
+            // The area loop meets one equation per area constraint the solver did not see.
+            r2.dof = Math.max(0, r2.dof - (fit.missed.length ? 0 : areas.length));
+        } else {
+            r2 = runOnce(this.gcs, r1.out);
+        }
         const conflicting = toConIds(r2.conflicting.length ? r2.conflicting : r1.conflicting);
+        for (const id of fit?.missed ?? []) if (!conflicting.includes(id)) conflicting.push(id);
         for (const id of this.frozenBroken(d, comp, values)) if (!conflicting.includes(id)) conflicting.push(id);
         const redundant = toConIds(r2.redundant).filter((id) => !conflicting.includes(id));
         const ex = extract(d, r2.out, comp);
@@ -711,7 +757,7 @@ export class Solver {
         clock: () => number): boolean {
         if (res.entityFree || !res.ok) return true;
         if (comp.entities.length > ENTITY_DOF_LIMIT) return true;
-        const solved = new SolvedView(d, res).asDrawing();
+        const solved = new SolvedView(d, res.points, res.radii).asDrawing();
         for (const id of comp.entities) {
             if (res.freePartial.has(id)) continue;
             if (clock() > deadline) return false;
@@ -787,8 +833,20 @@ export class Solver {
                 return null;
             }
             const r = runOnce(this.gcs, prims);
-            const ex = extract(d, r.out, comp);
-            if (!OK_STATUS(r.status) || !ex.finite || degenerate(d, comp, ex.points, ex.radii)) return null;
+            let ex = extract(d, r.out, comp);
+            if (!OK_STATUS(r.status) || !ex.finite) return null;
+            const areas = loopAreas(d, comp);
+            if (areas.length) {
+                let fit: AreaFit;
+                try {
+                    fit = fitAreas(this.gcs, d, comp, values, r.out, areas, mine);
+                } catch {
+                    return null;
+                }
+                if (fit.missed.length) return null;
+                ex = { points: fit.points, radii: fit.radii, finite: true };
+            }
+            if (degenerate(d, comp, ex.points, ex.radii)) return null;
             for (const [k, v] of ex.points) points.set(k, v);
             for (const [k, v] of ex.radii) radii.set(k, v);
         }
@@ -798,9 +856,9 @@ export class Solver {
 
 // Read-only view of a drawing with solved positions on top (for the DOF tests).
 class SolvedView {
-    constructor(private readonly d: Drawing, private readonly r: CompResult) {}
+    constructor(private readonly d: Drawing, private readonly pts: ReadonlyMap<Id, Pt>, private readonly sizes: ReadonlyMap<Id, number>) {}
     asDrawing(): Drawing {
-        const d = this.d, r = this.r;
+        const d = this.d, r = { points: this.pts, radii: this.sizes };
         return new Proxy(d, {
             get(target, prop, recv): unknown {
                 if (prop === 'point') return (id: Id) => {
@@ -817,4 +875,110 @@ class SolvedView {
             },
         });
     }
+}
+
+// ---- area constraints (Phase 12) ----
+
+export interface AreaFit {
+    points: Map<Id, Pt>;
+    radii: Map<Id, number>;
+    missed: Id[]; // Area constraints that could not be met (the other constraints hold the shape)
+}
+
+const AREA_ITER = 80;
+const AREA_TOL = 1e-11; // Relative
+
+// Meets the area constraints the solver has no equation for: each round pulls the free
+// points of each shape along the gradient of its area by the missing amount (minimum-norm
+// step, a weak drag), and the solver keeps every other constraint exactly. The step gain
+// adapts to how much of the asked change the constraints allowed. `keep`: drag targets of
+// an interactive drag, held in every round.
+export function fitAreas(gcs: GcsWrapper, d: Drawing, comp: Component, values: ParamValues, start: SketchPrimitive[],
+    areas: readonly Constraint[], keep: readonly DragTarget[] = []): AreaFit {
+    const target = areas.map((c) => {
+        const v = value(c, values);
+        if (!(v > 0)) throw new SolveError('Area ' + c.id + ' must be greater than zero', [c.id]);
+        return v;
+    });
+    const kept = new Set(keep.flatMap((t) => (t.kind === 'point' ? [t.id] : [])));
+    const free = new Set(comp.points);
+    let ex = extract(d, start, comp);
+    const gain = areas.map(() => 1);
+    let missed: Id[] = [];
+    for (let iter = 0; ; iter++) {
+        const view = new SolvedView(d, ex.points, ex.radii).asDrawing();
+        const have = areas.map((c) => (c.type === 'area' ? enclosedArea(view, c.e) : 0));
+        const res = have.map((a, i) => (target[i] ?? 0) - a);
+        missed = areas.filter((_, i) => Math.abs(res[i] ?? 0) > AREA_TOL * Math.max(1, target[i] ?? 0)).map((c) => c.id);
+        if (missed.length === 0 || iter >= AREA_ITER) break;
+        const moves = new Map<Id, Pt>();
+        let pulled = 0;
+        areas.forEach((c, i) => {
+            if (!missed.includes(c.id) || c.type !== 'area') return;
+            const g = areaGradient(view, c.e, free, kept);
+            let g2 = 0;
+            for (const v of g.values()) g2 += v.x * v.x + v.y * v.y;
+            if (g2 < 1e-24) return;
+            pulled++;
+            const f = (res[i] ?? 0) * (gain[i] ?? 1) / g2;
+            for (const [p, v] of g) {
+                const m = moves.get(p) ?? { x: 0, y: 0 };
+                moves.set(p, { x: m.x + v.x * f, y: m.y + v.y * f });
+            }
+        });
+        if (pulled === 0) break;
+        const drag: DragTarget[] = [...keep];
+        for (const [p, m] of moves) {
+            const q = view.point(p);
+            if (q) drag.push({ kind: 'point', id: p, x: q.x + m.x, y: q.y + m.y });
+        }
+        // Weak pulls that cannot all be met make the pass report a failure: the hard
+        // constraints still hold (checked by a plain pass when the loop ends).
+        const r = runOnce(gcs, buildPrims(view, comp, values, { drag }));
+        const next = extract(d, r.out, comp);
+        if (!next.finite) break;
+        // Adapt the gain: the constraints may let through only part of the asked change.
+        const nview = new SolvedView(d, next.points, next.radii).asDrawing();
+        areas.forEach((c, i) => {
+            const asked = res[i] ?? 0;
+            if (c.type !== 'area' || Math.abs(asked) < 1e-15) return;
+            const got = enclosedArea(nview, c.e) - (have[i] ?? 0);
+            const ratio = got / asked;
+            gain[i] = Math.min(64, Math.max(0.05, (gain[i] ?? 1) / (ratio > 0.05 ? ratio : 0.5)));
+        });
+        ex = next;
+    }
+    // The other constraints must hold exactly: a plain pass from the fitted state.
+    const view = new SolvedView(d, ex.points, ex.radii).asDrawing();
+    const check = runOnce(gcs, buildPrims(view, comp, values, { drag: keep }));
+    const fin = extract(d, check.out, comp);
+    if (!fin.finite) return { points: ex.points, radii: ex.radii, missed: areas.map((c) => c.id) };
+    const fview = new SolvedView(d, fin.points, fin.radii).asDrawing();
+    missed = areas.filter((c, i) => c.type !== 'area'
+        || Math.abs(enclosedArea(fview, c.e) - (target[i] ?? 0)) > AREA_TOL * 100 * Math.max(1, target[i] ?? 0)).map((c) => c.id);
+    return { points: fin.points, radii: fin.radii, missed };
+}
+
+// Gradient of a shape's area by its free points (central differences).
+function areaGradient(view: Drawing, id: Id, free: ReadonlySet<Id>, kept: ReadonlySet<Id>): Map<Id, Pt> {
+    const e = view.geo(id);
+    const out = new Map<Id, Pt>();
+    if (!e) return out;
+    const pts = entityPointIds(e).filter((p) => free.has(p) && !kept.has(p));
+    let scale = 0;
+    for (const p of pts) {
+        const q = view.point(p);
+        if (q) scale = Math.max(scale, Math.abs(q.x), Math.abs(q.y));
+    }
+    const h = 1e-6 * Math.max(1, scale);
+    for (const p of pts) {
+        const q = view.point(p);
+        if (!q) continue;
+        const at = (dx: number, dy: number): number => enclosedArea({
+            point: (pid: Id) => (pid === p ? { x: q.x + dx, y: q.y + dy } : view.point(pid)),
+            geo: (gid: Id) => view.geo(gid),
+        }, id);
+        out.set(p, { x: (at(h, 0) - at(-h, 0)) / (2 * h), y: (at(0, h) - at(0, -h)) / (2 * h) });
+    }
+    return out;
 }

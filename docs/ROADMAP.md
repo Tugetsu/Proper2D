@@ -264,16 +264,16 @@ Tests: `tests/unit/usability11.test.ts`, `tests/e2e/phase11.spec.ts`.
 
 ## Phase 12 - Boolean operations and analysis
 
-- [ ] Area constraint for closed shapes and circles (owner idea 2026-12-12)
-- [ ] Boolean union / subtract / intersect / exclude of closed contours OW (arcs preserved
+- [x] Area constraint for closed shapes and circles (owner idea 2026-12-12)
+- [x] Boolean union / subtract / intersect / exclude of closed contours OW (arcs preserved
       where possible, otherwise approximated within tolerance); constraints dropped with
       report
-- [ ] Auto-constrain command for imported geometry (SPEC 7.3) with preview
-- [ ] Info tools: position IO, relative position IV, polar IL/IT, distance point-point IP,
+- [x] Auto-constrain command for imported geometry (SPEC 7.3) with preview
+- [x] Info tools: position IO, relative position IV, polar IL/IT, distance point-point IP,
       entity-point IE, entity-entity IN, angle IA, total length of selection IS,
       polygonal area IR, arc/circle area IC, polyline area II
-- [ ] Select tools: polygon TP, contour TC, intersected TX, layer TL, by color, store/use
-- [ ] Layer: sublayers YU / set parent YX, show only active YO, show all YS, hide all YH,
+- [x] Select tools: polygon TP, contour TC, intersected TX, layer TL, by color, store/use
+- [x] Layer: sublayers YU / set parent YX, show only active YO, show all YS, hide all YH,
       freeze/thaw all, lock/unlock all, duplicate YY, purge YP, create from selection YT,
       move selection to current YJ, activate layer of entity YB, select/deselect layer
       entities YC/YD, layer states YM

@@ -3,11 +3,11 @@
 // label offset. Coincident is not a record: it merges points (Tx.mergePoints).
 
 import { arcGeom } from './entities';
-import { angleTo, dist, projectOnLine } from './geom';
-import { entityPointIds, type Entity, type Id, type Pt } from './types';
+import { angleTo, dist, pathArea, projectOnLine, type PathPart } from './geom';
+import { entityPointIds, segEnds, type Entity, type Id, type PolylineEnt, type Pt } from './types';
 
 export interface DimFields {
-    expr: string; // Value expression: mm, or degrees for 'ang'
+    expr: string; // Value expression: mm, degrees for 'ang', mm^2 for 'area'
     driving: boolean; // false = reference dimension (measures only)
     label: [number, number]; // Label offset from the dimension anchor, mm
 }
@@ -32,6 +32,8 @@ export type DimConstraint = DimFields & (
     | { id: Id; disabled?: boolean; type: 'lldist'; l1: Id; l2: Id } // Implies parallel
     | { id: Id; disabled?: boolean; type: 'rad' | 'dia'; e: Id }
     | { id: Id; disabled?: boolean; type: 'ang'; l1: Id; l2: Id; sgn: 1 | -1 } // CCW (sgn 1) angle from l1 to l2, degrees
+    | { id: Id; disabled?: boolean; type: 'area'; e: Id } // Enclosed area of a circle, ellipse or closed polyline (Phase 12)
+    | { id: Id; disabled?: boolean; type: 'arclen'; e: Id } // Length of an arc (Phase 12)
 );
 
 // `disabled`: kept in the drawing but ignored by the solver (a newer constraint overrode
@@ -45,7 +47,8 @@ export type NewConstraint = Constraint extends infer C ? C extends Constraint ? 
 // Geometry part of a dimension (no id, value, driving flag or label).
 export type DimGeo = DimConstraint extends infer C ? C extends DimConstraint ? Omit<C, 'id' | keyof DimFields> : never : never;
 
-export const DIM_TYPES: ReadonlySet<ConstraintType> = new Set(['dist', 'hdist', 'vdist', 'pldist', 'lldist', 'rad', 'dia', 'ang']);
+export const DIM_TYPES: ReadonlySet<ConstraintType> = new Set(['dist', 'hdist', 'vdist', 'pldist', 'lldist', 'rad', 'dia', 'ang',
+    'area', 'arclen']);
 
 export const isDim = (c: Readonly<Constraint>): c is DimConstraint => DIM_TYPES.has(c.type);
 
@@ -54,19 +57,20 @@ export const CONSTRAINT_LABEL: Readonly<Record<ConstraintType, string>> = {
     tan: 'Tangent', smooth: 'Smooth joint', eq: 'Equal', on: 'Point on object', mid: 'Midpoint', sym: 'Symmetric', symp: 'Symmetric',
     fix: 'Fix', fixent: 'Fix entity', dist: 'Distance', hdist: 'Horizontal distance', vdist: 'Vertical distance',
     pldist: 'Point-line distance', lldist: 'Line-line distance', rad: 'Radius', dia: 'Diameter', ang: 'Angle',
+    area: 'Area', arclen: 'Arc length',
 };
 
 // Field names in file key order: point refs, then entity refs (per type).
 export const CONSTRAINT_POINT_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: [], ver: [], horp: ['a', 'b'], verp: ['a', 'b'], par: [], perp: [], tan: [], smooth: [], eq: [], on: ['p'], mid: ['p'],
     sym: ['a', 'b'], symp: ['a', 'b', 'p'], fix: ['p'], fixent: [], dist: ['a', 'b'], hdist: ['a', 'b'],
-    vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [],
+    vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [], area: [], arclen: [],
 };
 
 export const CONSTRAINT_ENTITY_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: ['l'], ver: ['l'], horp: [], verp: [], par: ['l1', 'l2'], perp: ['l1', 'l2'], tan: ['e1', 'e2'],
     smooth: ['e1', 'e2'], eq: ['e1', 'e2'], on: ['e'], mid: ['l'], sym: ['l'], symp: [], fix: [], fixent: ['e'], dist: [], hdist: [],
-    vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'],
+    vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'], area: ['e'], arclen: ['e'],
 };
 
 const field = (c: Readonly<Constraint>, k: string): Id => (c as unknown as Record<string, Id>)[k] ?? 0;
@@ -96,7 +100,8 @@ export interface GeoSource {
 }
 
 // lcc = line, circle or arc; tan = lcc or ellipse (arc); on = tan or spline; joint = line, arc or spline
-type Kind = 'line' | 'curve' | 'lcc' | 'tan' | 'on' | 'joint' | 'any';
+// area = circle, ellipse or closed polyline; arc = arc (or polyline arc segment)
+type Kind = 'line' | 'curve' | 'lcc' | 'tan' | 'on' | 'joint' | 'any' | 'area' | 'arc';
 
 const isEll = (e: Readonly<Entity>): boolean => e.type === 'ellipse' || e.type === 'ellipseArc';
 
@@ -118,6 +123,8 @@ function kindOk(e: Readonly<Entity> | undefined, k: Kind): boolean {
         case 'on': return kindOk(e, 'tan') || e.type === 'spline';
         case 'joint': return e.type === 'line' || e.type === 'arc' || e.type === 'spline';
         case 'any': return true;
+        case 'area': return e.type === 'circle' || e.type === 'ellipse' || (e.type === 'polyline' && e.closed);
+        case 'arc': return e.type === 'arc';
     }
 }
 
@@ -126,7 +133,7 @@ const ENTITY_KINDS: Readonly<Record<ConstraintType, readonly Kind[]>> = {
     hor: ['line'], ver: ['line'], horp: [], verp: [], par: ['line', 'line'], perp: ['line', 'line'],
     tan: ['tan', 'tan'], smooth: ['joint', 'joint'], eq: ['lcc', 'lcc'], on: ['on'], mid: ['line'], sym: ['line'], symp: [], fix: [],
     fixent: ['any'], dist: [], hdist: [], vdist: [], pldist: ['line'], lldist: ['line', 'line'], rad: ['curve'],
-    dia: ['curve'], ang: ['line', 'line'],
+    dia: ['curve'], ang: ['line', 'line'], area: ['area'], arclen: ['arc'],
 };
 
 // Readable problem with a constraint record against the geometry, or null when valid.
@@ -217,7 +224,51 @@ export function measureDim(d: GeoSource, c: Readonly<DimConstraint>): number {
             const [b1, b2] = lineEnds(d, c.l2);
             return c.sgn * signedAngle(angleTo(a1, a2), angleTo(b1, b2)) * 180 / Math.PI;
         }
+        case 'area': return enclosedArea(d, c.e);
+        case 'arclen': {
+            const e = d.geo(c.e);
+            if (e?.type !== 'arc') throw new Error('Entity ' + c.e + ' is not an arc');
+            const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+            return g.r * g.sweep;
+        }
     }
+}
+
+// Resolved parts of a polyline (as core/poly segPart, on a GeoSource).
+function polyPartsOf(d: GeoSource, e: Readonly<PolylineEnt>): PathPart[] {
+    return e.segs.map((g, i): PathPart => {
+        const [a, b] = segEnds(e, i);
+        const pa = P(d, a), pb = P(d, b);
+        if (g.k === 'line') return { k: 'seg', a: pa, b: pb };
+        if (g.k === 'cubic') return { k: 'cubic', p0: pa, p1: P(d, g.h1), p2: P(d, g.h2), p3: pb };
+        const ag = g.ccw ? arcGeom(P(d, g.c), pa, pb) : arcGeom(P(d, g.c), pb, pa);
+        return { k: 'arc', c: ag.c, r: ag.r, a0: ag.a0, sweep: ag.sweep, rev: !g.ccw };
+    });
+}
+
+// Enclosed area of a circle, ellipse or closed polyline (mm^2).
+export function enclosedArea(d: GeoSource, id: Id): number {
+    const e = d.geo(id);
+    if (e?.type === 'circle') return Math.PI * e.r * e.r;
+    if (e?.type === 'ellipse') {
+        const a = dist(P(d, e.c), P(d, e.m));
+        return Math.PI * a * a * e.ratio;
+    }
+    if (e?.type === 'polyline' && e.closed) return Math.abs(pathArea(polyPartsOf(d, e)));
+    throw new Error('Entity ' + id + ' has no enclosed area');
+}
+
+// Middle of the bounding box of a polyline's vertices (area label anchor).
+function polyMiddle(d: GeoSource, e: Readonly<PolylineEnt>): Pt {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of e.v) {
+        const p = P(d, id);
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+    }
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 
 // Point the label offset is measured from (world mm).
@@ -250,6 +301,19 @@ export function dimAnchor(d: GeoSource, c: Readonly<DimConstraint>): Pt {
             if (den === 0) return midOf(a1, b1);
             const t = ((b1.x - a1.x) * (b2.y - b1.y) - (b1.y - a1.y) * (b2.x - b1.x)) / den;
             return { x: a1.x + t * (a2.x - a1.x), y: a1.y + t * (a2.y - a1.y) };
+        }
+        case 'area': {
+            const e = d.geo(c.e);
+            if (e?.type === 'circle' || e?.type === 'ellipse') return P(d, e.c);
+            if (e?.type === 'polyline') return polyMiddle(d, e);
+            throw new Error('Entity ' + c.e + ' has no enclosed area');
+        }
+        case 'arclen': {
+            const e = d.geo(c.e);
+            if (e?.type !== 'arc') throw new Error('Entity ' + c.e + ' is not an arc');
+            const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+            const am = g.a0 + g.sweep / 2;
+            return { x: g.c.x + g.r * Math.cos(am), y: g.c.y + g.r * Math.sin(am) };
         }
     }
 }

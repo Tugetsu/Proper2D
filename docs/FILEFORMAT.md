@@ -1,10 +1,10 @@
 # .p2d file format
 
-Version 3 (Phase 10: bitmaps). Every format change bumps the version and
-adds a migration (owner decision 2026-12-12). Machine-readable schema:
-`src/io/p2d/p2d-v3.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
-`tests/unit/p2d8.test.ts` and `tests/unit/image10.test.ts`; the older schemas stay as
-`p2d-v1.schema.json` and `p2d-v2.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
+Version 4 (Phase 12: area and arc length dimensions, layer states). Every format change
+bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
+`src/io/p2d/p2d-v4.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
+`tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts` and `tests/unit/area12.test.ts`; the
+older schemas stay as `p2d-v1.schema.json` to `p2d-v3.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -33,7 +33,7 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `3` |
+| `version` | integer | Format version, currently `4` |
 | `units` | `"mm"` | Drawing unit; always mm |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
@@ -57,6 +57,9 @@ constraints, groups, parts and images in one file. The content of a part has its
 - `ltscale`: drawing linetype scale > 0 (DXF `$LTSCALE`); missing means 1.
 - `fonts` (optional, Phase 7): font references `{name, kind, source, path}` loaded again
   on open; `kind` is `"outline"` or `"single"`, `source` `"file"` or `"system"`.
+- `layerStates` (optional, Phase 12; written only when not empty): saved layer states
+  `{name, layers: [{layer, visible, frozen, locked}]}`. Names are unique; `layer` must be
+  the id of a layer in the file.
 
 - `precision`: display decimals, 0..9.
 - `grid`: fixed grid spacing in mm, `0` = adaptive grid.
@@ -67,7 +70,9 @@ constraints, groups, parts and images in one file. The content of a part has its
 Key order: `id, name, parent, color, linetype, lineweight, visible, frozen, locked,
 export, construction`.
 
-- `parent`: `null` (sublayers come in a later phase).
+- `parent`: `null` for a top-level layer, else the id of its parent layer (Phase 12). No
+  cycles. A sublayer is hidden, frozen, locked, not exported or construction when its
+  parent is (inherited, not stored); color, linetype and lineweight are its own.
 - `color`: `#rrggbb` (lower case).
 - `linetype`: one of `CONTINUOUS DASHED HIDDEN CENTER DOT DASHDOT PHANTOM BORDER DIVIDE`.
 - `lineweight`: mm, >= 0.
@@ -143,6 +148,8 @@ Key order: `id, type`, the point references, the entity references, then for `an
 | `pldist` | `p`, `l` | Dimension: point to line (closest distance) |
 | `lldist` | `l1`, `l2` | Dimension: distance of parallel lines (implies parallel) |
 | `rad`, `dia` | `e` | Dimension: radius / diameter of a circle or arc |
+| `area` | `e` | Dimension: enclosed area (mm^2) of a circle, ellipse or closed polyline (version 4) |
+| `arclen` | `e` | Dimension: length of an arc or polyline arc segment (version 4) |
 | `ang` | `l1`, `l2`, `sgn` | Dimension: angle from `l1` to `l2` in degrees, CCW for `sgn` 1, CW for -1 |
 
 Dimension keys:
@@ -239,7 +246,7 @@ an image entity:
 
     {
     "format": "proper2d",
-    "version": 3,
+    "version": 4,
     "units": "mm",
     "settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
     "layers": [
@@ -289,3 +296,6 @@ picked position.
   drawing as it is (`parts` was always empty in version 1).
 - Version 3 (2026-12-13, Phase 10): bitmaps: the `image` entity and the `images` table.
   Migration 2 -> 3 keeps the drawing as it is (`images` was always empty in version 2).
+- Version 4 (2026-12-14, Phase 12): `area` and `arclen` dimensions, `settings.layerStates`,
+  layer `parent` in use (sublayers). Migration 3 -> 4 keeps the drawing as it is (none of
+  these could occur in version 3; `parent` was always `null`).

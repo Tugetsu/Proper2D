@@ -8,7 +8,7 @@ import {
     CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, DIM_TYPES, type Constraint, type ConstraintType,
 } from '../../core/constraints';
 import type {
-    Color, Entity, FontRef, Group, ImageRec, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
+    Color, Entity, FontRef, Group, LayerState, ImageRec, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
 } from '../../core/types';
 import { contentData } from '../../core/parts';
 import { checkNurbs } from '../../core/nurbs';
@@ -102,6 +102,18 @@ function oneOf<T extends string>(o: Obj, k: string, where: string, allowed: read
     const v = str(o, k, where);
     if (!(allowed as readonly string[]).includes(v)) fail(where, `"${k}" must be one of ${allowed.join(', ')}`);
     return v as T;
+}
+
+function readLayerState(o: Obj, where: string): LayerState {
+    onlyKeys(o, ['name', 'layers'], where);
+    const name = str(o, 'name', where);
+    if (name.trim() === '') fail(where, '"name" must not be empty');
+    const layers = arr(o, 'layers', where).map((x, i) => {
+        const w = where + '.layers[' + i + ']';
+        onlyKeys(x, ['layer', 'visible', 'frozen', 'locked'], w);
+        return { layer: id(x, 'layer', w), visible: bool(x, 'visible', w), frozen: bool(x, 'frozen', w), locked: bool(x, 'locked', w) };
+    });
+    return { name, layers };
 }
 
 function readFontRef(o: Obj, where: string): FontRef {
@@ -428,14 +440,17 @@ export function validate(f: RawFile): DrawingData {
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
-    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale', 'fonts'], 'settings');
+    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale', 'fonts', 'layerStates'], 'settings');
     const precision = num(so, 'precision', 'settings');
     if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
     const grid = num(so, 'grid', 'settings');
     if (grid < 0) fail('settings', '"grid" must be >= 0');
     const ltscale = 'ltscale' in so ? positive(so, 'ltscale', 'settings') : 1;
     const fonts = 'fonts' in so ? arr(so, 'fonts', 'settings').map((o, i) => readFontRef(o, `settings.fonts[${i}]`)) : [];
-    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts };
+    const layerStates = 'layerStates' in so
+        ? arr(so, 'layerStates', 'settings').map((o, i) => readLayerState(o, `settings.layerStates[${i}]`)) : [];
+    if (new Set(layerStates.map((x) => x.name)).size !== layerStates.length) fail('settings', 'duplicate layer state name');
+    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts, layerStates };
 
     const body = readBody(f, '');
     const parts = arr(f, 'parts', 'file').map((o, i) => readPart(o, `parts[${i}]`));

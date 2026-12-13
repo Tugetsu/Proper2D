@@ -119,7 +119,10 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
     const modify = page.getByRole('menu', { name: 'Modify' });
     await expect(modify.getByRole('menuitem', { name: /^Move \/ copy/ })).toBeEnabled(); // Phase 4
     await expect(modify.getByRole('menuitem', { name: /^Trim/ }).first()).toBeEnabled(); // Phase 6
-    await expect(modify.getByRole('menuitem', { name: /^Boolean operations/ })).toBeDisabled(); // Phase 12
+    await expect(modify.getByRole('menuitem', { name: /^Boolean operations/ })).toBeEnabled(); // Phase 12
+    await page.locator('.menu-title', { hasText: 'View' }).hover();
+    const view = page.getByRole('menu', { name: 'View' });
+    await expect(view.getByRole('menuitem', { name: /^Draft mode/ })).toBeDisabled(); // Phase 13
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await drawMenu.waitFor({ state: 'detached' });

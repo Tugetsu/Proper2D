@@ -47,6 +47,8 @@ export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
     { code: 'dr', label: 'Radius', dim: true },
     { code: 'dd', label: 'Diameter', dim: true },
     { code: 'dn', label: 'Angle', dim: true },
+    { code: 'dq', label: 'Area', dim: true },
+    { code: 'dc', label: 'Arc length', dim: true },
 ];
 
 const pointOf = (p: Pick): Id => p.id;
@@ -288,6 +290,28 @@ export class ConstraintCommands {
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a circle or arc', wants: ['curve'] } : null),
                     (p) => this.addDim(L, this.dimRec({ type: t, e: p[0]?.id ?? 0 })), false));
+                return;
+            }
+            case 'dq': {
+                // Area of a circle, ellipse or closed polyline (Phase 12).
+                const shape = this.sel().find((e) => e.type === 'circle' || e.type === 'ellipse' || (e.type === 'polyline' && e.closed));
+                if (n === 1 && shape) {
+                    this.addDim(L, this.dimRec({ type: 'area', e: shape.id }));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => (p.length === 0
+                    ? { prompt: 'Select a circle, ellipse or closed polyline', wants: ['area'] } : null),
+                (p) => this.addDim(L, this.dimRec({ type: 'area', e: p[0]?.id ?? 0 })), false));
+                return;
+            }
+            case 'dc': {
+                const arc = curves.find((e) => e.type === 'arc');
+                if (n === 1 && arc) {
+                    this.addDim(L, this.dimRec({ type: 'arclen', e: arc.id }));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select an arc', wants: ['arc'] } : null),
+                    (p) => this.addDim(L, this.dimRec({ type: 'arclen', e: p[0]?.id ?? 0 })), false));
                 return;
             }
             case 'dn': {

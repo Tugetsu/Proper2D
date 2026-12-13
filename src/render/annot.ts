@@ -47,7 +47,8 @@ function fmt(v: number, prec: number): string {
 // parentheses (it only measures).
 export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamValues, prec: number): string {
     const unit = c.type === 'ang' ? '\u00b0' : '';
-    const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : '';
+    // Area: "A" and the value in mm^2; arc length: the arc sign (ISO 129).
+    const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : c.type === 'area' ? 'A ' : c.type === 'arclen' ? '\u2322' : '';
     if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDim(d, c)), prec) + unit + ')';
     if (isPlainNumber(c.expr)) return prefix + fmt(Number(c.expr), prec) + unit;
     let v = '?';

@@ -76,6 +76,7 @@ export interface TransactOptions {
     auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
     enable?: readonly Id[]; // Constraints enabled by this change (they win like new ones)
     pin?: readonly Id[]; // Points the solver must not move in this commit (transformed selection)
+    soft?: boolean; // Auto-constrain command: added constraints that conflict or are redundant are dropped
 }
 
 export interface DrawingData {
@@ -160,7 +161,7 @@ export class Drawing {
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
             this.lays.set(l0.id, l0);
-            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [] };
+            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [], layerStates: [] };
         }
     }
 
@@ -401,6 +402,7 @@ export class Drawing {
         let result: T;
         try {
             result = fn(tx);
+            tx.dropUnfitShapeDims();
             this.checkIntegrity();
             if (this.hook && opts.hook !== false && this.active.size > 0) {
                 this.hook(tx, label, opts);
@@ -594,6 +596,19 @@ export class Drawing {
             if (names.has(l.name)) throw new Error('Duplicate layer name "' + l.name + '"');
             names.add(l.name);
             if (l.parent !== null && !this.lays.has(l.parent)) throw new Error('Layer parent missing: ' + l.name);
+        }
+        // Sublayers (Phase 12): no layer is its own ancestor.
+        for (const l of this.lays.values()) {
+            const seen = new Set<Id>([l.id]);
+            for (let p = l.parent; p !== null; p = this.lays.get(p)?.parent ?? null) {
+                if (seen.has(p)) throw new Error('Layer "' + l.name + '" is inside itself');
+                seen.add(p);
+            }
+        }
+        for (const st of this.sets.layerStates) {
+            for (const x of st.layers) {
+                if (!this.lays.has(x.layer)) throw new Error('Layer state "' + st.name + '": layer ' + x.layer + ' missing');
+            }
         }
         if (this.order.length !== this.ents.size) throw new Error('Entity order out of sync');
         const segIds = new Set<Id>();
@@ -884,6 +899,15 @@ export class Tx {
         r.cons.set(id, next);
     }
 
+    // Area and arc length dimensions whose shape went away or no longer fits (a polyline
+    // opened or exploded, an arc turned into a line) are removed with the change (Phase 12).
+    dropUnfitShapeDims(): void {
+        for (const c of [...this.d.raw().cons.values()]) {
+            if (c.type !== 'area' && c.type !== 'arclen') continue;
+            if (constraintProblem(this.d, c) !== null) this.removeConstraint(c.id);
+        }
+    }
+
     removeConstraint(id: Id): void {
         const r = this.d.raw();
         if (!r.cons.has(id)) throw new Error('No constraint ' + id);
@@ -964,6 +988,17 @@ export class Tx {
         this.d.touch({ kind: 'layer', id, v: null });
         r.lays.delete(id);
         if (this.d.settings.currentLayer === id) this.setSettings({ currentLayer: this.d.layer0().id });
+        const states = this.d.settings.layerStates;
+        if (states.some((st) => st.layers.some((x) => x.layer === id))) {
+            this.setSettings({ layerStates: states.map((st) => ({ ...st, layers: st.layers.filter((x) => x.layer !== id) })) });
+        }
+        // Its sublayers move up to its parent.
+        for (const c of [...r.lays.values()]) {
+            if (c.parent === id) {
+                this.d.touch({ kind: 'layer', id: c.id, v: null });
+                r.lays.set(c.id, { ...c, parent: l.parent });
+            }
+        }
     }
 
     addPart(p: Omit<Part, 'id'>, fixedId?: Id): Id {

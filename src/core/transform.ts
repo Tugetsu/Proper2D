@@ -132,11 +132,11 @@ export function classify(m: Readonly<Affine>): TransformKind {
 
 // Constraints kept by any similarity transform (values of distance dimensions scale).
 const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'fix',
-    'fixent', 'ang', 'dist', 'pldist', 'lldist', 'rad', 'dia']);
-// Constraints kept by any affine transform.
-const AFFINE_OK: ReadonlySet<string> = new Set(['par', 'mid', 'symp', 'fix', 'fixent']);
+    'fixent', 'ang', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen']);
+// Constraints kept by any affine transform (an area scales by the determinant).
+const AFFINE_OK: ReadonlySet<string> = new Set(['par', 'mid', 'symp', 'fix', 'fixent', 'area']);
 const ORIENT: ReadonlySet<string> = new Set(['hor', 'ver', 'horp', 'verp', 'hdist', 'vdist']);
-const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia']);
+const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia', 'arclen']);
 
 export interface TransformPlan {
     entities: Id[];
@@ -200,7 +200,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
     for (const c of d.constraints()) {
         const ce = constraintEntityRefs(c);
         if (!ce.some((e) => toEll.has(e))) continue;
-        const fits = c.type === 'on' || c.type === 'fixent'
+        const fits = c.type === 'on' || c.type === 'fixent' || c.type === 'area'
             || (c.type === 'tan' && ce.every((e) => kindOf(e) === 'line' || ellLike(e)));
         if (!fits) plan.removed.push(c.id);
     }
@@ -261,6 +261,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             continue;
         }
         if (LENGTH_DIMS.has(c.type)) scaleDim(c, kind.k);
+        if (c.type === 'area') scaleDim(c, Math.abs(m.a * m.d - m.b * m.c));
     }
     return plan;
 }

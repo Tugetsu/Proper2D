@@ -10,7 +10,7 @@ import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../..
 export const P2D_FORMAT = 'proper2d';
 // Version 2 (Phase 8): part definitions and part instances (partRef).
 // Version 3 (Phase 10): bitmaps (images table and image entities).
-export const P2D_VERSION = 3;
+export const P2D_VERSION = 4;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -168,7 +168,9 @@ export function writeP2d(d: Drawing, meta?: PartMeta): string {
         ...(meta ? [fmtString('part') + ': ' + fmtInline({ name: meta.name, description: meta.description,
             category: meta.category, tags: [...meta.tags], exposed: [...meta.exposed] })] : []),
         fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer,
-            ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}) }),
+            ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}),
+            ...(s.layerStates.length ? { layerStates: s.layerStates.map((x) => ({ name: x.name, layers: x.layers.map((l) => ({
+                layer: l.layer, visible: l.visible, frozen: l.frozen, locked: l.locked })) })) } : {}) }),
         ...bodyBlocks({ layers: [...d.layers.values()], params: d.params, points: [...d.points.values()],
             entities: [...d.entities()], constraints: d.constraints(), groups: d.groups() }),
         parts.length ? fmtString('parts') + ': [\n' + parts.map(partBlock).join(',\n') + '\n]' : arrayBlock('parts', []),

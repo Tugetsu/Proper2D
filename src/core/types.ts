@@ -250,6 +250,13 @@ export interface Settings {
     currentLayer: Id;
     ltscale: number; // Drawing linetype scale (DXF $LTSCALE), > 0
     fonts: FontRef[]; // Fonts loaded from files or the system (bundled fonts are not listed)
+    layerStates: LayerState[]; // Saved layer flags (SPEC 8, Phase 12)
+}
+
+// Named layer state (SPEC 8): visibility, freeze and lock of each layer, restored together.
+export interface LayerState {
+    name: string;
+    layers: { layer: Id; visible: boolean; frozen: boolean; locked: boolean }[];
 }
 
 // Reference to a font that is not bundled (SPEC 4.2): loaded again from `path` when the

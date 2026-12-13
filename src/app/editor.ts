@@ -2,6 +2,8 @@
 // clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
 // renders from this state, so all behaviour is unit-testable.
 
+import { effectiveLayer } from '../core/layers';
+import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
 import { instanceDist, instanceItems, setPartSolver } from '../core/parts';
 import { PartCommands, type ScreenXf } from './partCmds';
@@ -68,6 +70,11 @@ import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
 import { annotAt, layoutAnnots, type Annot } from '../render/annot';
 import type { Solver } from '../solver/system';
 import { PickTool, wantMatches, type Pick, type Want } from '../tools/pick';
+import { AutoCommands } from './autoCmds';
+import { BooleanCommands } from './boolCmds';
+import { InfoCommands } from './infoCmds';
+import { LayerCommands } from './layerCmds';
+import { SelectCommands } from './selectCmds';
 import { ConstraintCommands } from './constrainCmds';
 import { Drag, pointsOf, type DragKind } from './drag';
 import { parseInput } from './cmdparse';
@@ -182,6 +189,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     readonly commands = new Map<string, Command>();
     readonly solve = new SolveState();
     readonly consCmds: ConstraintCommands = new ConstraintCommands(this);
+    readonly boolCmds: BooleanCommands = new BooleanCommands(this);
+    readonly autoCmds: AutoCommands = new AutoCommands(this);
+    readonly infoCmds: InfoCommands = new InfoCommands(this);
+    readonly selCmds: SelectCommands = new SelectCommands(this);
+    readonly layerCmds: LayerCommands = new LayerCommands(this);
+    autoPreview: readonly { kind: FoundKind; at: Pt }[] | null = null; // Auto-constrain preview marks
     selectedConstraints = new Set<Id>();
     // Selected nodes (solver points) of selected entities, in click order (owner
     // decision 2026-12-12: nodes are selectable).
@@ -557,7 +570,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     layerOf(id: Id): Readonly<Layer> | undefined {
         const e = this.drawing.entity(id);
-        return e ? this.drawing.layer(e.layer) : undefined;
+        return e ? effectiveLayer(this.drawing, this.drawing.layer(e.layer)) : undefined;
     }
 
     isVisible(id: Id): boolean {
@@ -1801,9 +1814,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         let bd = Infinity;
         // Elements: a polyline segment is picked as the line or arc it is (constraints on segments).
         const items: Readonly<Entity>[] = wants.includes('any') ? [...this.drawing.entities(), ...this.drawing.elements()]
-            : [...this.drawing.elements()];
+            : wants.includes('area') || wants.includes('poly') ? [...this.drawing.entities()] : [...this.drawing.elements()];
         for (const e of items) {
             if (!this.isVisible(this.drawing.ownerOf(e.id)) || !wants.some((w) => wantMatches(w, e.type))) continue;
+            if (e.type === 'polyline' && !e.closed && !wants.includes('any') && !wants.includes('poly')) continue; // Area: closed
             const dd = distToShape(world, entityShape(this.drawing, e));
             if (dd <= tol && dd < bd) {
                 bd = dd;
@@ -2441,6 +2455,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const tool = (id: string, cat: string, make: () => Tool): void => {
             add(id, make().label, () => { this.startTool(make(), cat); });
         };
+        this.infoCmds.register(tool, add);
         tool('po', 'point', () => new PointTool(this));
         tool('li', 'line', () => new LineTool(this));
         tool('lh', 'line', () => new LineAngleTool(this, 'h'));
@@ -2506,7 +2521,21 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('ta', 'Select all', () => { this.selectAll(); });
         add('tn', 'Deselect all', () => { this.selection.clear(); });
         add('ti', 'Invert selection', () => { this.invertSelection(); });
-        add('tc', 'Select connected', () => {
+        add('tc', 'Select contour', () => {
+            if (this.selection.size === 0) {
+                // Click one entity: it and everything connected to it.
+                this.startTool(new PickTool(this, 'tc', 'Select contour', {
+                    repeat: false,
+                    step: (k) => (k.length ? null : { prompt: 'Select an entity of the contour', wants: ['any'] }),
+                    done: (k) => {
+                        const p = k[0];
+                        if (!p) return false;
+                        this.setSelection(this.connectedTo(this.drawing.ownerOf(p.id)));
+                        return true;
+                    },
+                }), 'select');
+                return;
+            }
             const all = new Set<Id>();
             for (const id of this.selection) for (const c of this.connectedTo(id)) all.add(c);
             if (all.size === 0) this.message('Nothing selected', 'error');
@@ -2519,6 +2548,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             }));
         });
         this.consCmds.register(add);
+        this.selCmds.register(add);
+        this.boolCmds.register(add);
+        this.autoCmds.register(add);
         add('za', 'Zoom extents', () => { this.zoomExtents(); });
         add('zs', 'Zoom selection', () => { this.zoomSelection(); });
         add('zv', 'Previous view', () => { this.zoomPrevious(); });
@@ -2637,6 +2669,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             else this.message('Select one dimension first', 'error');
         });
         add('ya', 'Add layer', () => { this.addLayer(); });
+        this.layerCmds.register(add);
         const cur = (): Readonly<Layer> | undefined => this.drawing.layer(this.drawing.settings.currentLayer);
         add('yv', 'Toggle current layer visibility', () => {
             const l = cur();

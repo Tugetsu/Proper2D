@@ -8,6 +8,7 @@
 // (unless all layers are asked for) and are not construction entities themselves;
 // optionally the selection only. No DOM.
 
+import { effectiveLayer } from '../../core/layers';
 import { hexToAci, nearestAci } from '../../core/colors';
 import { flatten, type Cubic, type Ell } from '../../core/curve';
 import { Drawing } from '../../core/drawing';
@@ -151,7 +152,7 @@ export function writeDxf(src: Drawing, opts: DxfExportOptions = {}): DxfExportRe
     const layerList: Layer[] = [...d.layers.values()].sort((a, b) => a.id - b.id);
     const layerByName = new Map(layerList.map((l) => [l.name, l]));
     const isExported = (e: Readonly<Entity>, l: Readonly<Layer> | undefined): boolean => {
-        const dl = l ? layerByName.get(l.name) ?? l : undefined;
+        const dl = effectiveLayer(d, l ? layerByName.get(l.name) ?? l : undefined);
         // DXF never holds images (SPEC 14).
         return !!dl && e.type !== 'image' && !e.construction && dl.visible && !dl.frozen && (dl.export || !!opts.allLayers) && !dl.construction;
     };

@@ -101,7 +101,7 @@ export class Transformer {
         const ch: TransformChoices = { scaleDims: false, drop: false, dropLinking: false };
         if (q.scaleDims) {
             const r = await ask({ title: 'Scale dimensions', text: 'Scaling changes ' + q.scaleDims + ' driving dimension'
-                + (q.scaleDims > 1 ? 's' : '') + '. Their values are multiplied by the scale factor.',
+                + (q.scaleDims > 1 ? 's' : '') + '. Their values are multiplied by the scale factor (areas by the change of area).',
             buttons: [{ id: 'ok', label: 'Scale and update ' + q.scaleDims + ' dimension value' + (q.scaleDims > 1 ? 's' : '') },
                 { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
             if (r.button !== 'ok') return this.cancelled();

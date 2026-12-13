@@ -137,6 +137,18 @@ export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen
             if (c.type === 'dia') arrow(ctx, from.x, from.y, -(edge.x - from.x) / sL, -(edge.y - from.y) / sL);
             return;
         }
+        case 'area':
+        case 'arclen': {
+            // Leader from the shape's middle (area) or the arc's middle to the label.
+            const i = S(dimAnchor(d, c));
+            ctx.setLineDash([2, 3]);
+            seg(ctx, i, sl);
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(i.x, i.y, 2.5, 0, 2 * Math.PI);
+            ctx.fill();
+            return;
+        }
         case 'ang': {
             const i = S(dimAnchor(d, c));
             ctx.setLineDash([2, 3]);

@@ -1,5 +1,6 @@
 // Left dock: property editor and layer list (SPEC 3, 8).
 
+import { layerTree } from '../core/layers';
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { applyProperty, getProperties, type PropField } from '../app/properties';
@@ -128,7 +129,7 @@ const FLAGS: { key: Flag; label: string; short: string }[] = [
 
 export function LayerList({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: Id) => void }) {
     const d = ed.drawing;
-    const layers = [...d.layers.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const layers = layerTree(d); // Sublayers under their parents (Phase 12)
     const cur = d.settings.currentLayer;
     const upd = (id: Id, patch: Partial<Omit<Layer, 'id'>>): void => {
         ed.updateLayer(id, patch);
@@ -145,14 +146,15 @@ export function LayerList({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: I
                     </tr>
                 </thead>
                 <tbody>
-                    {layers.map((l) => (
-                        <tr key={l.id} data-layer={l.name} class={l.id === cur ? 'current' : ''}>
+                    {layers.map(({ l, depth }) => (
+                        <tr key={l.id} data-layer={l.name} data-depth={depth} class={l.id === cur ? 'current' : ''}>
                             <td><input type="radio" name="curlayer" aria-label={'Current layer ' + l.name} checked={l.id === cur}
                                 onChange={() => {
                                     ed.setCurrentLayer(l.id);
                                     ed.changed();
                                 }} /></td>
-                            <td><LayerName ed={ed} l={l} /></td>
+                            <td style={{ whiteSpace: 'nowrap', ...(depth ? { paddingLeft: String(depth * 12) + 'px' } : {}) }}>
+                                <LayerName ed={ed} l={l} /></td>
                             <td><input type="color" aria-label={'Color of ' + l.name} value={l.color}
                                 onChange={(e) => { upd(l.id, { color: (e.target as HTMLInputElement).value }); }} /></td>
                             {FLAGS.map((f) => (

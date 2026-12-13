@@ -70,3 +70,12 @@ export const FROZEN_EQ = 1e-7;
 // Simplify polyline (OS): largest distance of a removed vertex from the merged line, and
 // center / radius difference of merged arc segments, mm.
 export const SIMPLIFY_EQ = 1e-6;
+
+// Boolean operations (Phase 12), relative to the size of the shapes: pieces closer than
+// BOOL_ON_REL lie on each other, the inside test samples BOOL_SIDE_REL off a piece, and
+// ends closer than BOOL_SNAP_REL are the same point. BOOL_APPROX is the default for
+// approximating ellipses, splines and Bezier segments by lines (mm).
+export const BOOL_ON_REL = 1e-8;
+export const BOOL_SIDE_REL = 1e-6;
+export const BOOL_SNAP_REL = 1e-9;
+export const BOOL_APPROX = 0.01;

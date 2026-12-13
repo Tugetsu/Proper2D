@@ -6,7 +6,7 @@ import { fmtNumber, fmtString, writeP2d } from '../../src/io/p2d/writer';
 import { P2dError, parseP2d } from '../../src/io/p2d/reader';
 import { migrate } from '../../src/io/p2d/migrations';
 
-const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v3.schema.json', 'utf8')) as object;
+const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v4.schema.json', 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true });
 const validateSchema = ajv.compile(schema);
 
@@ -27,7 +27,7 @@ function sample(): Drawing {
 
 const EXPECTED = `{
 "format": "proper2d",
-"version": 3,
+"version": 4,
 "units": "mm",
 "settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
 "layers": [
@@ -119,24 +119,31 @@ describe('.p2d reader', () => {
     });
 
     it('refuses newer versions with a clear message', () => {
-        const t = EXPECTED.replace('"version": 3', '"version": 4');
+        const t = EXPECTED.replace('"version": 4', '"version": 5');
         expect(() => parseP2d(t)).toThrow(P2dError);
         expect(() => parseP2d(t)).toThrow('newer than this program supports');
     });
 
-    it('opens a version 1 file through the 1 -> 2 -> 3 migrations (Phase 8, 10)', () => {
-        const v1 = EXPECTED.replace('"version": 3', '"version": 1');
+    it('opens a version 1 file through the 1 -> 2 -> 3 -> 4 migrations (Phase 8, 10, 12)', () => {
+        const v1 = EXPECTED.replace('"version": 4', '"version": 1');
         const d = parseP2d(v1);
         expect(d.entityCount).toBe(4);
         expect(d.parts()).toEqual([]);
-        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 3
+        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 4
     });
 
-    it('opens a version 2 file through the 2 -> 3 migration (Phase 10)', () => {
-        const v2 = EXPECTED.replace('"version": 3', '"version": 2');
+    it('opens a version 2 file through the 2 -> 3 -> 4 migrations (Phase 10, 12)', () => {
+        const v2 = EXPECTED.replace('"version": 4', '"version": 2');
         const d = parseP2d(v2);
         expect(d.entityCount).toBe(4);
         expect(d.usedImages()).toEqual([]);
+        expect(writeP2d(d)).toBe(EXPECTED);
+    });
+
+    it('opens a version 3 file through the 3 -> 4 migration (Phase 12)', () => {
+        const d = parseP2d(EXPECTED.replace('"version": 4', '"version": 3'));
+        expect(d.entityCount).toBe(4);
+        expect(d.settings.layerStates).toEqual([]);
         expect(writeP2d(d)).toBe(EXPECTED);
     });
 

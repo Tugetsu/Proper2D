@@ -79,7 +79,7 @@ const evalCache = new WeakMap<Readonly<Part>, Map<string, PartEval>>();
 export function contentData(c: Readonly<PartContent>): DrawingData {
     const l0 = c.layers.find((l) => l.name === LAYER0_NAME) ?? c.layers[0];
     return {
-        settings: { precision: 3, grid: 0, currentLayer: l0?.id ?? 0, ltscale: 1, fonts: [] },
+        settings: { precision: 3, grid: 0, currentLayer: l0?.id ?? 0, ltscale: 1, fonts: [], layerStates: [] },
         layers: structuredClone(c.layers), params: structuredClone(c.params), points: structuredClone(c.points),
         entities: structuredClone(c.entities), constraints: structuredClone(c.constraints), groups: structuredClone(c.groups),
     };

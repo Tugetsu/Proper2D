@@ -625,6 +625,46 @@ Append-only. Format: date - question - decision - reason.
   readout hides while the boxes show the same values - Claude, Phase 11.
 - Dialog text fields use the dark field style (they were white with pale text) -
   Claude, Phase 11.
+- Area dimension (DQ) on circles, ellipses and closed polylines; arc length (DC) on arcs
+  and polyline arc segments (Arc length is listed in the Dimension menu for Phase 12).
+  PlaneGCS has no area primitive: a circle's area is solved as its radius; other shapes
+  are fitted by an outer loop that pulls the free points along the area gradient and
+  then checks the plain solve. Each area dimension takes one degree of freedom. An area
+  dimension on a polyline that is opened or exploded is removed - Claude, Phase 12.
+- Scaling scales area dimensions by the change of area (|det|) - Claude, Phase 12.
+- Boolean operations (OW, Modify menu): union, subtract, intersect, exclude (XOR) of
+  selected circles, ellipses and closed polylines. Results are closed polylines with the
+  exact lines and arcs, or circles; ellipses and Bezier segments become lines within the
+  tolerance asked in the dialog (default 0.01 mm). Subtract asks for a click on the shape
+  the others are taken from. The result takes the attributes of the first shape; the
+  originals are replaced unless "Keep them" is chosen, and their constraints are dropped
+  with a count in the log - Claude, Phase 12.
+- Auto-constrain (KA, Constrain menu) works on the selection or, with none, the whole
+  drawing: merges end points (0.01 mm), horizontal / vertical (1 deg), tangent at smooth
+  line-arc joints (1 deg), equal radius (0.001 mm); each with its own switch and
+  tolerance, marks on the canvas while the dialog is open. Constraints the solver finds
+  conflicting or redundant are left out and counted - Claude, Phase 12.
+- Info codes: IO position, IV position relative to the relative zero, IL polar from the
+  origin, IT polar from the relative zero, IP distance, IE entity to point, IN entity to
+  entity, IA angle between lines (acute and the other), IS total length of the selection
+  (texts, images and points are skipped), IR polygon area (Enter ends), IC circle area or
+  an arc's sector and segment areas, II polyline area (an open one is closed by a straight
+  line). Results go to the command log - Claude, Phase 12.
+- Select codes: TP polygon (entities fully inside), TC contour (click an entity; with a
+  selection it extends it, as before), TX intersected (a line by two points), TL layer,
+  TF color, TY same type (all from a clicked entity, or from the selection when there is
+  one), TS store / TU use selection (for the session, not saved). They add to the
+  selection - Claude, Phase 12.
+- Layer codes: YZ freeze all / YW thaw all, YK lock all / YN unlock all (the appendix
+  lists the codes without the pairing). Freeze all, lock all and show only current keep
+  the current layer and its parents usable; hide all hides every layer - Claude, Phase 12.
+- Sublayers: hidden, frozen, locked, not exported and construction are inherited from the
+  parents; color, linetype and lineweight are not. Deleting a layer moves its sublayers to
+  its parent. A new sublayer is named "<parent> sub" and becomes current - Claude, Phase 12.
+- Layer states are saved in the drawing (settings.layerStates, .p2d version 4) and
+  remember visible, frozen and locked of each layer. Duplicate layer (YY) copies the
+  entities too. Purge (YP) keeps layer 0, the current layer and its parents, layers with
+  used sublayers and layers whose name a part uses - Claude, Phase 12.
 
 ## To verify before use
 

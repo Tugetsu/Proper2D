@@ -28,7 +28,7 @@ import { addLine } from '../../src/tools/create';
 import { copyToClip, pasteClip } from '../../src/tools/misc';
 import { insertImage, scale2Matrix } from '../../src/tools/image';
 
-const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v3.schema.json', 'utf8')) as object;
+const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v4.schema.json', 'utf8')) as object;
 const valid = new Ajv2020({ allErrors: true }).compile(schema);
 const PNG = new Uint8Array(readFileSync('tests/fixtures/images/shapes.png'));
 
@@ -60,7 +60,7 @@ describe('image entity and .p2d version 3', () => {
         const { d, img } = sample();
         d.transact('Adjust', (tx) => { tx.updateEntity(img, { opacity: 0.5, brightness: 20, contrast: -10, invert: true, locked: true }); });
         const text = writeP2d(d);
-        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 3,/);
+        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 4,/);
         expect(text).toContain('"type": "image"');
         const imgLines = text.split('\n').filter((l) => l.includes('"mime": "image/png"'));
         expect(imgLines).toHaveLength(1);

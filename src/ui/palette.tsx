@@ -31,8 +31,8 @@ export const CATEGORIES: Category[] = [
         'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'of', 'oh', 'rn', 'ch', 'mf', 'mb', 'pi', 'md', 'mz', 'di', 'ms', 'd2', 'b2',
         'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
         'align-bottom', 'dist-h', 'dist-v'] },
-    { id: 'info', label: 'Info', tools: [] },
-    { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr'] },
+    { id: 'info', label: 'Info', tools: ['io', 'iv', 'il', 'it', 'ip', 'ie', 'in', 'ia', 'is', 'ir', 'ic', 'ii'] },
+    { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr', 'tp', 'tc', 'tx', 'tl', 'tf', 'ty', 'ts', 'tu'] },
     { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'sk', 'en', 'eo', 'eh',
         'ev', 'el', 'sr', 'sd', 'sn', 'sh', 'sy', 'sx', 'so', 'px', 'sq', 'rz', 'rl'] },
 ];

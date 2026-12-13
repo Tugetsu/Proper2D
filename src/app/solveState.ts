@@ -26,6 +26,7 @@ export class SolveState {
     analysis: Analysis | null = null;
     auto: AutoOptions = { ...AUTO_DEFAULTS };
     flash: { ids: Set<Id>; until: number } | null = null;
+    softDropped = 0; // Constraints the last soft commit dropped (conflicting or redundant)
     private states = new Map<Id, EntityState>();
     private paramsRef: readonly Readonly<Param>[] | null = null;
     private paramsEval: ParamEval = { values: new Map(), errors: new Map() };
@@ -226,17 +227,23 @@ export class SolveState {
     hook(tx: Tx, opts: TransactOptions, now: number): void {
         const d = tx.drawing;
         let autoIds = opts.auto ? autoConstrain(tx, tx.addedEntities(), this.auto) : [];
+        if (opts.soft) autoIds = tx.addedConstraints();
+        this.softDropped = 0;
         if (!this.solver) return;
         const before = this.analysis?.redundant ?? new Set<Id>();
         const values = (): ReadonlyMap<string, number> => evalParams(d.params).values;
         const pins = opts.pin?.length ? new Set(opts.pin) : undefined;
         let a = this.solver.analyze(d, values(), pins);
         const newRedundant = (x: Analysis): Id[] => [...x.redundant].filter((id) => !before.has(id));
-        // Auto-constraints that conflict or are redundant are dropped, not reported.
-        for (let pass = 0; pass < 2 && autoIds.length && (!a.ok || newRedundant(a).length); pass++) {
+        // Auto-constraints that conflict or are redundant are dropped, not reported (the
+        // auto-constrain command reports the count: softDropped). Named ones first, a few
+        // rounds; then all that are left.
+        const passes = opts.soft ? 6 : 2;
+        for (let pass = 0; pass < passes && autoIds.length && (!a.ok || newRedundant(a).length); pass++) {
             const bad = autoIds.filter((id) => a.conflicting.has(id) || (a.redundant.has(id) && !before.has(id)));
-            const drop = pass === 0 && bad.length ? bad : autoIds;
+            const drop = pass < passes - 1 && bad.length ? bad : autoIds;
             for (const id of drop) tx.removeConstraint(id);
+            this.softDropped += drop.length;
             autoIds = autoIds.filter((id) => !drop.includes(id));
             a = this.solver.analyze(d, values());
         }

@@ -164,11 +164,15 @@ export class PasteDrawingTool extends Tool {
 // Two corners, then a callback (zoom window ZW, select window TR).
 export class TwoCornerTool extends Tool {
     private c1: Pt | null = null;
+    // line: two points of a line (preview a line, not a box)
     constructor(host: ToolHost, readonly id: string, readonly label: string,
-        private readonly done: (a: Pt, b: Pt) => void) {
+        private readonly done: (a: Pt, b: Pt) => void, private readonly kind: 'box' | 'line' = 'box') {
         super(host);
     }
-    get prompt(): string { return this.c1 ? 'Specify second corner' : 'Specify first corner'; }
+    get prompt(): string {
+        const w = this.kind === 'line' ? 'point' : 'corner';
+        return this.c1 ? 'Specify second ' + w : 'Specify first ' + w;
+    }
     override base(): Pt | null { return this.c1; }
     point(p: Pt): void {
         if (!this.c1) {
@@ -188,6 +192,7 @@ export class TwoCornerTool extends Tool {
     override preview(): Shape[] {
         if (!this.c1 || !this.cursor) return [];
         const a = this.c1, b = this.cursor;
+        if (this.kind === 'line') return [{ k: 'seg', a, b }];
         const cs = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
         return cs.map((c, i) => ({ k: 'seg', a: c, b: cs[(i + 1) % 4] ?? c }));
     }

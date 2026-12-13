@@ -1,5 +1,7 @@
 // Canvas 2D renderer. Reads the editor state; owns no state.
 
+import { effectiveLayer } from '../core/layers';
+import type { FoundKind } from '../core/autoconstrain';
 import type { Editor } from '../app/editor';
 import { HANDLE_PX, handleOffset, isCorner } from '../app/transformBox';
 import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
@@ -441,7 +443,7 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
     const k0 = itemScale(m0) * v.scale; // px per part mm
     const instLayer = d.layer(e.layer);
     for (const g of instGroups(d, e, items)) {
-        const layer = g.layer;
+        const layer = effectiveLayer(d, g.layer);
         if (layer && (!layer.visible || layer.frozen)) continue;
         const k = k0 * g.k; // px per item mm
         // Layer "0" items with ByLayer attributes follow the instance's own color / linetype.
@@ -486,7 +488,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): v
     ctx.globalAlpha = DIMMED_ALPHA;
     const d = s.root;
     for (const e of d.entities()) {
-        const layer = d.layer(e.layer);
+        const layer = effectiveLayer(d, d.layer(e.layer));
         if (layer && (!layer.visible || layer.frozen)) continue;
         if (e.type === 'partRef') {
             // The instance being edited is drawn from the edited content instead.
@@ -812,6 +814,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     }
 
     drawSelectionBox(ctx, ed);
+    if (ed.autoPreview) drawFoundMarks(ctx, v, ed.autoPreview);
 
     if (ed.boxDrag) {
         const a = v.toScreen(ed.boxDrag.startWorld), b = ed.boxDrag.endScreen;
@@ -825,6 +828,27 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.fill();
         ctx.stroke();
     }
+}
+
+// Auto-constrain preview (Phase 12): a ring for merged points, a letter for the others.
+const FOUND_TEXT: Readonly<Record<FoundKind, string>> = { coincident: '', hor: 'H', ver: 'V', tan: 'T', eq: '=' };
+function drawFoundMarks(ctx: CanvasRenderingContext2D, v: View, marks: readonly { kind: FoundKind; at: Pt }[]): void {
+    ctx.save();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ff9a3c';
+    ctx.fillStyle = '#ff9a3c';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const m of marks) {
+        const s = v.toScreen(m.at);
+        if (m.kind === 'coincident') {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 5, 0, 2 * Math.PI);
+            ctx.stroke();
+        } else ctx.fillText(FOUND_TEXT[m.kind], s.x, s.y - 9);
+    }
+    ctx.restore();
 }
 
 // Arc arrow outside a rotate corner handle at (x, y); (ox, oy) points away from the box.

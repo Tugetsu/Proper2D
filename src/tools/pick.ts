@@ -4,8 +4,10 @@
 import type { EntityType, Id, Pt } from '../core/types';
 import { Tool, type ToolHost } from './tool';
 
-// tan: line, circle, arc or ellipse (arc); on: tan or spline; joint: line, arc or spline (Bezier segment)
-export type Want = 'point' | 'line' | 'curve' | 'lcc' | 'tan' | 'on' | 'joint' | 'any';
+// tan: line, circle, arc or ellipse (arc); on: tan or spline; joint: line, arc or spline (Bezier segment);
+// area: circle, ellipse or closed polyline (the whole polyline, not a segment); arc: arc or arc segment;
+// poly: a whole polyline, open or closed
+export type Want = 'point' | 'line' | 'curve' | 'lcc' | 'tan' | 'on' | 'joint' | 'any' | 'area' | 'arc' | 'poly';
 
 export type Pick =
     | { kind: 'point'; id: Id; at: Pt }
@@ -52,12 +54,16 @@ export function wantMatches(w: Want, type: EntityType): boolean {
         case 'on': return wantMatches('tan', type) || type === 'spline';
         case 'joint': return type === 'line' || type === 'arc' || type === 'spline';
         case 'any': return true;
+        case 'area': return type === 'circle' || type === 'ellipse' || type === 'polyline';
+        case 'arc': return type === 'arc';
+        case 'poly': return type === 'polyline';
     }
 }
 
 const WANT_TEXT: Readonly<Record<Want, string>> = {
     point: 'point', line: 'line', curve: 'circle or arc', lcc: 'line, circle or arc', tan: 'line, circle, arc or ellipse',
     on: 'line, circle, arc, ellipse or spline', joint: 'line, arc, spline or Bezier segment', any: 'entity',
+    area: 'circle, ellipse or closed polyline', arc: 'arc', poly: 'polyline',
 };
 
 export function wantsText(wants: readonly Want[]): string {

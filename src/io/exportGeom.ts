@@ -5,6 +5,7 @@
 // White (ACI 7) is drawn black on paper, as CAD programs plot it. Images are left out
 // unless asked for (PDF and PNG, SPEC 14); then they come in their own list. No DOM.
 
+import { effectiveLayer } from '../core/layers';
 import { Drawing } from '../core/drawing';
 import { effectiveColor, effectiveLineweight, entityShape } from '../core/entities';
 import { boxUnion, shapeBox, type Box, type Shape } from '../core/geom';
@@ -71,7 +72,7 @@ export function exportGeometry(src: Drawing, opts: ExportGeomOptions = {}): Expo
     let box: Box | null = null;
     const paperColor = (c: string): string => (opts.paper !== 'dark' && c.toLowerCase() === '#ffffff' ? '#000000' : c);
     for (const e of d.entities()) {
-        const l = d.layer(e.layer);
+        const l = effectiveLayer(d, d.layer(e.layer));
         if (!exportable(e, l, opts.allLayers) || e.type === 'point' || (e.type === 'image' && !opts.images)) {
             skipped++;
             continue;

@@ -11,6 +11,9 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 2 -> 3 (Phase 10): bitmaps. Version 2 files have an empty "images" array and no image
     // entities, so the content stays as it is.
     2: (f) => ({ ...f, images: Array.isArray(f['images']) ? f['images'] : [] }),
+    // 3 -> 4 (Phase 12): area and arc length dimensions, settings.layerStates (optional).
+    // Version 3 files have neither, so the content stays as it is.
+    3: (f) => ({ ...f }),
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.
