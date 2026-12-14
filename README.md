@@ -5,9 +5,9 @@ It combines QCAD-style precise drafting with a parametric constraint solver (Fre
 PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
 app for Windows 11 and Linux.
 
-Status: early development (version 0.0.1). Phases 0 to 10 of the
-[roadmap](docs/ROADMAP.md) are done; Phases 11 (boolean operations, info tools) and 12
-(preferences, user guide, polish) are still to come.
+Status: early development (version 0.1.0). Phases 0 to 14 of the
+[roadmap](docs/ROADMAP.md) are built; a few boxes still wait for manual checks (the
+installers and file association of Phase 3, DXF export in LightBurn of Phase 9).
 
 ## Download and install (Windows)
 

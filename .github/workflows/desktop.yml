@@ -2,7 +2,7 @@ name: desktop
 
 # Builds the desktop app installers (Phase 3): Windows NSIS + MSI, Linux AppImage,
 # .deb and .rpm. Run by hand, the installers are attached to the run as artifacts.
-# A pushed tag v* (for example v0.0.1, the same as the version in package.json and
+# A pushed tag v* (for example v0.1.0, the same as the version in package.json and
 # src-tauri/tauri.conf.json) also publishes them as a GitHub Release.
 # Updates (Phase 14): with the repository secret TAURI_SIGNING_PRIVATE_KEY (and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD) the build signs the installers, and the release gets

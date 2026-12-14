@@ -1,6 +1,6 @@
 [package]
 name = "proper2d"
-version = "0.0.1"
+version = "0.1.0"
 description = "Proper2D - parametric 2D CAD"
 license = "GPL-3.0-or-later"
 edition = "2021"
