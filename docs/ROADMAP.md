@@ -313,6 +313,28 @@ Grouping: `docs/KEYTREE.md` (approved by the owner 2026-12-14).
       are signed and the app checks the signature. The web version says it is always the
       latest
 
+## Phase 15 - Owner test notes on 0.1.0 (collecting, 2026-12-14)
+
+The owner is still testing 0.1.0 and adds notes here; the phase is planned (tests,
+order) when the owner says the list is complete. Open choices are in QUESTIONS.md.
+
+- [ ] Line by values: a length and angle typed in the value boxes add their
+      constraints (distance, angle) also when the value is confirmed with Enter; now
+      they are added only when the box is left with Tab
+- [ ] Ctrl held turns snapping off (free point) while drawing and while moving,
+      scaling or rotating with the selection box; now Ctrl did not free the line's
+      points
+- [ ] Selection box of an inserted part: the side handles can also change the
+      proportions (non-uniform scale / skew); now the part only scales evenly. Which is
+      the default and which modifier (Alt or Shift) switches: see QUESTIONS.md
+- [ ] Rotating a part (or any selection) with the box: the angle in the value box next
+      to the cursor follows the rotation live
+- [ ] Editing a part: an "Exit part editing" button in the Library pane, so leaving the
+      part is obvious
+- [ ] Deleting a part from the library is obvious (the owner could not find how)
+- [ ] File menu lists the last four files directly (now only File > Recent files...
+      opens a dialog)
+
 ---
 
 ## Appendix A - QCAD feature mapping
