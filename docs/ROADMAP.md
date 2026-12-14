@@ -294,6 +294,19 @@ Tests: `tests/unit/usability11.test.ts`, `tests/e2e/phase11.spec.ts`.
       can be moved, transformed and constrained to other groups (owner idea 2026-12-13;
       builds on Parts, Phase 8; tests: `closed13`, e2e `phase13`)
 
+## Future ideas (owner 2026-12-14; not scheduled, grouping still open)
+
+- Command keys as a menu tree: a first letter opens a small key dialog with the
+  subgroups of a category, each with its letter; the next letter goes one level down,
+  until a tool starts. Example: M (Modify) shows Transform (T), Align (A), Polyline (P),
+  Offset (O)...; M O shows Through point (P) / Distance (D); M T M is move, M T R is
+  rotate. The toolbar and palette use the same grouping. A tool that has options (for
+  example rotate: angle, keep / delete original, number of copies) shows them in a dialog
+  and the selection updates live while the values change. To decide first: the grouping,
+  and how it lives with the QCAD two-letter codes and the shortcut editor.
+- Help > Check for updates: the desktop app finds and installs the latest release
+  (needs signed release builds on GitHub).
+
 ---
 
 ## Appendix A - QCAD feature mapping
