@@ -18,6 +18,7 @@ import type { Id, Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
 import { instanceBox, instanceItems } from '../core/parts';
 import { apply as transformPt } from '../core/transform';
+import { itemsNear } from '../core/spatial';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
     'tangential' | 'reference' | 'refpoints' | 'distance' | 'auto';
@@ -75,7 +76,10 @@ interface Cand {
 function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
     const out: { id: Id; s: Shape; d: number }[] = [];
     // Elements: a polyline snaps segment by segment (ends, middles, arc centers).
-    for (const e of inp.drawing.elements()) {
+    // Candidates from the spatial index (SPEC 17), in draw order.
+    for (const id of itemsNear(inp.drawing, 'elements', inp.cursor.x, inp.cursor.y, range)) {
+        const e = inp.drawing.geo(id);
+        if (!e) continue;
         const own = inp.drawing.ownerOf(e.id);
         if (!inp.snappable(own) || inp.exclude?.has(own)) continue;
         if (e.type === 'partRef') {

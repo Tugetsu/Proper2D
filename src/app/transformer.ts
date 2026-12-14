@@ -6,11 +6,12 @@
 
 import { CONSTRAINT_LABEL } from '../core/constraints';
 import { duplicateEntities } from '../core/duplicate';
-import type { Drawing } from '../core/drawing';
+import type { Drawing, Tx } from '../core/drawing';
+import { closedInfo, innerGroupOf } from '../core/closedGroups';
 import { entityBox } from '../core/entities';
 import type { Box } from '../core/geom';
 import {
-    applyTransform, compose, IDENTITY, mirror, planQuestions, planTransform, rotate, translate, type Affine,
+    applyTransform, compose, IDENTITY, mirror, orientToWorld, planQuestions, planTransform, rotate, translate, type Affine,
     type PlanOptions, type TransformChoices, type TransformPlan,
 } from '../core/transform';
 import type { Id, Pt } from '../core/types';
@@ -365,6 +366,55 @@ export class Transformer {
         this.h.message('Grouped ' + units.length + ' objects as "' + name + '"');
         this.h.changed();
         return true;
+    }
+
+    // Close the selected groups (rigid, inner constraints hidden), or open them when all
+    // are closed already (Phase 13). The frame of a newly closed group is the world frame.
+    toggleClosed(ids: Id[] = this.units().filter((u) => this.d.group(u))): boolean {
+        const groups = ids.filter((g) => this.d.group(g));
+        if (groups.length === 0) {
+            this.h.message('No group selected', 'error');
+            return false;
+        }
+        const close = !groups.every((g) => this.d.group(g)?.closed);
+        let off = 0;
+        try {
+            this.d.transact(close ? 'Close group' : 'Open group', (tx) => {
+                for (const g of groups) {
+                    if (!close) off += this.innerToWorld(tx, g);
+                    tx.updateGroup(g, close ? { closed: true, rot: 0 } : { closed: undefined, rot: undefined });
+                }
+            });
+        } catch (e) {
+            return this.failed(e);
+        }
+        const names = groups.map((g) => '"' + (this.d.group(g)?.name ?? '') + '"').join(', ');
+        this.h.message(close ? 'Closed ' + names + ': moves as one rigid object, inner constraints hidden'
+            : 'Opened ' + names + ': inner constraints shown' + (off ? '; ' + off + ' horizontal / vertical constraint(s) '
+                + 'disabled (the group is turned by an angle that is not a multiple of 90 degrees)' : ''));
+        this.h.changed();
+        return true;
+    }
+
+    // Opening a turned closed group: its inner horizontal / vertical constraints meant the
+    // group's axes; convert them to world axes, or disable them. Returns how many were disabled.
+    private innerToWorld(tx: Tx, g: Id): number {
+        const rot = this.d.group(g)?.rot ?? 0;
+        if (rot === 0) return 0;
+        const info = closedInfo(this.d);
+        let off = 0;
+        for (const c of this.d.constraints()) {
+            if (c.disabled || innerGroupOf(info, c) !== g) continue;
+            const w = orientToWorld(c, rot);
+            if (w === 'keep') continue;
+            if (w === null) {
+                tx.updateConstraint(c.id, { disabled: true });
+                off++;
+            } else {
+                tx.replaceConstraint(c.id, w);
+            }
+        }
+        return off;
     }
 
     ungroup(): boolean {

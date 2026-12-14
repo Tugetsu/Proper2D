@@ -666,6 +666,63 @@ Append-only. Format: date - question - decision - reason.
   entities too. Purge (YP) keeps layer 0, the current layer and its parents, layers with
   used sublayers and layers whose name a part uses - Claude, Phase 12.
 
+### Phase 13 (owner answers 2026-12-14)
+
+- 2026-12-14 - Closed groups - outside constraints may attach to any member geometry
+  (point, line, arc, circle); the closed group is one rigid body (move and rotate, 3 DOF).
+  Its inner constraints are hidden but still shape it: a parameter change solves the
+  inside first, then the group is placed - owner.
+- 2026-12-14 - Display unit (mm / inch) and angle precision are drawing settings, saved in
+  the file (.p2d version 5); the preferences dialog has Application, Drawing and
+  Shortcuts tabs - owner.
+- 2026-12-14 - Inch drawings - everything typed or shown as a length is in inches:
+  coordinates, readouts, transform bar, properties, and dimension and parameter values
+  used as lengths. Internally all stays mm. Switching the unit converts plain-number
+  dimension values so the shapes stay; dimensions that use parameters are listed first,
+  because they change size - owner.
+- 2026-12-14 - Optional Phase 13 items (parameter sets / CSV) and the appendix items mapped
+  to Phase 13 (draft mode, stored views, new from template, box / dovetail joints) are not
+  built in this phase: the owner did not choose them - owner (question left unanswered).
+
+### Phase 13 (Claude)
+
+- Shortcuts: a binding is a key combination with Ctrl or Alt, or a function / named key
+  (F1..F12, Delete, Insert, Home, End, PageUp, PageDown, Backspace). Single letters,
+  digits and Shift+letter stay for two-letter command codes and values. Esc, Enter,
+  Space, Tab, the arrows and Ctrl+V are fixed (shown in the editor, not editable). One
+  combination runs one command, a command may have several; setting a combination that
+  another command has takes it from that command, and the note says so. Menus show the
+  first binding - Claude, Phase 13.
+- Application preferences (snap radius, join tolerance, nudge, auto-constraints, autosave
+  interval, image layer, icon size, theme colors, export defaults, shortcuts) are stored
+  in browser storage under `proper2d.prefs.v1`, read field by field so a bad or old value
+  falls back to its default alone. They are not in drawings and not undoable. Join
+  tolerance and nudge step are in mm whatever the drawing's unit - Claude, Phase 13.
+- Drawing preferences (unit, length and angle decimals, grid) are one undoable step. The
+  content of parts is always mm; an inch drawing's adaptive grid steps are 1, 2, 5 x 10^n
+  inches - Claude, Phase 13.
+- Theme: when the background is light, white (ACI 7) entities are drawn black, as other
+  CAD programs do; the stored color stays white - Claude, Phase 13.
+- Closed groups: the group keeps one number, `rot`, its turn since it was closed. Inner
+  constraints are solved in the group's own frame (turned back by `rot`), then the group
+  is placed as a rigid body (distance and angle primitives from an anchor point). After
+  any move, drag or transform the new `rot` is fitted from the old and new member points.
+  A mirror converts the inner horizontal / vertical constraints like any transform, so the
+  frame has no mirror flag. A closed group can be moved, rotated, mirrored or scaled
+  uniformly; stretching is refused. Opening a turned group converts its inner horizontal /
+  vertical constraints to world axes (quarter turns) or disables them, with a message.
+  Edit inside (double-click) shows the inner constraints again - Claude, Phase 13.
+- Performance: a uniform-grid spatial index (`src/core/spatial.ts`) built from the
+  drawing's change log serves hit tests, box selection, snapping and view culling. Time
+  budgets (SPEC 17) are checked by `npm run test:perf` (Node: `tests/perf`; browser:
+  Playwright tests tagged `@perf`), one test at a time; `npm run ci:full` runs it after
+  the other checks. The GitHub workflow runs `npm run ci` without it, because shared CI
+  machines are slower than the mid-range PC the budgets are for.
+  The unit and e2e suites no longer check times (they run many files in parallel); the
+  unit test timeout is 20 s for the tests that start Python - Claude, Phase 13.
+- Known limitation: while a part is being edited, autosave keeps the main drawing only;
+  the part's unapplied changes are not in the recovery file - Claude, Phase 13.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

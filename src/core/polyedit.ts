@@ -180,8 +180,8 @@ const startOf = (p: Piece): Id => p.v[0] ?? 0;
 const endOf = (p: Piece): Id => p.v[p.v.length - 1] ?? 0;
 
 // Join / weld (OC): connected lines, arcs and open polylines become one polyline per
-// chain (ends within CONNECT_EQ are merged first). Chains stop at branch points.
-export function joinEntities(tx: Tx, ids: Iterable<Id>): JoinReport {
+// chain (ends within `tol`, default CONNECT_EQ, are merged first). Chains stop at branch points.
+export function joinEntities(tx: Tx, ids: Iterable<Id>, tol: number = CONNECT_EQ): JoinReport {
     const d = tx.drawing;
     const rep: JoinReport = { polylines: [], unjoined: [], branches: 0, skipped: [] };
     const sel: Id[] = [];
@@ -201,7 +201,7 @@ export function joinEntities(tx: Tx, ids: Iterable<Id>): JoinReport {
         for (let i = 0; i < list.length; i++) {
             for (let j = i + 1; j < list.length; j++) {
                 const a = list[i] ?? 0, b = list[j] ?? 0;
-                if (!d.point(a) || !d.point(b) || dist(P(d, a), P(d, b)) > CONNECT_EQ) continue;
+                if (!d.point(a) || !d.point(b) || dist(P(d, a), P(d, b)) > tol) continue;
                 try {
                     tx.mergePoints(a, b);
                 } catch {

@@ -4,6 +4,7 @@
 import {
     constraintEntityRefs, constraintPointRefs, isDim, type Constraint, type NewConstraint,
 } from './constraints';
+import { closedInfo, innerGroupOf } from './closedGroups';
 import type { Drawing, Tx } from './drawing';
 import { affineEll, curveAt, type Ell } from './curve';
 import { arcGeom, ellShape, P } from './entities';
@@ -154,6 +155,7 @@ export interface TransformPlan {
     toEll: Id[]; // Stretch: circles and arcs that become ellipses and ellipse arcs
     round: Id[]; // Stretch with "keep circles": circles and arcs that stay round
     removed: Id[]; // Constraints that no longer fit a circle turned ellipse (radius, equal, ...)
+    closed?: Id[]; // Closed groups moved as a whole (their frame turns: SolveState.followFrames)
 }
 
 export interface PlanOptions {
@@ -182,6 +184,15 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         linking: [], refused: null, flipArcs: kind.mirrored, k: kind.k, similarity: kind.similarity, toEll: [], round: [],
         removed: [],
     };
+    // Closed groups wholly in the selection: their inner constraints are in the group's own
+    // frame, which turns with it. A closed group stays rigid (no stretch or skew).
+    const info = closedInfo(d);
+    const moved = new Set([...info.members].filter(([, m]) => m.every((id) => ents.has(id))).map(([g]) => g));
+    if (!kind.similarity && moved.size) {
+        plan.refused = 'A closed group can only be moved, rotated, mirrored or scaled uniformly';
+        return plan;
+    }
+    plan.closed = [...moved];
     if (!kind.similarity) {
         for (const id of ents) {
             const e = d.entity(id);
@@ -239,6 +250,13 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             continue;
         }
         const ref = isDim(c) && !c.driving;
+        const ig = innerGroupOf(info, c);
+        if (ig !== null && moved.has(ig) && ORIENT.has(c.type)) {
+            // In the group's frame: only sizes change, and a mirror turns the local y axis.
+            if (c.type === 'vdist' && kind.mirrored) scaleDim(c, kind.k, { ...withoutId(c), a: c.b, b: c.a });
+            else if (c.type === 'hdist' || c.type === 'vdist') scaleDim(c, kind.k);
+            continue;
+        }
         if (ORIENT.has(c.type)) {
             const ax = kind.axes;
             if (!ax) {
@@ -294,6 +312,21 @@ function convertOrient(c: Readonly<Constraint>, ax: { x: AxisMap; y: AxisMap }):
     }
     if (type === c.type && out['a'] === base['a']) return isDim(c) ? (out as unknown as NewConstraint) : null;
     return out as unknown as NewConstraint;
+}
+
+// Inner constraints of a closed group opened after it was turned by `rot` (Phase 13):
+// horizontal / vertical meant the group's own axes; in world terms they are converted
+// (a quarter turn swaps them) or, at other angles, cannot be kept (null: disable).
+export function orientToWorld(c: Readonly<Constraint>, rot: number): NewConstraint | 'keep' | null {
+    if (!ORIENT.has(c.type)) return 'keep';
+    let kind: TransformKind;
+    try {
+        kind = classify(rotate(rot));
+    } catch {
+        return null;
+    }
+    if (!kind.axes) return null;
+    return convertOrient(c, kind.axes) ?? 'keep';
 }
 
 export interface TransformChoices {

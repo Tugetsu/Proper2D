@@ -156,7 +156,7 @@ export class EllipseSizeTool extends Tool {
     private size(): { a: number; b: number; rot: number } | null {
         try {
             const k = this.byDiameter ? 0.5 : 1;
-            const a = this.host.evalExpr(this.sx) * k, b = this.host.evalExpr(this.sy) * k;
+            const a = this.host.evalLen(this.sx) * k, b = this.host.evalLen(this.sy) * k;
             const rot = this.host.evalExpr(this.ang) * DEG;
             return a > 0 && b > 0 ? { a, b, rot } : null;
         } catch {
@@ -320,7 +320,7 @@ export class SplineEditTool extends Tool {
         if (this.id === 'np') {
             let tol: number;
             try {
-                tol = this.host.evalExpr(this.tol);
+                tol = this.host.evalLen(this.tol);
             } catch {
                 tol = 0.1;
             }

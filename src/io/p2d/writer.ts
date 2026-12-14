@@ -10,7 +10,7 @@ import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../..
 export const P2D_FORMAT = 'proper2d';
 // Version 2 (Phase 8): part definitions and part instances (partRef).
 // Version 3 (Phase 10): bitmaps (images table and image entities).
-export const P2D_VERSION = 4;
+export const P2D_VERSION = 5;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -129,7 +129,8 @@ function bodyBlocks(b: { layers: readonly Readonly<Layer>[]; params: readonly Re
         arrayBlock('points', [...b.points].sort((x, y) => x.id - y.id).map((p) => ({ id: p.id, x: p.x, y: p.y }))),
         arrayBlock('entities', b.entities.map(entityRec)),
         arrayBlock('constraints', [...b.constraints].sort((x, y) => x.id - y.id).map(constraintRec)),
-        arrayBlock('groups', [...b.groups].sort((x, y) => x.id - y.id).map((g) => ({ id: g.id, name: g.name, members: [...g.members] }))),
+        arrayBlock('groups', [...b.groups].sort((x, y) => x.id - y.id).map((g) => ({ id: g.id, name: g.name, members: [...g.members],
+            ...(g.closed ? { closed: true, rot: g.rot ?? 0 } : {}) }))),
     ];
 }
 
@@ -167,7 +168,7 @@ export function writeP2d(d: Drawing, meta?: PartMeta): string {
         fmtString('units') + ': ' + fmtString('mm'),
         ...(meta ? [fmtString('part') + ': ' + fmtInline({ name: meta.name, description: meta.description,
             category: meta.category, tags: [...meta.tags], exposed: [...meta.exposed] })] : []),
-        fmtString('settings') + ': ' + fmtInline({ precision: s.precision, grid: s.grid, currentLayer: s.currentLayer,
+        fmtString('settings') + ': ' + fmtInline({ precision: s.precision, anglePrecision: s.anglePrecision, unit: s.unit, grid: s.grid, currentLayer: s.currentLayer,
             ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}),
             ...(s.layerStates.length ? { layerStates: s.layerStates.map((x) => ({ name: x.name, layers: x.layers.map((l) => ({
                 layer: l.layer, visible: l.visible, frozen: l.frozen, locked: l.locked })) })) } : {}) }),

@@ -272,7 +272,8 @@ test('File System Access library (OPFS) and zip export / import', async ({ page 
     expect(errors).toEqual([]);
 });
 
-test('performance: 500 instances of a 50-entity part pan and zoom at 30 fps or more', async ({ page }) => {
+// Frame rate: run alone by npm run test:perf (tag @perf, Phase 13).
+test('performance: 500 instances of a 50-entity part pan and zoom at 30 fps or more', { tag: '@perf' }, async ({ page }) => {
     const errors = await boot(page);
     const fps = await page.evaluate(async () => {
         const h = window.__proper2d;

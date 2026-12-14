@@ -1,5 +1,7 @@
 // CI pipeline: lint, ASCII check, unit tests, e2e tests. Stops at the first failure.
 // Usage: node scripts/ci.mjs   (or npm run ci)
+//        node scripts/ci.mjs --perf   (or npm run ci:full): also the performance budgets
+//        (SPEC 17); they are meant for a mid-range PC, not shared CI machines (Phase 13).
 
 import { spawnSync } from 'node:child_process';
 
@@ -8,6 +10,7 @@ const steps = /** @type {const} */ ([
     ['ascii', 'npm run check:ascii'],
     ['unit', 'npm run test'],
     ['e2e', 'npm run test:e2e'],
+    ...(process.argv.includes('--perf') ? [['perf', 'npm run test:perf']] : []), // One test at a time
 ]);
 
 for (const [name, cmd] of steps) {

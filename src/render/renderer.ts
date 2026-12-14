@@ -21,6 +21,8 @@ import { instanceBox, instanceItems, instanceMatrix, type InstItem } from '../co
 import { compose, invert, type Affine } from '../core/transform';
 import type { Entity, ImageEnt, Layer, PartRefEnt } from '../core/types';
 import { imageCorners } from '../core/image';
+import { unitScale } from '../core/units';
+import { drawingIndex } from '../core/spatial';
 import { imageSource } from './imageCache';
 
 export const COLORS = {
@@ -47,7 +49,22 @@ export const COLORS = {
     overlay: '#40d0ff', // Direction / start point / order overlays
     selBox: '#3d7bd9', // Selection box and its handles (SPEC 6)
     selBoxFill: '#0b1a33',
-} as const;
+};
+
+// Change canvas colors (application preferences, Phase 13).
+export function applyTheme(t: Partial<Record<keyof typeof COLORS, string>>): void {
+    Object.assign(COLORS, t);
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(COLORS.background);
+    lightPaper = m !== null && (0.299 * parseInt(m[1] ?? '0', 16) + 0.587 * parseInt(m[2] ?? '0', 16)
+        + 0.114 * parseInt(m[3] ?? '0', 16)) / 255 > 0.5;
+}
+
+// On a light background white (ACI 7) entities are drawn black, as CAD programs do.
+let lightPaper = false;
+function screenColor(...a: Parameters<typeof effectiveColor>): string {
+    const c = effectiveColor(...a);
+    return lightPaper && c.toLowerCase() === '#ffffff' ? '#000000' : c;
+}
 
 const CONSTRUCTION_DASH = [6, 4];
 const MIN_DASH_PX = 3; // Shortest dash / gap on screen: a zoomed-out pattern grows to this (never solid)
@@ -156,7 +173,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, ed: Editor): void {
         ctx.translate((v.width - s) / 2, (v.height - s) / 2);
         v = big;
     }
-    const g = gridSpacing(v.scale, GRID_MIN_PX, ed.drawing.settings.grid);
+    const g = gridSpacing(v.scale, GRID_MIN_PX, ed.drawing.settings.grid, unitScale(ed.drawing.settings.unit));
     const b = v.visibleBox();
     const lines = (step: number, color: string): void => {
         if (step * v.scale < GRID_MIN_PX * 0.99) return;
@@ -448,7 +465,7 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
         const k = k0 * g.k; // px per item mm
         // Layer "0" items with ByLayer attributes follow the instance's own color / linetype.
         const own = g.ent.color === 'bylayer' && layer?.id === instLayer?.id && e.color !== 'bylayer';
-        const col = style.state ?? effectiveColor(own ? e : g.ent, layer);
+        const col = style.state ?? screenColor(own ? e : g.ent, layer);
         const w = Math.max(1, effectiveLineweight(g.ent, layer) * v.scale);
         if (style.halo) {
             ctx.strokeStyle = style.halo;
@@ -499,7 +516,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): v
         if (e.type === 'text') {
             for (const g of textLayout(d, e).paths) tracePath(ctx, rv, { k: 'path', parts: g.parts, closed: g.closed });
         } else tracePath(ctx, rv, entityShape(d, e));
-        ctx.strokeStyle = effectiveColor(e, layer);
+        ctx.strokeStyle = screenColor(e, layer);
         ctx.lineWidth = 1;
         ctx.setLineDash([]);
         ctx.stroke();
@@ -629,6 +646,8 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, ed: Editor): void {
     }
 }
 
+const CULL_MARGIN_PX = 40;
+
 export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, now = Date.now()): void {
     const v = ed.view;
     const d = ed.drawing;
@@ -656,8 +675,13 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     // color, linetype and lineweight stay visible), then its nodes.
     const nodes: Pt[] = [];
     const handles: [Pt, Pt][] = []; // Control polygon / Bezier handle lines of selected curves
-    for (const e of d.entities()) {
-        if (!ed.isVisible(e.id)) continue;
+    // Only entities in view (spatial index, SPEC 17), in draw order; the margin covers
+    // halos and wide lines.
+    const vb = v.visibleBox(), mg = v.px(CULL_MARGIN_PX);
+    const inView = drawingIndex(d, 'entities').query({ minX: vb.minX - mg, minY: vb.minY - mg, maxX: vb.maxX + mg, maxY: vb.maxY + mg });
+    for (const id of inView) {
+        const e = d.entity(id);
+        if (!e || !ed.isVisible(e.id)) continue;
         const layer = d.layer(e.layer);
         const sel = ed.selection.has(e.id);
         const hov = ed.hover === e.id;
@@ -676,7 +700,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         if (e.type === 'image') {
             drawImageEnt(ctx, d, v, base, e, {
                 halo: pickedEnts.has(e.id) ? COLORS.pick : sel ? COLORS.selectHalo : null, hover: hov,
-                color: effectiveColor(e, layer),
+                color: screenColor(e, layer),
             });
             if (sel) nodes.push(P(d, e.p));
             continue;
@@ -715,7 +739,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             const state = ed.stateColors ? ed.solve.entityState(id) : 'free';
             const flashing = flashEnts.has(id) || pts.some((p) => flashPts.has(p));
             return flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
-                : state === 'full' ? COLORS.full : effectiveColor(e, layer);
+                : state === 'full' ? COLORS.full : screenColor(e, layer);
         };
         ctx.lineWidth = hov ? w + 1.5 : w;
         ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer),
@@ -727,7 +751,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             s.parts.forEach((q, i) => {
                 ctx.beginPath();
                 tracePath(ctx, v, q);
-                ctx.strokeStyle = segColors[i] ?? effectiveColor(e, layer);
+                ctx.strokeStyle = segColors[i] ?? screenColor(e, layer);
                 ctx.stroke();
             });
         } else if (e.type === 'text') {

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import type { BarField } from '../app/transformBox';
 import { fmtNum } from '../app/format';
+import { unitName, unitScale } from '../core/units';
 import { Btn } from './toolbars';
 
 function BarInput({ ed, field, label, value, title }: {
@@ -45,7 +46,8 @@ const ANCHOR_TITLE = ['Top left', 'Top', 'Top right', 'Left', 'Center', 'Right',
 export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => void }) {
     const v = ed.barValues();
     const prec = ed.drawing.settings.precision;
-    const f = (n: number | undefined): string => (n === undefined ? '' : fmtNum(n, prec));
+    const u = ed.drawing.settings.unit, k = unitScale(u), un = unitName(u);
+    const f = (n: number | undefined): string => (n === undefined ? '' : fmtNum(n / k, prec));
     const none = v === null;
     return (
         <div class="optionsbar xfbar" aria-label="Transform bar">
@@ -56,10 +58,10 @@ export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => voi
                         onClick={() => { ed.barAnchor = i; ed.changed(); }} />
                 ))}
             </span>
-            <BarInput ed={ed} field="x" label="X" value={f(v?.x)} title="X of the anchor point (mm)" />
-            <BarInput ed={ed} field="y" label="Y" value={f(v?.y)} title="Y of the anchor point (mm)" />
-            <BarInput ed={ed} field="w" label="W" value={f(v?.w)} title="Width (mm); scales about the anchor" />
-            <BarInput ed={ed} field="h" label="H" value={f(v?.h)} title="Height (mm); scales about the anchor" />
+            <BarInput ed={ed} field="x" label="X" value={f(v?.x)} title={'X of the anchor point (' + un + ')'} />
+            <BarInput ed={ed} field="y" label="Y" value={f(v?.y)} title={'Y of the anchor point (' + un + ')'} />
+            <BarInput ed={ed} field="w" label="W" value={f(v?.w)} title={'Width (' + un + '); scales about the anchor'} />
+            <BarInput ed={ed} field="h" label="H" value={f(v?.h)} title={'Height (' + un + '); scales about the anchor'} />
             <Btn icon={ed.lockAspect ? 'lock-on' : 'lock-off'} title="Lock aspect ratio" active={ed.lockAspect}
                 testid="xf-lock" onClick={() => { ed.lockAspect = !ed.lockAspect; ed.changed(); }} />
             <BarInput ed={ed} field="angle" label="Angle" value={none ? '' : '0'}

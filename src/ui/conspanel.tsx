@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import {
-    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDim, type Constraint,
+    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDimShown, type Constraint,
 } from '../core/constraints';
 import { ENTITY_LABEL } from '../core/entities';
 import { evalParams } from '../core/params';
@@ -65,13 +65,14 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
     const d = ed.drawing;
     const a = ed.solve.analysis;
     const filtered = ed.selection.size > 0;
-    const list = d.constraints().filter((c) => !filtered || touches(ed, c, ed.selection));
+    const hidden = ed.hiddenConstraints();
+    const list = d.constraints().filter((c) => !hidden.has(c.id) && (!filtered || touches(ed, c, ed.selection)));
     const prec = d.settings.precision;
     return (
         <div class="panel-body">
             <div class="panel-note" data-testid="cons-summary">
                 {(filtered ? list.length + ' of ' + d.constraintCount + ' (selection)' : d.constraintCount + ' constraints') +
-                    (a ? ', DOF ' + a.dof : '')}
+                    (a ? ', DOF ' + a.dof : '') + (hidden.size ? ', ' + hidden.size + ' hidden in closed groups' : '')}
             </div>
             <table class="cons" aria-label="Constraints">
                 {list.length > 0 && (
@@ -142,7 +143,7 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
 function safeMeasure(ed: Editor, c: Readonly<Constraint>, prec: number): string {
     if (!isDim(c)) return '';
     try {
-        return '(' + measureDim(ed.drawing, c).toFixed(prec) + ')';
+        return '(' + measureDimShown(ed.drawing, c).toFixed(prec) + ')';
     } catch {
         return '?';
     }

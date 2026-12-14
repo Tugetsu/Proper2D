@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
+import { comboFor, DEFAULT_KEYS } from '../app/keymap';
 import { MENUS, type MenuItem } from './menus';
 
 function enabled(ed: Editor, it: MenuItem): boolean {
@@ -44,8 +45,7 @@ export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string)
                                         if (it.cmd) onCommand(it.cmd);
                                     }}>
                                     <span>{it.label}</span>
-                                    <span class="menu-key">{it.key ?? (it.cmd && /^[a-z][a-z0-9]{1,2}$/.test(it.cmd)
-                                        ? it.cmd.toUpperCase() : '')}</span>
+                                    <span class="menu-key">{menuKey(ed, it)}</span>
                                 </button>
                             ))}
                         </div>
@@ -54,4 +54,14 @@ export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string)
             ))}
         </nav>
     );
+}
+
+// Shortcut shown in a menu: the bound key (preferences), else a fixed key (Ctrl+V, Esc),
+// else the command code.
+const BINDABLE = new Set(DEFAULT_KEYS.map(([, c]) => c));
+function menuKey(ed: Editor, it: MenuItem): string {
+    const bound = it.cmd ? comboFor(ed.keys, it.cmd) : null;
+    if (bound) return bound;
+    if (it.key && !(it.cmd && BINDABLE.has(it.cmd))) return it.key;
+    return it.cmd && /^[a-z][a-z0-9]{1,2}$/.test(it.cmd) ? it.cmd.toUpperCase() : '';
 }

@@ -73,7 +73,11 @@ export class SnapShotTool extends Tool {
 
     override base(): Pt | null { return this.pts[this.pts.length - 1] ?? this.outer.base(); }
 
-    private num(key: string): number { return this.sh.evalExpr(this.vals.get(key) ?? '0'); }
+    // Option values: the angle 'a' in degrees, the others lengths in the display unit.
+    private num(key: string): number {
+        const src = this.vals.get(key) ?? '0';
+        return key === 'a' ? this.sh.evalExpr(src) : this.sh.evalLen(src);
+    }
 
     override options(): ToolOption[] {
         const label: Record<string, string> = { d: 'Distance', x: 'X', y: 'Y', r: 'Distance', a: 'Angle' };

@@ -20,6 +20,6 @@
         "jsxImportSource": "preact",
         "types": ["vite/client", "node"]
     },
-    "include": ["src", "tests", "scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"],
+    "include": ["src", "tests", "scripts", "vite.config.ts", "vitest.config.ts", "vitest.perf.config.ts", "playwright.config.ts", "playwright.perf.config.ts"],
     "exclude": ["node_modules", "dist", "dist-test", "prototype"]
 }

@@ -79,3 +79,9 @@ export const BOOL_ON_REL = 1e-8;
 export const BOOL_SIDE_REL = 1e-6;
 export const BOOL_SNAP_REL = 1e-9;
 export const BOOL_APPROX = 0.01;
+
+// Closed groups (Phase 13): a change moved a group as a whole (its frame turns with it)
+// when the best rigid fit of its points leaves no point farther than this from its new
+// place (mm); smaller frame turns than FRAME_ROT_EQ (radians) are ignored.
+export const FRAME_FIT_EQ = 1e-6;
+export const FRAME_ROT_EQ = 1e-12;

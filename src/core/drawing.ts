@@ -12,6 +12,7 @@ import {
 } from './types';
 
 export const UNDO_LIMIT = 500;
+const CHANGE_LOG = 8192; // Changed record keys kept for incremental caches
 export const LAYER0_NAME = '0';
 
 // Entity without id; attributes optional (defaults: ByLayer, current layer).
@@ -131,6 +132,11 @@ export class Drawing {
     private active: Map<string, Change> | null = null;
     private hook: CommitHook | null = null;
     private segIndex: Map<Id, { poly: Id; i: number }> | null = null; // Segment id -> polyline (cache)
+    // Every change of a record (also inside a transaction, on rollback, undo and redo):
+    // a revision number and the latest changed record keys, for caches kept up to date
+    // incrementally (the spatial index).
+    private rev = 0;
+    private log: { rev: number; key: string }[] = [];
 
     readonly partsFrom: Drawing | null;
     readonly editingPart: Id | null;
@@ -161,7 +167,7 @@ export class Drawing {
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
             this.lays.set(l0.id, l0);
-            this.sets = { precision: 3, grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [], layerStates: [] };
+            this.sets = { precision: 3, anglePrecision: 3, unit: 'mm', grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [], layerStates: [] };
         }
     }
 
@@ -434,9 +440,30 @@ export class Drawing {
 
     // ---- internals used by Tx ----
 
+    // Counts every record change, also previews inside a transaction (see changesSince).
+    get changeRev(): number { return this.rev; }
+
+    // Keys ('point:12', 'entity:7', 'order:0', ...) of the records changed after revision
+    // `rev`; null when they are no longer all known (too many: rebuild the cache).
+    changesSince(rev: number): string[] | null {
+        if (rev === this.rev) return [];
+        const first = this.log[0];
+        if (!first || first.rev > rev + 1 || rev > this.rev) return null;
+        const out: string[] = [];
+        for (const c of this.log) if (c.rev > rev) out.push(c.key);
+        return out;
+    }
+
+    private noteChange(key: string): void {
+        this.rev++;
+        this.log.push({ rev: this.rev, key });
+        if (this.log.length > CHANGE_LOG) this.log.splice(0, this.log.length - CHANGE_LOG / 2);
+    }
+
     /** @internal */
     touch(rec: Rec): void {
         if (!this.active) throw new Error('Change outside a transaction');
+        this.noteChange(rec.kind + ':' + rec.id);
         if (rec.kind === 'entity') this.segIndex = null;
         const key = rec.kind + ':' + rec.id;
         if (!this.active.has(key)) this.active.set(key, { key, before: this.snapshot(rec), after: rec });
@@ -449,6 +476,13 @@ export class Drawing {
     changedConstraints(): Id[] {
         if (!this.active) return [];
         return [...this.active.keys()].filter((k) => k.startsWith('constraint:')).map((k) => Number(k.slice(11)));
+    }
+
+    // Where a point was before the running transaction (undefined: it is new).
+    pointBefore(id: Id): Readonly<Pt> | undefined {
+        const c = this.active?.get('point:' + id);
+        if (!c) return this.pts.get(id);
+        return c.before.kind === 'point' && c.before.v ? c.before.v : undefined;
     }
 
     // Constraints created in the running transaction (that still exist).
@@ -502,6 +536,7 @@ export class Drawing {
     }
 
     private applyRec(rec: Rec): void {
+        this.noteChange(rec.kind + ':' + rec.id);
         if (rec.kind === 'entity') this.segIndex = null;
         switch (rec.kind) {
             case 'point':
@@ -659,6 +694,7 @@ export class Tx {
     addedEntities(): Id[] { return this.d.addedEntities(); }
     addedConstraints(): Id[] { return this.d.addedConstraints(); }
     changedConstraints(): Id[] { return this.d.changedConstraints(); }
+    pointBefore(id: Id): Readonly<Pt> | undefined { return this.d.pointBefore(id); }
 
     addPoint(x: number, y: number): Id {
         const id = this.d.allocId();
@@ -738,6 +774,9 @@ export class Tx {
         const goneSegs = new Set(before.segs.map((g) => g.id).filter((g) => !segs.has(g)));
         const pts = new Set(entityPointIds(after));
         const cand = new Set(entityPointIds(before).filter((p) => !pts.has(p)));
+        // Attribute changes keep every point and segment: nothing to look for (SPEC 17,
+        // a DXF import sets the attributes of thousands of polylines).
+        if (cand.size === 0 && goneSegs.size === 0) return;
         for (const e of r.ents.values()) for (const p of entityPointIds(e)) cand.delete(p);
         for (const p of cand) {
             this.d.touch({ kind: 'point', id: p, v: null });
@@ -841,7 +880,11 @@ export class Tx {
         const g = r.grps.get(id);
         if (!g) throw new Error('No group ' + id);
         this.d.touch({ kind: 'group', id, v: null });
-        r.grps.set(id, { ...g, ...structuredClone(patch), id });
+        const next: Group = { ...g, ...structuredClone(patch), id };
+        // An undefined value removes the field (opening a closed group).
+        if ('closed' in patch && patch.closed === undefined) delete next.closed;
+        if ('rot' in patch && patch.rot === undefined) delete next.rot;
+        r.grps.set(id, next);
     }
 
     // Ungroup: the members take the group's place in its parent (or become top level).

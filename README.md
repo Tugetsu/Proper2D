@@ -164,7 +164,9 @@ Uninstalling leaves this folder in place.
 | `npm run test` | Unit tests (Vitest) |
 | `npm run test:e2e` | Browser tests (Playwright); run `npx playwright install chromium` once first |
 | `npm run test:rust` | Tests of the desktop shell (Rust, needs Rust installed) |
+| `npm run test:perf` | Performance budgets (SPEC 17) on a 20 000-segment reference drawing, one test at a time |
 | `npm run ci` | Lint, ASCII check, unit tests and browser tests, stopping at the first failure |
+| `npm run ci:full` | `npm run ci`, then the performance budgets (on a PC, not on shared CI machines) |
 
 Some unit tests check DXF output with [ezdxf](https://github.com/mozman/ezdxf). Those
 need Python 3 and `pip install ezdxf==1.4.5`.
@@ -173,6 +175,7 @@ The GitHub workflow [ci](.github/workflows/ci.yml) runs `npm run ci` on every pu
 
 Project documents:
 
+- [docs/USER-GUIDE.md](docs/USER-GUIDE.md): how to use Proper2D.
 - [docs/SPEC.md](docs/SPEC.md): what the program should do.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the phases and their acceptance criteria.
 - [docs/DECISIONS.md](docs/DECISIONS.md): design decisions and their reasons.

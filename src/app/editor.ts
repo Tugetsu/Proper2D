@@ -16,6 +16,11 @@ import { EditTextTool, TextTool } from '../tools/text';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
 import { evalExpr as evalExprCore } from '../core/expr';
+import { lengthText, unitScale } from '../core/units';
+import { applyTheme } from '../render/renderer';
+import { defaultKeyMap } from './keymap';
+import { defaultPrefs, type AppPrefs } from './prefs';
+import type { PrefsTab } from './prefsCmds';
 import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
@@ -64,10 +69,12 @@ import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteDrawingTool, PasteTool, PickPointTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import { Tool, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
-import { CONSTRAINT_LABEL, isDim, measureDim } from '../core/constraints';
+import { CONSTRAINT_LABEL, isDim, measureDimShown } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
 import { annotAt, layoutAnnots, type Annot } from '../render/annot';
+import { hiddenConstraints } from '../core/closedGroups';
+import { drawingIndex, itemsNear } from '../core/spatial';
 import type { Solver } from '../solver/system';
 import { PickTool, wantMatches, type Pick, type Want } from '../tools/pick';
 import { AutoCommands } from './autoCmds';
@@ -152,6 +159,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     snapMode: SnapMode = 'auto';
     restriction: Restriction = 'none';
     snapRadiusPx = DEFAULT_SNAP_RADIUS_PX;
+    prefs: AppPrefs = defaultPrefs(); // Application preferences (Phase 13)
+    keys: Map<string, string> = defaultKeyMap(); // Keyboard shortcuts
+    prefsTab: PrefsTab | null = null; // Open preferences dialog tab
+    private readonly prefsListeners = new Set<() => void>();
     relZero: Pt = { x: 0, y: 0 };
     relZeroLocked = false; // RL: clicks and tools do not move the relative zero
     snapDistance = 10; // SD: mm from the entity ends (command line snapdist=...)
@@ -517,7 +528,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             try {
                 const v = this.evalExpr(text);
                 if (Number.isFinite(v) && (f.kind === 'angle' || v >= 0)) {
-                    this.inputLocked.set(key, f.kind === 'angle' ? v * Math.PI / 180 : v);
+                    this.inputLocked.set(key, f.kind === 'angle' ? v * Math.PI / 180 : this.len(v));
                     ok = true;
                 }
             } catch { /* Not a value (yet) */ }
@@ -563,8 +574,22 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return evalExprCore(src, this.paramValues());
     }
 
-    formatLength(v: number): string { return fmtNum(v, this.drawing.settings.precision); }
-    formatAngle(rad: number): string { return fmtDeg(rad, this.drawing.settings.precision); }
+    // A typed length in the display unit (DECISIONS 2026-12-14), as mm.
+    evalLen(src: string): number {
+        return this.evalExpr(src) * unitScale(this.drawing.settings.unit);
+    }
+
+    len(v: number): number { return v * unitScale(this.drawing.settings.unit); }
+
+    // Stored mm shown in the display unit with the display precision.
+    formatLength(v: number): string { return fmtNum(v / unitScale(this.drawing.settings.unit), this.drawing.settings.precision); }
+    formatAngle(rad: number): string { return fmtDeg(rad, this.drawing.settings.anglePrecision); }
+    formatArea(v: number): string {
+        const k = unitScale(this.drawing.settings.unit);
+        return fmtNum(v / (k * k), this.drawing.settings.precision);
+    }
+    // Stored mm as editable text in the display unit (full precision).
+    lengthText(v: number): string { return lengthText(v, this.drawing.settings.unit); }
 
     // ---- layer visibility rules ----
 
@@ -683,7 +708,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // ---- snapping ----
 
     gridSpacing(): number {
-        return gridSpacing(this.view.scale, undefined, this.drawing.settings.grid).minor;
+        return gridSpacing(this.view.scale, undefined, this.drawing.settings.grid, unitScale(this.drawing.settings.unit)).minor;
     }
 
     // Effective nudge step in mm: the setting, or the minor grid spacing when it is 0 (auto),
@@ -714,6 +739,23 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.tool.move(this.snapped.p);
     }
 
+    // Apply application preferences and shortcuts (preferences dialog, start-up). The
+    // listeners store them and restart autosave.
+    setPrefs(p: AppPrefs, keys: ReadonlyMap<string, string> = this.keys, notify = true): void {
+        this.prefs = { ...p, theme: { ...p.theme }, exports: { ...p.exports } };
+        this.keys = new Map(keys);
+        this.snapRadiusPx = p.snapRadius;
+        applyTheme(p.theme);
+        if (notify) for (const fn of [...this.prefsListeners]) fn();
+        this.updateSnap();
+        this.changed();
+    }
+
+    onPrefs(fn: () => void): () => void {
+        this.prefsListeners.add(fn);
+        return () => { this.prefsListeners.delete(fn); };
+    }
+
     // Snap radius in screen pixels (SNAP_RADIUS_MIN_PX..SNAP_RADIUS_MAX_PX).
     setSnapRadius(px: number): boolean {
         if (!Number.isFinite(px) || px < SNAP_RADIUS_MIN_PX || px > SNAP_RADIUS_MAX_PX) {
@@ -721,6 +763,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return false;
         }
         this.snapRadiusPx = px;
+        this.prefs = { ...this.prefs, snapRadius: px };
+        for (const fn of [...this.prefsListeners]) fn();
         this.message('Snap radius ' + px + ' px');
         this.updateSnap();
         this.changed();
@@ -749,9 +793,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message(name + ' must be ' + (name === 'snapdist' ? 'greater than 0' : '0 (off) or more'), 'error');
             return true;
         }
-        if (name === 'snapdist') this.snapDistance = v;
+        if (name === 'snapdist') this.snapDistance = this.len(v);
         else if (name === 'elangle') this.restrictSteps = { ...this.restrictSteps, angle: v * Math.PI / 180 };
-        else this.restrictSteps = { ...this.restrictSteps, length: v };
+        else this.restrictSteps = { ...this.restrictSteps, length: this.len(v) };
         this.message(name + ' = ' + expr);
         this.updateSnap();
         this.changed();
@@ -770,8 +814,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const tol = this.view.px(PICK_RADIUS_PX);
         let best: Id | null = null;
         let bd = Infinity;
-        for (const e of this.drawing.entities()) {
-            if (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) continue;
+        // Candidates near the cursor from the spatial index, in draw order (SPEC 17).
+        for (const id of itemsNear(this.drawing, 'entities', world.x, world.y, tol)) {
+            const e = this.drawing.entity(id);
+            if (!e || (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id))) continue;
             const d = e.type === 'text' && insideTextBox(world, textLayout(this.drawing, e).box) ? 0
                 : e.type === 'partRef' ? instanceDist(this.drawing, e, world, tol)
                     : e.type === 'image' ? imagePickDist(this.drawing, e, world, tol)
@@ -807,8 +853,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Window (fully inside) or crossing (touching) selection in a world box.
     entitiesInBox(b: Box, crossing: boolean): Id[] {
         const out: Id[] = [];
-        for (const e of this.drawing.entities()) {
-            if (!this.isSelectable(e.id)) continue;
+        for (const id of drawingIndex(this.drawing, 'entities').query(b)) {
+            const e = this.drawing.entity(id);
+            if (!e || !this.isSelectable(e.id)) continue;
             const s = entityShape(this.drawing, e);
             const touches = (): boolean => (e.type === 'partRef'
                 ? shapeTouchesBox(s, b) && instanceItems(this.drawing, e).some((it) => shapeTouchesBox(it.shape, b))
@@ -1461,7 +1508,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.changed();
             return;
         }
-        const r = parseInput(text, this.relZero, this.paramValues());
+        const r = parseInput(text, this.relZero, this.paramValues(), unitScale(this.drawing.settings.unit));
         switch (r.kind) {
             case 'empty':
                 this.enter();
@@ -1609,7 +1656,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return false;
         }
         return this.commitParams(i < 0 ? 'Add parameter' : 'Set parameter', next,
-            name + ' = ' + expr.trim() + ' (' + this.formatLength(evalParams(next).values.get(name) ?? NaN) + ')');
+            name + ' = ' + expr.trim() + ' (' + fmtNum(evalParams(next).values.get(name) ?? NaN, this.drawing.settings.precision) + ')');
     }
 
     // Rename a parameter and every reference to it in parameters and dimensions.
@@ -1700,7 +1747,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (!c || !isDim(c)) return false;
         if (measureOnly) {
             if (!c.driving) return true;
-            const expr = fmtNum(measureDim(this.drawing, c), this.drawing.settings.precision);
+            const expr = fmtNum(measureDimShown(this.drawing, c), this.drawing.settings.precision);
             this.drawing.transact('Measure only', (tx) => { tx.updateConstraint(id, { driving: false, expr }); });
             this.message('Dimension ' + id + ' is measure only');
             return true;
@@ -1726,7 +1773,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message(e instanceof Error ? e.message : String(e), 'error');
             return false;
         }
-        this.message('Dimension ' + id + ' = ' + (isPlainNumber(expr) ? expr : expr + ' (' + this.formatLength(v) + ')'));
+        this.message('Dimension ' + id + ' = ' + (isPlainNumber(expr) ? expr : expr + ' (' + fmtNum(v, this.drawing.settings.precision) + ')'));
         return true;
     }
 
@@ -1776,7 +1823,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const c = this.drawing.constraint(id);
         if (!c || !isDim(c)) return null;
         try {
-            return measureDim(this.drawing, c);
+            return measureDimShown(this.drawing, c);
         } catch {
             return null;
         }
@@ -1786,8 +1833,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     annots(): Annot[] {
         return layoutAnnots(this.drawing, this.view, {
             values: this.paramValues(), precision: this.drawing.settings.precision, visible: (id) => this.isVisible(id),
-            glyphs: this.showGlyphs,
+            glyphs: this.showGlyphs, hidden: this.hiddenConstraints(),
         });
+    }
+
+    // Inner constraints of closed groups, hidden except in the group being edited (Phase 13).
+    private hiddenCache: { seq: number; edit: Id | null; n: number; ids: Set<Id> } | null = null;
+    hiddenConstraints(): ReadonlySet<Id> {
+        const d = this.drawing, h = this.hiddenCache;
+        if (h && h.seq === d.seq && h.edit === this.editGroup && h.n === d.constraintCount) return h.ids;
+        const ids = hiddenConstraints(d, this.editGroup);
+        this.hiddenCache = { seq: d.seq, edit: this.editGroup, n: d.constraintCount, ids };
+        return ids;
     }
 
     // Point or entity for a pick tool: a node within the pick radius wins when points
@@ -1931,7 +1988,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         let v: number;
         try {
-            v = this.evalExpr(src);
+            v = field === 'angle' ? this.evalExpr(src) : this.evalLen(src);
         } catch (e) {
             this.message(e instanceof Error ? e.message : String(e), 'error');
             return false;
@@ -2252,7 +2309,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return null;
         }
         let rep: JoinReport | null = null;
-        if (!this.runChange('Join', (tx) => { rep = joinEntities(tx, list); })) return null;
+        if (!this.runChange('Join', (tx) => { rep = joinEntities(tx, list, this.prefs.joinTol); })) return null;
         const r = rep as JoinReport | null;
         if (!r) return null;
         this.setSelection(r.polylines);
@@ -2265,7 +2322,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     // Chain of connected lines, arcs and open polylines through an entity (for OG): it
-    // follows ends shared (or within CONNECT_EQ) with exactly one other entity.
+    // follows ends shared (or within the join tolerance) with exactly one other entity.
     chainFrom(id: Id): Id[] {
         const d = this.drawing;
         const endsOf = (eid: Id): Id[] => {
@@ -2279,7 +2336,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const cands = [...d.entities()].filter((e) => this.isSelectable(e.id) && endsOf(e.id).length === 2).map((e) => e.id);
         const touching = (pid: Id, not: Id): Id[] => {
             const p = P(d, pid);
-            return cands.filter((c) => c !== not && endsOf(c).some((q) => q === pid || dist(P(d, q), p) <= CONNECT_EQ));
+            return cands.filter((c) => c !== not && endsOf(c).some((q) => q === pid || dist(P(d, q), p) <= this.prefs.joinTol));
         };
         if (!cands.includes(id)) return [];
         const out = new Set<Id>([id]);
@@ -2293,7 +2350,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 out.add(n);
                 const ends = endsOf(n);
                 const p = P(d, pid);
-                const far = ends.find((q) => q !== pid && dist(P(d, q), p) > CONNECT_EQ) ?? ends[1] ?? 0;
+                const far = ends.find((q) => q !== pid && dist(P(d, q), p) > this.prefs.joinTol) ?? ends[1] ?? 0;
                 cur = n;
                 pid = far;
             }
@@ -2568,6 +2625,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('gc', 'Toggle constraints panel', () => { this.docks.constraints = !this.docks.constraints; });
         add('gv', 'Toggle parameters panel', () => { this.docks.params = !this.docks.params; });
         add('groupspanel', 'Toggle groups panel', () => { this.docks.groups = !this.docks.groups; });
+        // Preferences dialog (Phase 13): opened on a tab; the UI shows it while prefsTab is set.
+        add('prefs', 'Application preferences', () => { this.prefsTab = 'app'; });
+        add('drawprefs', 'Drawing preferences', () => { this.prefsTab = 'drawing'; });
+        add('shortcuts', 'Keyboard shortcuts', () => { this.prefsTab = 'keys'; });
         add('gg', 'Toggle constraint glyphs', () => {
             this.showGlyphs = !this.showGlyphs;
             this.message('Constraint glyphs ' + (this.showGlyphs ? 'on' : 'off'));
@@ -2612,6 +2673,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             else this.quick(this.xf.copiesWith(ids, [IDENTITY], 'Duplicate'));
         });
         add('ungroup', 'Ungroup', () => { this.xf.ungroup(); });
+        add('closegroup', 'Close / open group', () => { this.xf.toggleClosed(); });
         add('leavegroup', 'Leave group', () => { this.setEditGroup(null); });
         for (const m of Object.keys(ALIGN_LABEL) as AlignMode[]) add('align-' + m, ALIGN_LABEL[m], () => { this.align(m); });
         add('dist-h', 'Distribute horizontally', () => { this.distribute(true); });

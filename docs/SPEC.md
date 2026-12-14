@@ -539,11 +539,17 @@ Measured on a mid-range laptop (4 cores, integrated GPU), Chrome:
   200-constraint subsystem: >= 20 updates/s.
 - Auto trace of a 2000 x 2000 px bitmap: < 3 s, in a Web Worker (UI stays responsive).
 
+Checked by `npm run test:perf` on the reference drawing of `src/app/referenceDrawing.ts`
+(20 000 segments on 4 layers; Phase 13), one test at a time.
+
 ## 18. Preferences
 
 Units display (mm/inch), display precision, angle precision, grid, snap radius, join
 tolerance, auto-constraint toggles, nudge step, autosave interval, theme colors,
 keyboard shortcuts, default export options, icon size.
+
+Display unit, length and angle precision and grid are drawing settings (saved in the
+file, undoable); the others are application preferences (owner 2026-12-14, Phase 13).
 
 ## 19. Resolved questions
 

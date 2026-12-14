@@ -12,18 +12,21 @@ import { textFont } from '../core/text';
 import { instanceAngle } from '../core/parts';
 import { imageFrame } from '../core/image';
 import { fmtDeg, fmtNum } from './format';
+import { unitScale } from '../core/units';
 
 // `at`: cursor position; for a polyline it picks the segment shown.
 export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number, at?: Pt): string[] {
-    const L = (v: number): string => fmtNum(v, precision);
+    const k = unitScale(d.settings.unit), ap = d.settings.anglePrecision;
+    const L = (v: number): string => fmtNum(v / k, precision);
+    const A = (rad: number): string => fmtDeg(rad, ap);
     switch (e.type) {
         case 'line': {
             const a = P(d, e.p1), b = P(d, e.p2);
-            return ['Length: ' + L(dist(a, b)), 'Angle: ' + fmtDeg(lineAngle(a, b), precision)];
+            return ['Length: ' + L(dist(a, b)), 'Angle: ' + A(lineAngle(a, b))];
         }
         case 'arc': {
             const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
-            return ['Radius: ' + L(g.r), 'Diameter: ' + L(2 * g.r), 'Sweep: ' + fmtDeg(g.sweep, precision),
+            return ['Radius: ' + L(g.r), 'Diameter: ' + L(2 * g.r), 'Sweep: ' + A(g.sweep),
                 'Arc length: ' + L(g.r * g.sweep)];
         }
         case 'circle':
@@ -35,7 +38,7 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
         case 'ellipse':
         case 'ellipseArc': {
             const g = ellShape(d, e);
-            return ['Major radius: ' + L(g.a), 'Minor radius: ' + L(g.b), 'Rotation: ' + fmtDeg(g.rot, precision),
+            return ['Major radius: ' + L(g.a), 'Minor radius: ' + L(g.b), 'Rotation: ' + A(g.rot),
                 'Length: ' + L(curveLength(g))];
         }
         case 'spline': return ['Length: ' + L(nurbsLength(splineNurbs(d, e)))];
@@ -47,19 +50,19 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
         case 'partRef': {
             const p = P(d, e.b);
             return ['Part: ' + (d.part(e.part)?.name ?? '?'), 'Base: ' + L(p.x) + ', ' + L(p.y),
-                'Angle: ' + fmtDeg(instanceAngle(d, e), precision), 'Scale: ' + L(e.scale) + (e.mirror ? ', mirrored' : '')];
+                'Angle: ' + A(instanceAngle(d, e)), 'Scale: ' + fmtNum(e.scale, precision) + (e.mirror ? ', mirrored' : '')];
         }
         case 'image': {
             const f = imageFrame(e), r = d.image(e.image);
             return ['Image: ' + (r?.name ?? '?') + (r ? ' (' + r.w + ' x ' + r.h + ' px)' : ''),
-                'Size: ' + L(f.w) + ' x ' + L(f.h), 'Angle: ' + fmtDeg(f.angle, precision)];
+                'Size: ' + L(f.w) + ' x ' + L(f.h), 'Angle: ' + A(f.angle)];
         }
         case 'polyline': {
             const i = at ? nearestSeg(d, e, at) : 0;
             const seg = entityReadout(d, segView(e, i), precision);
             const out = ['Segment ' + (i + 1) + ' / ' + e.segs.length, ...seg, 'Total length: ' + L(polyLength(d, e))];
             const area = polyArea(d, e);
-            if (area !== null) out.push('Area: ' + L(area));
+            if (area !== null) out.push('Area: ' + fmtNum(area / (k * k), precision));
             return out;
         }
     }

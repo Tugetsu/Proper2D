@@ -3,7 +3,8 @@
 // geometry in drawing coordinates, explode, and part management helpers. No DOM.
 
 import {
-    CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, constraintEntityRefs, constraintPointRefs, isDim, type Constraint,
+    CONSTRAINT_ENTITY_KEYS, CONSTRAINT_POINT_KEYS, constraintEntityRefs, constraintPointRefs, convertDimExpr, isDim,
+    type Constraint,
     type NewConstraint,
 } from './constraints';
 import { Drawing, entityTemplate, LAYER0_NAME, type DrawingData, type Tx } from './drawing';
@@ -79,7 +80,7 @@ const evalCache = new WeakMap<Readonly<Part>, Map<string, PartEval>>();
 export function contentData(c: Readonly<PartContent>): DrawingData {
     const l0 = c.layers.find((l) => l.name === LAYER0_NAME) ?? c.layers[0];
     return {
-        settings: { precision: 3, grid: 0, currentLayer: l0?.id ?? 0, ltscale: 1, fonts: [], layerStates: [] },
+        settings: { precision: 3, anglePrecision: 3, unit: 'mm', grid: 0, currentLayer: l0?.id ?? 0, ltscale: 1, fonts: [], layerStates: [] },
         layers: structuredClone(c.layers), params: structuredClone(c.params), points: structuredClone(c.points),
         entities: structuredClone(c.entities), constraints: structuredClone(c.constraints), groups: structuredClone(c.groups),
     };
@@ -285,7 +286,10 @@ export function contentFromSelection(d: Drawing, ids: Iterable<Id>, base: Pt): C
         const cp = constraintPointRefs(c), ce = constraintEntityRefs(c);
         const inside = cp.every((p) => pts.has(p)) && ce.every((x) => refs.has(x));
         if (inside) {
-            constraints.push(structuredClone(c));
+            // Part content is mm: dimension values of an inch drawing are converted.
+            const cc = structuredClone(c);
+            if (isDim(cc)) cc.expr = convertDimExpr(cc, cc.expr, d.settings.unit, 'mm');
+            constraints.push(cc);
             continue;
         }
         const touches = cp.some((p) => pts.has(p)) || ce.some((x) => refs.has(x))
@@ -334,7 +338,8 @@ export function contentOfDrawing(d: Drawing): PartContent {
     const data = d.toData();
     return {
         layers: data.layers, params: data.params, points: data.points, entities: data.entities,
-        constraints: data.constraints, groups: data.groups ?? [],
+        constraints: data.constraints.map((c) => (isDim(c) ? { ...c, expr: convertDimExpr(c, c.expr, d.settings.unit, 'mm') } : c)),
+        groups: data.groups ?? [],
     };
 }
 
@@ -416,13 +421,16 @@ export function explodeInstance(tx: Tx, id: Id): ExplodeResult {
         delete o['id'];
         for (const k of CONSTRAINT_POINT_KEYS[c.type]) o[k] = ptMap.get(o[k] as Id) ?? o[k];
         for (const k of CONSTRAINT_ENTITY_KEYS[c.type]) o[k] = entMap.get(o[k] as Id) ?? o[k];
-        if (isDim(c)) o['expr'] = re(c.expr);
+        if (isDim(c)) o['expr'] = convertDimExpr(c, re(c.expr), 'mm', d.settings.unit);
         conIds.push(tx.addConstraint(o as unknown as NewConstraint));
     }
     for (const g of src.groups()) {
         // Nested groups refer to groups created before them (ids grow), so map in order.
         const members = g.members.map((mid) => entMap.get(mid) ?? mid).filter((mid) => d.entity(mid) || d.group(mid));
-        if (members.length) entMap.set(g.id, tx.addGroup(g.name, members));
+        if (!members.length) continue;
+        const gid = tx.addGroup(g.name, members);
+        if (g.closed) tx.updateGroup(gid, { closed: true, rot: g.rot ?? 0 });
+        entMap.set(g.id, gid);
     }
     // Place like the instance; dimensions scale with it (an expression x k).
     const m = instanceMatrix(d, e);

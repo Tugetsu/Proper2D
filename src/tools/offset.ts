@@ -85,7 +85,7 @@ export class OffsetTool extends Tool {
             this.oh.message('Click on a line, arc, circle or polyline', 'error');
             return;
         }
-        const s = this.oh.evalExpr(this.dist) * offsetSide(this.oh.drawing, e, p);
+        const s = this.oh.evalLen(this.dist) * offsetSide(this.oh.drawing, e, p);
         runOffset(this.oh, e.id, s, this.oh.evalExpr(this.copies), this.label);
     }
 }
@@ -245,12 +245,12 @@ export class RoundTool extends CornerTool {
     }
 
     protected corner(polyId: Id, k: number): void {
-        const r = this.oh.evalExpr(this.radius);
+        const r = this.oh.evalLen(this.radius);
         this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'round', r); });
     }
 
     protected entities(a: Pick, b: Pick): void {
-        const r = this.oh.evalExpr(this.radius);
+        const r = this.oh.evalLen(this.radius);
         this.oh.runEdit(this.label, (tx, pin) => { roundEntities(tx, a, b, r, this.trim === 'yes', pin); });
     }
 }
@@ -286,12 +286,12 @@ export class ChamferTool extends CornerTool {
     }
 
     protected corner(polyId: Id, k: number): void {
-        const a = this.oh.evalExpr(this.d1), b = this.oh.evalExpr(this.d2);
+        const a = this.oh.evalLen(this.d1), b = this.oh.evalLen(this.d2);
         this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'chamfer', a, b); });
     }
 
     protected entities(a: Pick, b: Pick): void {
-        const d1 = this.oh.evalExpr(this.d1), d2 = this.oh.evalExpr(this.d2);
+        const d1 = this.oh.evalLen(this.d1), d2 = this.oh.evalLen(this.d2);
         this.oh.runEdit(this.label, (tx, pin) => { chamferEntities(tx, a, b, d1, d2, this.trim === 'yes', pin); });
     }
 }

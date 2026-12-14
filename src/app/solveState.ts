@@ -2,11 +2,12 @@
 // reject), the current analysis (DOF, entity states) and the rejection flash. No DOM.
 
 import { autoConstrain, AUTO_DEFAULTS, type AutoOptions } from '../core/autoconstrain';
+import { closedInfo, fitSimilarity, rotAfter } from '../core/closedGroups';
 import { constraintEntityRefs, constraintPointRefs, isDim } from '../core/constraints';
 import type { Drawing, TransactOptions, Tx } from '../core/drawing';
 import { evalParams, type ParamEval } from '../core/params';
-import { SOLVE_WRITE_EQ } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type Param } from '../core/types';
+import { FRAME_FIT_EQ, FRAME_ROT_EQ, SOLVE_WRITE_EQ } from '../core/tolerance';
+import { entityPointIds, type Entity, type Id, type Param, type Pt } from '../core/types';
 import { fixedPoints, type Analysis, type Solver } from '../solver/system';
 
 export type EntityState = 'free' | 'full' | 'conflict' | 'redundant';
@@ -226,6 +227,7 @@ export class SolveState {
     // The drawing's commit hook.
     hook(tx: Tx, opts: TransactOptions, now: number): void {
         const d = tx.drawing;
+        followFrames(tx);
         let autoIds = opts.auto ? autoConstrain(tx, tx.addedEntities(), this.auto) : [];
         if (opts.soft) autoIds = tx.addedConstraints();
         this.softDropped = 0;
@@ -281,6 +283,10 @@ export class SolveState {
             throw new SolveRejected('Change refused: redundant constraint' + (red.length > 1 ? 's ' : ' ') + red.join(', ') +
                 ' (the geometry is already determined)', red);
         }
+        for (const [g, dt] of a.frames) {
+            const grp = d.group(g);
+            if (grp?.closed) tx.updateGroup(g, { rot: normRot((grp.rot ?? 0) + dt) });
+        }
         for (const { result } of a.components) {
             if (!result) continue;
             for (const [id, p] of result.points) {
@@ -313,4 +319,39 @@ export class SolveState {
 }
 
 const EMPTY: ReadonlySet<Id> = new Set();
+
+const normRot = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+// A change that moved a closed group as a whole (move, rotate, mirror, drag) turns its
+// frame with it, so its inner constraints keep their meaning (Phase 13). A change of the
+// group's shape (editing inside it) leaves the frame.
+export function followFrames(tx: Tx): void {
+    const d = tx.drawing;
+    const info = closedInfo(d);
+    for (const [g, ents] of info.members) {
+        const grp = d.group(g);
+        if (!grp) continue;
+        const from: Pt[] = [], to: Pt[] = [];
+        let moved = false;
+        const seen = new Set<Id>();
+        for (const id of ents) {
+            const e = d.entity(id);
+            if (!e) continue;
+            for (const p of entityPointIds(e)) {
+                if (seen.has(p)) continue;
+                seen.add(p);
+                const a = tx.pointBefore(p), b = d.point(p);
+                if (!a || !b) continue;
+                from.push(a);
+                to.push(b);
+                if (a.x !== b.x || a.y !== b.y) moved = true;
+            }
+        }
+        if (!moved || from.length < 2) continue;
+        const f = fitSimilarity(from, to);
+        if (f.err > FRAME_FIT_EQ) continue;
+        const rot = rotAfter(grp.rot ?? 0, f.a, f.b, f.c, f.d);
+        if (Math.abs(normRot(rot - (grp.rot ?? 0))) > FRAME_ROT_EQ) tx.updateGroup(g, { rot });
+    }
+}
 const OVERRIDE_CANDIDATES = 20; // Older constraints tried one by one for a new one

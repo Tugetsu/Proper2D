@@ -56,8 +56,9 @@ export const MENUS: Menu[] = [
         'sep',
         { label: 'Convert drawing unit...', cmd: 'cu', phase: 9 },
         { label: 'Linetype scale...', cmd: 'ltscale', phase: 6 },
-        { label: 'Drawing preferences...', phase: 13 },
-        { label: 'Application preferences...', phase: 13 },
+        { label: 'Drawing preferences...', cmd: 'drawprefs', phase: 13 },
+        { label: 'Application preferences...', cmd: 'prefs', phase: 13 },
+        { label: 'Keyboard shortcuts...', cmd: 'shortcuts', phase: 13 },
     ] },
     { label: 'View', items: [
         { label: 'Zoom in', cmd: 'zoomin', phase: 1 },
@@ -297,6 +298,7 @@ export const MENUS: Menu[] = [
     { label: 'Arrange', items: [
         { label: 'Group', cmd: 'group', key: 'Ctrl+G', phase: 4 },
         { label: 'Ungroup', cmd: 'ungroup', key: 'Ctrl+Shift+G', phase: 4 },
+        { label: 'Close / open group', cmd: 'closegroup', phase: 13 },
         { label: 'Leave group', cmd: 'leavegroup', key: 'Esc', phase: 4 },
         'sep',
         { label: 'Align left', cmd: 'align-left', phase: 4 },

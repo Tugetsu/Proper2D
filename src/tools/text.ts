@@ -46,9 +46,9 @@ function styleOptions(text: string, s: TextStyle, host: ToolHost): ToolOption[] 
     return [
         { key: 'text', label: 'Text', kind: 'text', value: textToField(text) },
         { key: 'font', label: 'Font', kind: 'choice', value: s.font, choices: fontChoices(s.font) },
-        { key: 'height', label: 'Height', kind: 'number', value: host.formatLength(s.height) },
+        { key: 'height', label: 'Height', kind: 'number', value: host.lengthText(s.height) },
         { key: 'angle', label: 'Angle', kind: 'number', value: String(Math.round(s.angle / DEG * 1e6) / 1e6) },
-        { key: 'spacing', label: 'Spacing', kind: 'number', value: host.formatLength(s.spacing) },
+        { key: 'spacing', label: 'Spacing', kind: 'number', value: host.lengthText(s.spacing) },
         { key: 'linespacing', label: 'Line spacing', kind: 'number', value: String(s.lineSpacing) },
         { key: 'halign', label: 'Align', kind: 'choice', value: s.halign, choices: H_CHOICES },
         { key: 'valign', label: 'Vertical', kind: 'choice', value: s.valign, choices: V_CHOICES },
@@ -67,13 +67,13 @@ function setStyle(s: TextStyle, key: string, value: string, host: ToolHost): str
                 return null;
             }
             case 'height': {
-                const v = host.evalExpr(value);
+                const v = host.evalLen(value);
                 if (!(v > 0)) return 'Height must be greater than zero';
                 s.height = v;
                 return null;
             }
             case 'angle': s.angle = host.evalExpr(value) * DEG; return null;
-            case 'spacing': s.spacing = host.evalExpr(value); return null;
+            case 'spacing': s.spacing = host.evalLen(value); return null;
             case 'linespacing': {
                 const v = host.evalExpr(value);
                 if (!(v > 0)) return 'Line spacing must be greater than zero';

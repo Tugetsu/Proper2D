@@ -5,13 +5,14 @@
 
 import type { GcsWrapper, SketchPrimitive } from '@salusoft89/planegcs';
 import {
-    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, enclosedArea, isDim, type Constraint,
+    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, dimFactor, enclosedArea, isDim, type Constraint,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
+import { anchorPoints, closedInfo, innerGroupOf, toLocal, toWorld, type ClosedInfo } from '../core/closedGroups';
 import { arcGeom, ellShape, splineNurbs } from '../core/entities';
 import { domain, nurbsAt, type Nurbs } from '../core/nurbs';
 import { evalExpr, type ParamValues } from '../core/expr';
-import { MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
+import { FRAME_ROT_EQ, MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
 import { entityPointIds, type EllipseArcEnt, type EllipseEnt, type Entity, type Id, type Pt } from '../core/types';
 
 const DEG = Math.PI / 180;
@@ -26,6 +27,15 @@ export interface Component {
     fixedPoints: Id[]; // Fixed points used by the component
     constraints: Id[]; // Constraints solved in this component (fix/fixent included)
     active: boolean; // Has constraints or fixed points: sent to the solver
+    rigid?: RigidBody[]; // Closed groups in this component (Phase 13)
+}
+
+// A closed group in the outer solve: its points keep their distances and angles, its
+// circles and ellipses their sizes.
+export interface RigidBody {
+    group: Id;
+    points: Id[];
+    elements: Id[];
 }
 
 export interface CompResult {
@@ -49,6 +59,7 @@ export interface Analysis {
     errors: string[];
     conflicting: Set<Id>;
     redundant: Set<Id>;
+    frames: Map<Id, number>; // Closed group -> how far the solve turned it (radians)
 }
 
 // Extra pull used while dragging (temporary constraints, solved with low priority).
@@ -120,7 +131,9 @@ export function fixedPoints(d: Drawing): Set<Id> {
 
 // `pins`: points held where they are for this solve (a transformed selection, SPEC 6).
 // Constraints among pinned points only are checked, not solved (Solver.frozenBroken).
-export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Component[] {
+// Inner constraints of closed groups are not part of it (see innerComponents); each closed
+// group is one component piece, held rigid.
+export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: ClosedInfo = closedInfo(d)): Component[] {
     const fixed = fixedPoints(d);
     for (const p of pins) fixed.add(p);
     const uf = new UnionFind();
@@ -129,7 +142,18 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
         uf.find(E(e.id));
         for (const p of entityPointIds(e)) if (!fixed.has(p)) uf.union(E(e.id), 'p' + p);
     }
-    const solvable = (c: Readonly<Constraint>): boolean => c.type !== 'fix' && !c.disabled && !(isDim(c) && !c.driving);
+    const bodies = new Map<Id, RigidBody>();
+    for (const [g, ents] of info.members) {
+        const elements = ents.flatMap((id) => elementIds(d, id)).filter((id) => d.geo(id) !== undefined);
+        const first = elements[0];
+        if (first === undefined) continue;
+        for (const x of elements) uf.union(E(first), E(x));
+        const points = new Set<Id>();
+        for (const x of elements) for (const p of entityPointIds(d.geo(x) ?? never())) points.add(p);
+        bodies.set(g, { group: g, points: [...points], elements });
+    }
+    const solvable = (c: Readonly<Constraint>): boolean => c.type !== 'fix' && !c.disabled && !(isDim(c) && !c.driving)
+        && innerGroupOf(info, c) === null;
     for (const c of d.constraints()) {
         if (!solvable(c)) continue;
         const node = 'c' + c.id;
@@ -176,8 +200,40 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS): Componen
             }
         }
     }
+    for (const b of bodies.values()) {
+        const comp = get(E(b.elements[0] ?? never()));
+        (comp.rigid ??= []).push(b);
+        comp.active = true;
+    }
     return [...byRoot.values()];
 }
+
+// The inner part of each closed group: its member geometry and inner constraints, solved
+// in the group's frame (points turned by -rot). Fixed points stay where they are.
+export function innerComponents(d: Drawing, info: ClosedInfo, pins: ReadonlySet<Id> = NO_PINS): { group: Id; comp: Component }[] {
+    const out: { group: Id; comp: Component }[] = [];
+    if (info.members.size === 0) return out;
+    const fixed = fixedPoints(d);
+    for (const p of pins) fixed.add(p);
+    const cons = new Map<Id, Id[]>();
+    for (const c of d.constraints()) {
+        if (c.disabled || (isDim(c) && !c.driving)) continue;
+        const g = innerGroupOf(info, c);
+        if (g !== null) cons.set(g, [...(cons.get(g) ?? []), c.id]);
+    }
+    for (const [g, ents] of info.members) {
+        const ids = cons.get(g);
+        if (!ids) continue;
+        const entities = ents.flatMap((id) => elementIds(d, id)).filter((id) => d.geo(id) !== undefined);
+        const pts = new Set<Id>();
+        for (const x of entities) for (const p of entityPointIds(d.geo(x) ?? never())) pts.add(p);
+        out.push({ group: g, comp: { entities, points: [...pts].filter((p) => !fixed.has(p)),
+            fixedPoints: [...pts].filter((p) => fixed.has(p)), constraints: ids, active: true } });
+    }
+    return out;
+}
+
+function never(): never { throw new SolveError('Drawing reference missing', []); }
 
 // DOF of a component that is not sent to the solver: 2 per point, 1 per circle radius,
 // minus 1 per arc (its end lies on the circle through its start).
@@ -276,10 +332,11 @@ function knotMult(knots: readonly number[]): { knots: number[]; mult: number[] }
     return { knots: k, mult: m };
 }
 
-function value(c: Readonly<Constraint>, values: ParamValues): number {
+// Value of a dimension in mm (mm^2, degrees): its expression is in the drawing's display unit.
+function value(d: Drawing, c: Readonly<Constraint>, values: ParamValues): number {
     if (!isDim(c)) return NaN;
     try {
-        return evalExpr(c.expr, values);
+        return evalExpr(c.expr, values) * dimFactor(c, d.settings.unit);
     } catch (e) {
         throw new SolveError(CONSTRAINT_LABEL[c.type] + ' ' + c.id + ': ' + (e instanceof Error ? e.message : String(e)), [c.id]);
     }
@@ -374,20 +431,20 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (e.type === 'ellipse' || e.type === 'ellipseArc') return [radminFix(id, d, e)];
             return [];
         }
-        case 'dist': return [{ id, type: 'p2p_distance', p1_id: PID(c.a), p2_id: PID(c.b), distance: value(c, values) }];
+        case 'dist': return [{ id, type: 'p2p_distance', p1_id: PID(c.a), p2_id: PID(c.b), distance: value(d, c, values) }];
         case 'hdist':
         case 'vdist': {
             const prop = c.type === 'hdist' ? 'x' : 'y';
             return [{
                 id, type: 'difference', param1: { o_id: PID(c.a), prop }, param2: { o_id: PID(c.b), prop },
-                difference: value(c, values),
+                difference: value(d, c, values),
             }];
         }
-        case 'pldist': return [{ id, type: 'p2l_distance', p_id: PID(c.p), l_id: EID(c.l), distance: value(c, values) }];
+        case 'pldist': return [{ id, type: 'p2l_distance', p_id: PID(c.p), l_id: EID(c.l), distance: value(d, c, values) }];
         case 'lldist': {
             const l2 = ent(d, c.l2);
             if (l2.type !== 'line') break;
-            const out: SketchPrimitive[] = [{ id, type: 'p2l_distance', p_id: PID(l2.p1), l_id: EID(c.l1), distance: value(c, values) }];
+            const out: SketchPrimitive[] = [{ id, type: 'p2l_distance', p_id: PID(l2.p1), l_id: EID(c.l1), distance: value(d, c, values) }];
             // The distance implies parallel lines unless a parallel constraint says so already.
             const par = all.some((o) => o.type === 'par' && !o.disabled && ((o.l1 === c.l1 && o.l2 === c.l2) || (o.l1 === c.l2 && o.l2 === c.l1)));
             if (!par) out.push({ id: id + 'p', type: 'parallel', l1_id: EID(c.l1), l2_id: EID(c.l2) });
@@ -396,7 +453,7 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
         case 'rad':
         case 'dia': {
             const e = ent(d, c.e);
-            const v = value(c, values);
+            const v = value(d, c, values);
             if (e.type === 'circle') {
                 return [c.type === 'rad' ? { id, type: 'circle_radius', c_id: EID(e.id), radius: v }
                     : { id, type: 'circle_diameter', c_id: EID(e.id), diameter: v }];
@@ -408,17 +465,17 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             break;
         }
         case 'ang':
-            return [{ id, type: 'l2l_angle_ll', l1_id: EID(c.l1), l2_id: EID(c.l2), angle: c.sgn * value(c, values) * DEG }];
+            return [{ id, type: 'l2l_angle_ll', l1_id: EID(c.l1), l2_id: EID(c.l2), angle: c.sgn * value(d, c, values) * DEG }];
         case 'area': {
             const e = ent(d, c.e);
-            const v = value(c, values);
+            const v = value(d, c, values);
             if (!(v > 0)) throw new SolveError('Area ' + c.id + ' must be greater than zero', [c.id]);
             // A circle has an exact equation; other shapes are fitted around the solve (fitAreas).
             if (e.type === 'circle') return [{ id, type: 'circle_radius', c_id: EID(e.id), radius: Math.sqrt(v / Math.PI) }];
             return [];
         }
         case 'arclen': {
-            const v = value(c, values);
+            const v = value(d, c, values);
             if (!(v > 0)) throw new SolveError('Arc length ' + c.id + ' must be greater than zero', [c.id]);
             return [{ id, type: 'arc_length', a_id: EID(c.e), dist: v }];
         }
@@ -501,6 +558,7 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
         const c = d.constraint(cid);
         if (c) prims.push(...constraintPrims(d, c, values, all));
     }
+    for (const b of comp.rigid ?? []) prims.push(...rigidPrims(d, b));
     if (testEnt?.type === 'circle') prims.push({ id: 'tr', type: 'circle_radius', c_id: EID(testEnt.id), radius: testEnt.r });
     if (testEnt && (testEnt.type === 'ellipse' || testEnt.type === 'ellipseArc')) prims.push(radminFix('tr', d, testEnt));
     (opts.drag ?? []).forEach((t, i) => {
@@ -514,6 +572,45 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
         }
     });
     return prims;
+}
+
+// A closed group held rigid: from anchors A and B (far apart), every other point keeps
+// its distance from A and its angle from the direction A -> B; sizes are held.
+function rigidPrims(d: Drawing, b: RigidBody): SketchPrimitive[] {
+    const out: SketchPrimitive[] = [];
+    const id = 'g' + b.group + '_';
+    const at = (p: Id): Pt | undefined => d.point(p);
+    const an = anchorPoints(b.points, at);
+    if (an) {
+        const [a, bb] = an;
+        const pa = P(d, a);
+        const pb = bb !== null ? P(d, bb) : pa;
+        const ab = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+        if (bb !== null && ab >= MIN_LENGTH) {
+            out.push({ id: id + 'ab', type: 'p2p_distance', p1_id: PID(a), p2_id: PID(bb), distance: ab });
+            const base = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+            for (const p of b.points) {
+                if (p === a || p === bb) continue;
+                const q = P(d, p);
+                const r = Math.hypot(q.x - pa.x, q.y - pa.y);
+                if (r < MIN_LENGTH) {
+                    out.push({ id: id + 'c' + p, type: 'p2p_coincident', p1_id: PID(a), p2_id: PID(p) });
+                    continue;
+                }
+                const ang = Math.atan2(Math.sin(Math.atan2(q.y - pa.y, q.x - pa.x) - base),
+                    Math.cos(Math.atan2(q.y - pa.y, q.x - pa.x) - base));
+                out.push({ id: id + 'd' + p, type: 'p2p_distance', p1_id: PID(a), p2_id: PID(p), distance: r });
+                out.push({ id: id + 'a' + p, type: 'l2l_angle_pppp', l1p1_id: PID(a), l1p2_id: PID(bb), l2p1_id: PID(a),
+                    l2p2_id: PID(p), angle: ang });
+            }
+        }
+    }
+    for (const x of b.elements) {
+        const e = d.geo(x);
+        if (e?.type === 'circle') out.push({ id: id + 'r' + x, type: 'circle_radius', c_id: EID(x), radius: e.r });
+        else if (e?.type === 'ellipse' || e?.type === 'ellipseArc') out.push(radminFix(id + 'r' + x, d, e));
+    }
+    return out;
 }
 
 function P(d: Drawing, id: Id): Pt {
@@ -630,13 +727,13 @@ export class Solver {
             if (!c || !isDim(c)) return c;
             let v: number | string;
             try {
-                v = evalExpr(c.expr, values);
+                v = evalExpr(c.expr, values) * dimFactor(c, d.settings.unit);
             } catch (e) {
                 v = 'err:' + (e instanceof Error ? e.message : String(e));
             }
             return [c, v];
         });
-        return JSON.stringify([pts, comp.fixedPoints, ents, cons]);
+        return JSON.stringify([pts, comp.fixedPoints, ents, cons, comp.rigid ?? null]);
     }
 
     private remember(k: string, r: CompResult): void {
@@ -787,11 +884,14 @@ export class Solver {
     }
 
     // Analyze the whole drawing: solve every active component (cached).
-    analyze(d: Drawing, values: ParamValues, pins?: ReadonlySet<Id>): Analysis {
-        const comps = partition(d, pins);
+    analyze(d0: Drawing, values: ParamValues, pins?: ReadonlySet<Id>): Analysis {
         const a: Analysis = {
             components: [], compOf: new Map(), dof: 0, ok: true, errors: [], conflicting: new Set(), redundant: new Set(),
+            frames: new Map(),
         };
+        const info = closedInfo(d0);
+        const d = this.solveInner(d0, values, info, pins, a);
+        const comps = partition(d, pins, info);
         comps.forEach((comp, i) => {
             for (const e of comp.entities) {
                 a.compOf.set(e, i);
@@ -813,8 +913,46 @@ export class Solver {
             }
             for (const c of r.conflicting) a.conflicting.add(c);
             for (const c of r.redundant) a.redundant.add(c);
+            if (r.ok) for (const b of comp.rigid ?? []) this.turned(d, b, r, a.frames);
         });
         return a;
+    }
+
+    // How far the solve turned a closed group (its anchors' direction).
+    private turned(d: Drawing, b: RigidBody, r: CompResult, frames: Map<Id, number>): void {
+        const an = anchorPoints(b.points, (p) => d.point(p));
+        if (!an || an[1] === null) return;
+        const [p, q] = an;
+        const p0 = d.point(p), q0 = d.point(q);
+        const p1 = r.points.get(p) ?? p0, q1 = r.points.get(q) ?? q0;
+        if (!p0 || !q0 || !p1 || !q1) return;
+        const t = Math.atan2(q1.y - p1.y, q1.x - p1.x) - Math.atan2(q0.y - p0.y, q0.x - p0.x);
+        const dt = Math.atan2(Math.sin(t), Math.cos(t));
+        if (Math.abs(dt) > FRAME_ROT_EQ) frames.set(b.group, dt);
+    }
+
+    // Closed groups: solve each group's inner constraints in its frame first. Returns the
+    // drawing seen with those results (the outer solve places the groups rigidly).
+    private solveInner(d: Drawing, values: ParamValues, info: ClosedInfo, pins: ReadonlySet<Id> | undefined, a: Analysis): Drawing {
+        const inner = innerComponents(d, info, pins);
+        if (inner.length === 0) return d;
+        const points = new Map<Id, Pt>();
+        const radii = new Map<Id, number>();
+        for (const { group, comp } of inner) {
+            const rot = d.group(group)?.rot ?? 0;
+            const local = new Set([...comp.points, ...comp.fixedPoints]);
+            const view = new SolvedView(d, new Map(), new Map(), (id, p) => (local.has(id) ? toLocal(rot, p) : p)).asDrawing();
+            const r = this.solveComponent(view, comp, values);
+            if (!r.ok) {
+                a.ok = false;
+                if (r.error) a.errors.push(r.error);
+            }
+            for (const c of r.conflicting) a.conflicting.add(c);
+            for (const c of r.redundant) a.redundant.add(c);
+            for (const [id, p] of r.points) points.set(id, toWorld(rot, p));
+            for (const [id, v] of r.radii) radii.set(id, v);
+        }
+        return new SolvedView(d, points, radii).asDrawing();
     }
 
     // Interactive drag: one pass with temporary pulls on the component(s) of the targets.
@@ -856,14 +994,19 @@ export class Solver {
 
 // Read-only view of a drawing with solved positions on top (for the DOF tests).
 class SolvedView {
-    constructor(private readonly d: Drawing, private readonly pts: ReadonlyMap<Id, Pt>, private readonly sizes: ReadonlyMap<Id, number>) {}
+    constructor(private readonly d: Drawing, private readonly pts: ReadonlyMap<Id, Pt>, private readonly sizes: ReadonlyMap<Id, number>,
+        private readonly map: ((id: Id, p: Pt) => Pt) | null = null) {}
     asDrawing(): Drawing {
-        const d = this.d, r = { points: this.pts, radii: this.sizes };
+        const d = this.d, r = { points: this.pts, radii: this.sizes }, map = this.map;
         return new Proxy(d, {
             get(target, prop, recv): unknown {
                 if (prop === 'point') return (id: Id) => {
                     const p = r.points.get(id);
-                    return p ? { id, x: p.x, y: p.y } : target.point(id);
+                    if (p) return { id, x: p.x, y: p.y };
+                    const q = target.point(id);
+                    if (!q || !map) return q;
+                    const m = map(id, q);
+                    return { id, x: m.x, y: m.y };
                 };
                 if (prop === 'geo') return (id: Id) => {
                     const e = target.geo(id);
@@ -896,7 +1039,7 @@ const AREA_TOL = 1e-11; // Relative
 export function fitAreas(gcs: GcsWrapper, d: Drawing, comp: Component, values: ParamValues, start: SketchPrimitive[],
     areas: readonly Constraint[], keep: readonly DragTarget[] = []): AreaFit {
     const target = areas.map((c) => {
-        const v = value(c, values);
+        const v = value(d, c, values);
         if (!(v > 0)) throw new SolveError('Area ' + c.id + ' must be greater than zero', [c.id]);
         return v;
     });

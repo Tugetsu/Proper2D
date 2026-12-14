@@ -110,7 +110,7 @@ export class ScaleImageTool extends Tool {
         if (!this.a || !this.b) return false;
         const a = this.a, b = this.b;
         try {
-            const m = scale2Matrix(a, b, v, this.align);
+            const m = scale2Matrix(a, b, this.host.len(v), this.align);
             this.host.drawing.transact('Scale image', (tx) => {
                 const e = tx.drawing.entity(this.image);
                 const p = e?.type === 'image' ? tx.drawing.point(e.p) : undefined;

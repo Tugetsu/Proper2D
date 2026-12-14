@@ -381,14 +381,20 @@ function readBody(f: Obj, w: string): Omit<PartContent, never> {
     const constraints = arr(f, 'constraints', w || 'file').map((o, i) => readConstraint(o, at(`constraints[${i}]`)));
     const groups: Group[] = arr(f, 'groups', w || 'file').map((o, i) => {
         const x = at(`groups[${i}]`);
-        onlyKeys(o, ['id', 'name', 'members'], x);
+        onlyKeys(o, ['id', 'name', 'members', 'closed', 'rot'], x);
         const ms = o['members'];
         if (!Array.isArray(ms) || ms.length === 0) fail(x, '"members" must be a non-empty array of ids');
         const members = ms.map((m) => {
             if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) fail(x, '"members" must hold ids');
             return m;
         });
-        return { id: id(o, 'id', x), name: str(o, 'name', x), members };
+        const g: Group = { id: id(o, 'id', x), name: str(o, 'name', x), members };
+        if ('closed' in o) {
+            if (o['closed'] !== true) fail(x, '"closed" must be true when present');
+            g.closed = true;
+            g.rot = 'rot' in o ? num(o, 'rot', x) : 0;
+        } else if ('rot' in o) fail(x, '"rot" needs "closed"');
+        return g;
     });
     const seen = new Set<number>();
     for (const r of [...layers, ...points, ...entities, ...constraints, ...groups]) {
@@ -440,9 +446,12 @@ export function validate(f: RawFile): DrawingData {
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
-    onlyKeys(so, ['precision', 'grid', 'currentLayer', 'ltscale', 'fonts', 'layerStates'], 'settings');
+    onlyKeys(so, ['precision', 'anglePrecision', 'unit', 'grid', 'currentLayer', 'ltscale', 'fonts', 'layerStates'], 'settings');
     const precision = num(so, 'precision', 'settings');
     if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
+    const anglePrecision = num(so, 'anglePrecision', 'settings');
+    if (!Number.isInteger(anglePrecision) || anglePrecision < 0 || anglePrecision > 9) fail('settings', '"anglePrecision" must be 0..9');
+    const unit = oneOf(so, 'unit', 'settings', ['mm', 'in']);
     const grid = num(so, 'grid', 'settings');
     if (grid < 0) fail('settings', '"grid" must be >= 0');
     const ltscale = 'ltscale' in so ? positive(so, 'ltscale', 'settings') : 1;
@@ -450,7 +459,7 @@ export function validate(f: RawFile): DrawingData {
     const layerStates = 'layerStates' in so
         ? arr(so, 'layerStates', 'settings').map((o, i) => readLayerState(o, `settings.layerStates[${i}]`)) : [];
     if (new Set(layerStates.map((x) => x.name)).size !== layerStates.length) fail('settings', 'duplicate layer state name');
-    const settings = { precision, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts, layerStates };
+    const settings = { precision, anglePrecision, unit, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts, layerStates };
 
     const body = readBody(f, '');
     const parts = arr(f, 'parts', 'file').map((o, i) => readPart(o, `parts[${i}]`));

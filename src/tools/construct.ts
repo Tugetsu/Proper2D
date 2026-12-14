@@ -319,7 +319,9 @@ export class ConstructTool extends Tool {
         return last?.kind === 'point' ? last.p : null;
     }
 
-    private o = (key: string): number => this.kh.evalExpr(this.vals.get(key) ?? '0');
+    // Option values: angles ('a') in degrees, the others lengths in the display unit.
+    private o = (key: string): number => (key === 'a' ? this.kh.evalExpr(this.vals.get(key) ?? '0')
+        : this.kh.evalLen(this.vals.get(key) ?? '0'));
 
     override options(): ToolOption[] {
         return (this.spec.opts ?? []).map((o) => ({ key: o.key, label: o.label, kind: 'number', value: this.vals.get(o.key) ?? o.def }));

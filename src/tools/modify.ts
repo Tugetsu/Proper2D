@@ -375,7 +375,7 @@ export class GridArrayTool extends Tool {
     constructor(private readonly mh: ModifyHost) {
         super(mh);
         const b = mh.selectionBox();
-        const fmt = (v: number): string => String(Number(v.toFixed(3)));
+        const fmt = (v: number): string => String(Number(Number(mh.lengthText(v)).toFixed(3)));
         this.dx = fmt(b ? b.maxX - b.minX + 5 : 10);
         this.dy = fmt(b ? b.maxY - b.minY + 5 : 10);
     }
@@ -387,7 +387,7 @@ export class GridArrayTool extends Tool {
     private grid(): Affine[] | null {
         try {
             const r = Math.round(this.mh.evalExpr(this.rows)), c = Math.round(this.mh.evalExpr(this.cols));
-            const dx = this.mh.evalExpr(this.dx), dy = this.mh.evalExpr(this.dy);
+            const dx = this.mh.evalLen(this.dx), dy = this.mh.evalLen(this.dy);
             if (!(r >= 1 && c >= 1) || r * c > MAX_ARRAY) return null;
             const out: Affine[] = [];
             for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) if (i || j) out.push(translate(j * dx, i * dy));

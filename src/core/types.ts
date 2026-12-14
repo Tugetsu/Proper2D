@@ -206,6 +206,10 @@ export interface Group {
     id: Id;
     name: string;
     members: Id[];
+    // Closed group (Phase 13): one rigid body whose inner constraints are hidden. `rot` is the
+    // rotation (radians) since it was closed: inner constraints are solved in that frame.
+    closed?: boolean;
+    rot?: number;
 }
 
 export interface Param {
@@ -244,8 +248,12 @@ export interface Part {
     source: PartSource | null;
 }
 
+export type DisplayUnit = 'mm' | 'in';
+
 export interface Settings {
-    precision: number; // Display decimals
+    precision: number; // Display decimals of lengths
+    anglePrecision: number; // Display decimals of angles (Phase 13)
+    unit: DisplayUnit; // Unit of shown and typed lengths (Phase 13); stored values stay mm
     grid: number; // Fixed grid spacing in mm; 0 = adaptive
     currentLayer: Id;
     ltscale: number; // Drawing linetype scale (DXF $LTSCALE), > 0

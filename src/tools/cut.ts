@@ -229,7 +229,7 @@ export class LengthenTool extends CutTool {
             this.ch.message('Circles and closed polylines have no ends', 'error');
             return;
         }
-        const by = this.ch.evalExpr(this.amount);
+        const by = this.ch.evalLen(this.amount);
         const atStart = dist(pointBeyond(d, e, true, 0), p) < dist(pointBeyond(d, e, false, 0), p);
         const L = e.type === 'polyline' ? endSegLength(this.ch, e, atStart) : lengthOf(d, e);
         if (by <= -L) {
@@ -504,7 +504,7 @@ export class BreakGapTool extends CutTool {
         const e = this.pickEntity(p);
         if (!e) return;
         const d = this.ch.drawing;
-        const g = this.ch.evalExpr(this.gap);
+        const g = this.ch.evalLen(this.gap);
         if (g >= lengthOf(d, e)) {
             this.ch.message('The gap is longer than the entity', 'error');
             return;

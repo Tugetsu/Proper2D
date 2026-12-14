@@ -70,7 +70,7 @@ export class LineTool extends Tool {
     override hasPrevDir(): boolean { return this.start !== null && this.prevDir !== null; }
     override value(v: number): boolean {
         if (!this.start) return false;
-        this.point(along(this.start, this.cursor, v));
+        this.point(along(this.start, this.cursor, this.host.len(v)));
         return true;
     }
     override enter(): boolean {
@@ -109,7 +109,7 @@ export class LineAngleTool extends Tool {
         let ang: number, l: number;
         try {
             ang = this.host.evalExpr(this.angleExpr) * DEG;
-            l = this.host.evalExpr(this.lengthExpr);
+            l = this.host.evalLen(this.lengthExpr);
         } catch {
             return null;
         }
@@ -206,7 +206,7 @@ export class CircleCPTool extends Tool {
     }
     override value(v: number): boolean {
         if (!this.c) return false;
-        this.make(v);
+        this.make(this.host.len(v));
         return true;
     }
     override escape(): boolean {
@@ -240,7 +240,7 @@ export class CircleSizeTool extends Tool {
     get prompt(): string { return 'Specify center'; }
     private radius(): number | null {
         try {
-            const v = this.host.evalExpr(this.expr);
+            const v = this.host.evalLen(this.expr);
             return this.byDiameter ? v / 2 : v;
         } catch {
             return null;
@@ -395,7 +395,7 @@ export class ArcCPATool extends Tool {
         if (!this.c) return false;
         if (this.r === 0) {
             if (!(v > 0)) return false;
-            this.r = v;
+            this.r = this.host.len(v);
             this.a0 = this.cursor && dist(this.c, this.cursor) > 0 ? angleTo(this.c, this.cursor) : 0;
             return true;
         }

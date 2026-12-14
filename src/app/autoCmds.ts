@@ -4,6 +4,7 @@
 
 import { applyFound, findAutoConstraints, FIND_DEFAULTS, type Found, type FindOptions } from '../core/autoconstrain';
 import { ask } from '../ui/dialog';
+import { unitName } from '../core/units';
 import type { Editor } from './editor';
 
 type Add = (id: string, label: string, run: () => void, enabled?: () => boolean) => void;
@@ -36,9 +37,11 @@ export class AutoCommands {
     }
 
     options(v: Record<string, string>): FindOptions | null {
+        // Tolerances of points and radii are lengths in the display unit; def is in mm.
         const num = (k: string, def: number): number | null => {
             try {
-                const x = this.ed.evalExpr(v[k] ?? String(def));
+                const src = v[k];
+                const x = src === undefined ? def : k === 'angleTol' ? this.ed.evalExpr(src) : this.ed.evalLen(src);
                 return x >= 0 ? x : null;
             } catch {
                 return null;
@@ -67,12 +70,14 @@ export class AutoCommands {
                 + '. The marks on the canvas show what would be added.',
             fields: [
                 { key: 'coincident', label: 'Coincident end points', value: 'on', options: onOff },
-                { key: 'pointTol', label: 'Point tolerance (mm)', value: String(FIND_DEFAULTS.pointTol) },
+                { key: 'pointTol', label: 'Point tolerance (' + unitName(this.ed.drawing.settings.unit) + ')',
+                    value: this.ed.lengthText(FIND_DEFAULTS.pointTol) },
                 { key: 'hv', label: 'Horizontal / vertical', value: 'on', options: onOff },
                 { key: 'tangent', label: 'Tangent joints', value: 'on', options: onOff },
                 { key: 'angleTol', label: 'Angle tolerance (deg)', value: String(FIND_DEFAULTS.angleTol / DEG) },
                 { key: 'equal', label: 'Equal radius', value: 'on', options: onOff },
-                { key: 'radiusTol', label: 'Radius tolerance (mm)', value: String(FIND_DEFAULTS.radiusTol) },
+                { key: 'radiusTol', label: 'Radius tolerance (' + unitName(this.ed.drawing.settings.unit) + ')',
+                    value: this.ed.lengthText(FIND_DEFAULTS.radiusTol) },
             ],
             onChange: (v) => {
                 const o = this.options(v);

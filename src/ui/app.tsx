@@ -5,9 +5,11 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Actions } from '../app/actions';
 import type { Editor } from '../app/editor';
+import { comboOf } from '../app/keymap';
 import { CommandLine, StatusBar, type CmdLineApi } from './bottom';
 import { DrawingArea } from './canvas';
 import { DialogHost, dialogOpen } from './dialog';
+import { PrefsDialog } from './prefs';
 import { ContextMenu } from './contextmenu';
 import { RightDock } from './dock';
 import { MenuBar } from './menubar';
@@ -21,11 +23,6 @@ interface Props {
     actions: Actions;
     solver: () => string;
 }
-
-const CTRL_KEYS: Record<string, string> = {
-    z: 'oo', y: 'uu', c: 'cp', x: 'cut', v: 'ps', a: 'ta', s: 'save', o: 'open', n: 'new', w: 'close', q: 'quit',
-    g: 'group', d: 'duplicate',
-};
 
 // Webview keys that would reload, print, search or zoom the page. The desktop app
 // blocks them (SPEC 2: full shortcut control); a browser keeps its own behavior.
@@ -77,6 +74,11 @@ export function App({ ed, actions, solver }: Props) {
         };
     }, [ed]);
 
+    // Icon size (application preferences, Phase 13).
+    useEffect(() => {
+        document.documentElement.style.setProperty('--icon-size', String(ed.prefs.iconSize) + 'px');
+    }, [ed.prefs.iconSize]);
+
     const run = useCallback((id: string) => {
         if (!ed.runCommand(id)) ed.message('Unknown command "' + id + '"', 'error');
         ed.changed();
@@ -84,36 +86,34 @@ export function App({ ed, actions, solver }: Props) {
 
     useEffect(() => {
         const down = (e: KeyboardEvent): void => {
-            if (dialogOpen()) return;
+            if (dialogOpen() || ed.prefsTab !== null) return;
             const ctrl = e.ctrlKey || e.metaKey;
             const k = e.key.toLowerCase();
-            // Desktop: Ctrl+W and Ctrl+Q are ours; webview reload/print/find/zoom keys are off.
-            if (isDesktop() && !CTRL_KEYS[k] && blockedDesktopKey(e)) {
-                e.preventDefault();
-                if (e.key !== 'F5') return; // F5 still turns the selection (below)
-            }
-            if (ctrl && !e.altKey) {
-                let id = CTRL_KEYS[k];
-                if (k === 'z' && e.shiftKey) id = 'uu';
-                if (k === 's' && e.shiftKey) id = 'saveas';
-                if (k === 'g' && e.shiftKey) id = 'ungroup';
-                // Inside text fields leave clipboard and undo keys to the browser.
-                if (isTextTarget(e.target) && ['c', 'x', 'v', 'a', 'z', 'y'].includes(k)) return;
-                // Ctrl+V: the browser's paste event below carries the system clipboard text
-                // (no permission prompt); Ctrl+Shift+V is left to the browser too.
-                if (k === 'v') return;
-                if (id) {
+            // Shortcuts from the key map (preferences, Phase 13).
+            const combo = comboOf(e);
+            const field = isTextTarget(e.target);
+            // Inside text fields leave clipboard, undo and editing keys to the field. Ctrl+V:
+            // the browser's paste event below carries the system clipboard text (no
+            // permission prompt); Ctrl+Shift+V is left to the browser too.
+            const fieldKey = field && ((ctrl && !e.altKey && ['c', 'x', 'v', 'a', 'z', 'y'].includes(k))
+                || ['Delete', 'Backspace', 'Home', 'End', 'Insert', 'PageUp', 'PageDown'].includes(e.key));
+            if (combo && !fieldKey && !(ctrl && k === 'v')) {
+                const id = ed.keys.get(combo);
+                // F5 / F6 turn the selection (quick modify) only when something is selected.
+                const quick = id === 'rot+' || id === 'rot-';
+                if (id && (!quick || (!ed.tool && ed.selection.size > 0))) {
                     e.preventDefault();
                     run(id);
+                    return;
                 }
-                return;
             }
-            if (e.key === 'F8') {
+            // Desktop: the webview's reload, print, find and zoom keys are off.
+            if (isDesktop() && blockedDesktopKey(e)) {
                 e.preventDefault();
-                run('readout');
                 return;
             }
-            if (isTextTarget(e.target)) return;
+            if (ctrl && !e.altKey) return;
+            if (field) return;
             if (isControlTarget(e.target) && (e.key === ' ' || e.key === 'Enter' || e.key.startsWith('Arrow'))) return;
             // Quick modify (SPEC 6): arrows nudge the selection, F5 / F6 turn it by 90 degrees.
             const sel = !ed.tool && ed.selection.size > 0;
@@ -123,16 +123,7 @@ export function App({ ed, actions, solver }: Props) {
                 ed.nudge(arrow[0], arrow[1], e.shiftKey);
                 return;
             }
-            if (sel && (e.key === 'F5' || e.key === 'F6') && !ctrl) {
-                e.preventDefault();
-                ed.rotateQuarter(e.key === 'F5' ? 1 : -1);
-                return;
-            }
             switch (e.key) {
-                case 'Delete':
-                    e.preventDefault();
-                    run('er');
-                    return;
                 case 'Escape':
                     e.preventDefault();
                     ed.escape();
@@ -179,7 +170,7 @@ export function App({ ed, actions, solver }: Props) {
             if (e.key === ' ') ed.setSpace(false);
         };
         const paste = (e: ClipboardEvent): void => {
-            if (dialogOpen() || isTextTarget(e.target)) return;
+            if (dialogOpen() || ed.prefsTab !== null || isTextTarget(e.target)) return;
             e.preventDefault();
             // An image on the clipboard (SPEC 12) is inserted as an image.
             const img = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
@@ -233,6 +224,7 @@ export function App({ ed, actions, solver }: Props) {
             </div>
             {ed.docks.cmdline && <CommandLine ed={ed} api={setApi} />}
             {ed.docks.status && <StatusBar ed={ed} solver={solver()} />}
+            {ed.prefsTab !== null && <PrefsDialog ed={ed} />}
             <DialogHost />
         </div>
     );

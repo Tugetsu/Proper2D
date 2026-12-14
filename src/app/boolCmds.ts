@@ -6,6 +6,7 @@ import { BOOL_OPS, booleanRegions, contourOf, fullCircle, insideRegion, loopArea
 import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import type { NewSeg, Tx } from '../core/drawing';
 import { BOOL_APPROX } from '../core/tolerance';
+import { unitName } from '../core/units';
 import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
 import { PickPointTool } from '../tools/misc';
 import { ask } from '../ui/dialog';
@@ -54,14 +55,14 @@ export class BooleanCommands {
             { key: 'op', label: 'Operation', value: 'union', options: BOOL_OPS.map((o) => ({ id: o.id, label: o.label })) },
             { key: 'keep', label: 'Originals', value: 'delete', options: [{ id: 'delete', label: 'Replace them with the result' },
                 { id: 'keep', label: 'Keep them' }] },
-            { key: 'tol', label: 'Tolerance (mm)', value: String(BOOL_APPROX) },
+            { key: 'tol', label: 'Tolerance (' + unitName(this.ed.drawing.settings.unit) + ')', value: this.ed.lengthText(BOOL_APPROX) },
         ], buttons: [{ id: 'ok', label: 'Apply' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
             if (r.button !== 'ok') return;
             const op = (r.values['op'] ?? 'union') as BoolOp;
             const keep = r.values['keep'] === 'keep';
             let tol: number;
             try {
-                tol = this.ed.evalExpr(r.values['tol'] ?? String(BOOL_APPROX));
+                tol = r.values['tol'] === undefined ? BOOL_APPROX : this.ed.evalLen(r.values['tol']);
             } catch (e) {
                 this.ed.message(e instanceof Error ? e.message : String(e), 'error');
                 return;

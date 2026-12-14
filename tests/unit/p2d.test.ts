@@ -6,7 +6,7 @@ import { fmtNumber, fmtString, writeP2d } from '../../src/io/p2d/writer';
 import { P2dError, parseP2d } from '../../src/io/p2d/reader';
 import { migrate } from '../../src/io/p2d/migrations';
 
-const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v4.schema.json', 'utf8')) as object;
+const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v5.schema.json', 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true });
 const validateSchema = ajv.compile(schema);
 
@@ -27,9 +27,9 @@ function sample(): Drawing {
 
 const EXPECTED = `{
 "format": "proper2d",
-"version": 4,
+"version": 5,
 "units": "mm",
-"settings": {"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1},
+"settings": {"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1},
 "layers": [
 {"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false},
 {"id": 2, "name": "Cut \\u00e4", "parent": null, "color": "#ff0000", "linetype": "DASHED", "lineweight": 0.5, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}
@@ -119,32 +119,42 @@ describe('.p2d reader', () => {
     });
 
     it('refuses newer versions with a clear message', () => {
-        const t = EXPECTED.replace('"version": 4', '"version": 5');
+        const t = EXPECTED.replace('"version": 5', '"version": 6');
         expect(() => parseP2d(t)).toThrow(P2dError);
         expect(() => parseP2d(t)).toThrow('newer than this program supports');
     });
 
-    it('opens a version 1 file through the 1 -> 2 -> 3 -> 4 migrations (Phase 8, 10, 12)', () => {
-        const v1 = EXPECTED.replace('"version": 4', '"version": 1');
-        const d = parseP2d(v1);
+    // Files before version 5 have no anglePrecision / unit settings.
+    const older = (v: number): string => EXPECTED.replace('"version": 5', '"version": ' + v)
+        .replace('"anglePrecision": 3, "unit": "mm", ', '');
+
+    it('opens a version 1 file through the 1 -> 2 -> 3 -> 4 -> 5 migrations (Phase 8, 10, 12, 13)', () => {
+        const d = parseP2d(older(1));
         expect(d.entityCount).toBe(4);
         expect(d.parts()).toEqual([]);
-        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 4
+        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 5
     });
 
-    it('opens a version 2 file through the 2 -> 3 -> 4 migrations (Phase 10, 12)', () => {
-        const v2 = EXPECTED.replace('"version": 4', '"version": 2');
-        const d = parseP2d(v2);
+    it('opens a version 2 file through the 2 -> ... -> 5 migrations (Phase 10, 12, 13)', () => {
+        const d = parseP2d(older(2));
         expect(d.entityCount).toBe(4);
         expect(d.usedImages()).toEqual([]);
         expect(writeP2d(d)).toBe(EXPECTED);
     });
 
-    it('opens a version 3 file through the 3 -> 4 migration (Phase 12)', () => {
-        const d = parseP2d(EXPECTED.replace('"version": 4', '"version": 3'));
+    it('opens a version 3 file through the 3 -> 4 -> 5 migrations (Phase 12, 13)', () => {
+        const d = parseP2d(older(3));
         expect(d.entityCount).toBe(4);
         expect(d.settings.layerStates).toEqual([]);
         expect(writeP2d(d)).toBe(EXPECTED);
+    });
+
+    it('opens a version 4 file through the 4 -> 5 migration: angle precision from precision, unit mm (Phase 13)', () => {
+        const d = parseP2d(older(4).replace('"precision": 3', '"precision": 2'));
+        expect(d.settings.anglePrecision).toBe(2);
+        expect(d.settings.unit).toBe('mm');
+        expect(writeP2d(d)).toContain('"settings": {"precision": 2, "anglePrecision": 2, "unit": "mm", ');
+        expect(writeP2d(d)).toContain('"version": 5,');
     });
 
     it('rejects broken files with readable errors', () => {

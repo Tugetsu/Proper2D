@@ -11,6 +11,8 @@ export const DEV_URL = 'http://localhost:5173/';
 
 export default defineConfig({
     testDir: 'tests/e2e',
+    testIgnore: ['**/tmp/**'],
+    grepInvert: /@perf/, // Frame rate budgets: playwright.perf.config.ts, one at a time
     fullyParallel: true,
     forbidOnly: !!process.env['CI'],
     retries: 0,

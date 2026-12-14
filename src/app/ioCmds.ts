@@ -284,10 +284,10 @@ export class IoCommands {
         this.host.leavePart();
         const d = this.ed.drawing;
         const fields: Field[] = [
-            { key: 'version', label: 'Version', value: 'R2000', options: [
+            { key: 'version', label: 'Version', value: this.ed.prefs.exports.dxfVersion, options: [
                 { id: 'R2000', label: 'R2000 (AC1015)' }, { id: 'R12', label: 'R12 (AC1009, old readers)' }] },
             ...this.scopeFields(),
-            { key: 'curves', label: 'Splines and ellipses', value: 'exact', options: [
+            { key: 'curves', label: 'Splines and ellipses', value: this.ed.prefs.exports.dxfCurves, options: [
                 { id: 'exact', label: 'As they are (R12: polylines)' }, { id: '0.01', label: 'Polylines, tolerance 0.01 mm' },
                 { id: '0.05', label: 'Polylines, tolerance 0.05 mm' }, { id: '0.1', label: 'Polylines, tolerance 0.1 mm' }] },
         ];
@@ -326,12 +326,12 @@ export class IoCommands {
         const d = this.ed.drawing;
         const fields: Field[] = [
             ...this.scopeFields(),
-            { key: 'page', label: 'Page size', value: 'A4', options: Object.entries(PAGE_SIZES).map(([k, [w, h]]) =>
+            { key: 'page', label: 'Page size', value: this.ed.prefs.exports.pdfPage, options: Object.entries(PAGE_SIZES).map(([k, [w, h]]) =>
                 ({ id: k, label: k + ' (' + w + ' x ' + h + ' mm)' })) },
-            { key: 'orient', label: 'Orientation', value: 'auto', options: [{ id: 'auto', label: 'Automatic' },
+            { key: 'orient', label: 'Orientation', value: this.ed.prefs.exports.pdfOrient, options: [{ id: 'auto', label: 'Automatic' },
                 { id: 'portrait', label: 'Portrait' }, { id: 'landscape', label: 'Landscape' }] },
-            { key: 'scale', label: 'Scale', value: 'fit', options: [{ id: 'fit', label: 'Fit to page' }, { id: '1', label: '1:1' }] },
-            { key: 'margin', label: 'Margin (mm)', value: '10' },
+            { key: 'scale', label: 'Scale', value: this.ed.prefs.exports.pdfScale, options: [{ id: 'fit', label: 'Fit to page' }, { id: '1', label: '1:1' }] },
+            { key: 'margin', label: 'Margin (mm)', value: String(this.ed.prefs.exports.pdfMargin) },
         ];
         if (d.constraints().some((c) => isDim(c))) {
             fields.push({ key: 'dims', label: 'Dimensions', value: 'no', options: [{ id: 'no', label: 'Leave out' },
@@ -364,13 +364,13 @@ export class IoCommands {
         this.host.leavePart();
         const fields: Field[] = [
             ...this.scopeFields(),
-            { key: 'res', label: 'Resolution', value: 'dpi300', options: [
+            { key: 'res', label: 'Resolution', value: this.ed.prefs.exports.pngRes, options: [
                 { id: 'dpi96', label: '96 DPI (1:1)' }, { id: 'dpi150', label: '150 DPI (1:1)' }, { id: 'dpi300', label: '300 DPI (1:1)' },
                 { id: 'dpi600', label: '600 DPI (1:1)' }, { id: 'px1024', label: '1024 px (longer side)' },
                 { id: 'px2048', label: '2048 px (longer side)' }, { id: 'px4096', label: '4096 px (longer side)' }] },
-            { key: 'bg', label: 'Background', value: 'white', options: [{ id: 'white', label: 'White' }, { id: 'black', label: 'Black' },
+            { key: 'bg', label: 'Background', value: this.ed.prefs.exports.pngBg, options: [{ id: 'white', label: 'White' }, { id: 'black', label: 'Black' },
                 { id: 'transparent', label: 'Transparent' }] },
-            { key: 'aa', label: 'Anti-aliasing', value: 'on', options: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off (hard edges)' }] },
+            { key: 'aa', label: 'Anti-aliasing', value: this.ed.prefs.exports.pngAa, options: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off (hard edges)' }] },
             ...this.imageFields(),
         ];
         const v = await this.options('Export PNG', fields);

@@ -1,10 +1,11 @@
 # .p2d file format
 
-Version 4 (Phase 12: area and arc length dimensions, layer states). Every format change
+Version 5 (Phase 13: display unit and angle precision, closed groups). Every format change
 bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
-`src/io/p2d/p2d-v4.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
-`tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts` and `tests/unit/area12.test.ts`; the
-older schemas stay as `p2d-v1.schema.json` to `p2d-v3.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
+`src/io/p2d/p2d-v5.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
+`tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts`, `tests/unit/area12.test.ts`,
+`tests/unit/units13.test.ts` and `tests/unit/closed13.test.ts`; the older schemas stay as
+`p2d-v1.schema.json` to `p2d-v4.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -33,8 +34,8 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `4` |
-| `units` | `"mm"` | Drawing unit; always mm |
+| `version` | integer | Format version, currently `5` |
+| `units` | `"mm"` | Unit of all stored lengths; always mm (the display unit is `settings.unit`) |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
 | `layers` | array | At least the layer named `"0"` |
@@ -52,7 +53,7 @@ constraints, groups, parts and images in one file. The content of a part has its
 
 ### settings
 
-`{"precision": 3, "grid": 0, "currentLayer": 1, "ltscale": 1}`
+`{"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1}`
 
 - `ltscale`: drawing linetype scale > 0 (DXF `$LTSCALE`); missing means 1.
 - `fonts` (optional, Phase 7): font references `{name, kind, source, path}` loaded again
@@ -61,7 +62,12 @@ constraints, groups, parts and images in one file. The content of a part has its
   `{name, layers: [{layer, visible, frozen, locked}]}`. Names are unique; `layer` must be
   the id of a layer in the file.
 
-- `precision`: display decimals, 0..9.
+- `precision`: decimals of lengths on screen, 0..9.
+- `anglePrecision` (version 5): decimals of angles on screen, 0..9.
+- `unit` (version 5): display unit, `"mm"` or `"in"`. An inch drawing shows and takes
+  every length in inches (coordinates, properties, and dimension and parameter values
+  used as lengths). Stored numbers stay mm; a dimension's `expr` is in the display unit,
+  so a plain-number dimension of 1 in is stored as `"1"` with the geometry 25.4 mm long.
 - `grid`: fixed grid spacing in mm, `0` = adaptive grid.
 - `currentLayer`: id of the layer new entities go to.
 
@@ -171,6 +177,15 @@ by the solver until enabled again. The key is absent for enabled constraints.
 - A member belongs to at most one group, and a group never contains itself
   (directly or through nested groups).
 - Deleting the last member of a group deletes the group.
+- `closed` (version 5, optional): `true` for a closed group, which moves as one rigid
+  object; constraints among its members are hidden and solved first in the group's own
+  frame. Absent for an open group. Only on outermost groups that are closed; a closed
+  group inside a closed group is allowed and acts as part of the outer one.
+- `rot` (version 5, only with `closed`): the group's turn in radians since it was closed;
+  inner horizontal / vertical / angle constraints refer to the group's axes turned by
+  `rot`. A file with `rot` but no `closed` is refused.
+
+`{"id": 40, "name": "Bracket", "members": [12, 13], "closed": true, "rot": 0.523598776}`
 
 ### Parts
 
@@ -299,3 +314,6 @@ picked position.
 - Version 4 (2026-12-14, Phase 12): `area` and `arclen` dimensions, `settings.layerStates`,
   layer `parent` in use (sublayers). Migration 3 -> 4 keeps the drawing as it is (none of
   these could occur in version 3; `parent` was always `null`).
+- Version 5 (2026-12-14, Phase 13): `settings.anglePrecision` and `settings.unit`, groups
+  `closed` and `rot`. Migration 4 -> 5 sets `anglePrecision` to the old `precision`
+  (angles used the length decimals before) and `unit` to `"mm"`; no group is closed.

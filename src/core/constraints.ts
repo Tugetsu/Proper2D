@@ -4,7 +4,9 @@
 
 import { arcGeom } from './entities';
 import { angleTo, dist, pathArea, projectOnLine, type PathPart } from './geom';
-import { entityPointIds, segEnds, type Entity, type Id, type PolylineEnt, type Pt } from './types';
+import { entityPointIds, segEnds, type DisplayUnit, type Entity, type Id, type PolylineEnt, type Pt } from './types';
+import { isPlainNumber } from './expr';
+import { unitScale } from './units';
 
 export interface DimFields {
     expr: string; // Value expression: mm, degrees for 'ang', mm^2 for 'area'
@@ -201,7 +203,37 @@ export function signedAngle(a: number, b: number): number {
     return x;
 }
 
-// Current measured value of a dimension in display units (mm, or degrees for 'ang').
+// Millimetres (mm^2 for an area) per unit of a dimension value in a drawing with display
+// unit `u` (DECISIONS 2026-12-14: values of length dimensions are in the display unit);
+// 1 for an angle.
+export function dimFactor(c: { readonly type: string }, u: DisplayUnit): number {
+    if (c.type === 'ang') return 1;
+    const k = unitScale(u);
+    return c.type === 'area' ? k * k : k;
+}
+
+// Expression of a dimension moved from a drawing with unit `from` to one with unit `to`
+// (part content is always mm): a plain number is converted; an expression is multiplied by
+// the factor, and an earlier "(x)*k" is unwrapped when the factors cancel.
+export function convertDimExpr(c: { readonly type: string }, expr: string, from: DisplayUnit, to: DisplayUnit): string {
+    const f = dimFactor(c, from) / dimFactor(c, to);
+    if (f === 1) return expr;
+    const num = (v: number): string => String(Number(v.toPrecision(12)));
+    const t = expr.trim();
+    if (isPlainNumber(t)) return num(Number(t) * f);
+    const m = /^\((.*)\)\*([0-9.e+-]+)$/i.exec(t);
+    if (m && Math.abs(Number(m[2]) * f - 1) < 1e-9) return m[1] ?? t;
+    return '(' + t + ')*' + num(f);
+}
+
+// Measured value of a dimension in the drawing's display unit (the value its expression
+// stands for).
+export function measureDimShown(d: GeoSource & { readonly settings: { readonly unit: DisplayUnit } },
+    c: Readonly<DimConstraint>): number {
+    return measureDim(d, c) / dimFactor(c, d.settings.unit);
+}
+
+// Current measured value of a dimension in mm (mm^2 for an area, degrees for 'ang').
 export function measureDim(d: GeoSource, c: Readonly<DimConstraint>): number {
     switch (c.type) {
         case 'dist': return dist(P(d, c.a), P(d, c.b));

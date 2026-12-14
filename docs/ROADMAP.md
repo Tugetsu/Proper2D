@@ -280,14 +280,19 @@ Tests: `tests/unit/usability11.test.ts`, `tests/e2e/phase11.spec.ts`.
 
 ## Phase 13 - Polish
 
-- [ ] Preferences dialog (SPEC 18) and shortcut editor
-- [ ] Performance budgets (SPEC 17) as automated tests on a reference drawing
-- [ ] Unsaved-changes prompts everywhere; recovery tested
-- [ ] User guide `docs/USER-GUIDE.md`
-- [ ] Optional: parameter sets/variants, CSV parameter import
-- [ ] Closed groups: a group hides its inner constraints and acts as one rigid object that
+- [x] Preferences dialog (SPEC 18) and shortcut editor (Application, Drawing and
+      Shortcuts tabs; display unit mm / inch and angle precision in the drawing, .p2d v5;
+      tests: `prefs13`, `units13`, e2e `phase13`)
+- [x] Performance budgets (SPEC 17) as automated tests on a reference drawing
+      (`npm run test:perf`: `tests/perf` and the e2e tests tagged `@perf`; spatial index
+      and view culling)
+- [x] Unsaved-changes prompts everywhere; recovery tested (`unsaved13`)
+- [x] User guide `docs/USER-GUIDE.md` (`guide13` checks it against the menus and keys)
+- [ ] Optional: parameter sets/variants, CSV parameter import (not built: not chosen by
+      the owner, DECISIONS 2026-12-14)
+- [x] Closed groups: a group hides its inner constraints and acts as one rigid object that
       can be moved, transformed and constrained to other groups (owner idea 2026-12-13;
-      builds on Parts, Phase 8)
+      builds on Parts, Phase 8; tests: `closed13`, e2e `phase13`)
 
 ---
 

@@ -24,6 +24,7 @@ import { partLength } from '../core/geom';
 import { polyArea, polyLength, segPart } from '../core/poly';
 import { setClosed } from '../core/polyedit';
 import { fmtDegPlain, fmtNum } from './format';
+import { unitScale } from '../core/units';
 
 export interface PropField {
     key: string;
@@ -90,8 +91,15 @@ function choicesOf(key: string, d: Drawing): { id: string; label: string }[] {
     return [...names].sort().map((n) => ({ id: n, label: n }));
 }
 
+// Fields that hold a length: shown and typed in the drawing's display unit (Phase 13).
+const LENGTH_KEYS = new Set(['x', 'y', 'x1', 'y1', 'x2', 'y2', 'length', 'cx', 'cy', 'radius', 'diameter', 'ra', 'rb',
+    'height', 'spacing', 'width']);
+const isLengthKey = (key: string): boolean => LENGTH_KEYS.has(key) || /^v\d+[xy]$/.test(key);
+
 function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): string {
-    const L = (v: number): string => fmtNum(v, prec);
+    const k = unitScale(d.settings.unit);
+    const L = (v: number): string => fmtNum(v / k, prec);
+    const aprec = d.settings.anglePrecision;
     switch (e.type) {
         case 'point': {
             const p = P(d, e.p);
@@ -105,7 +113,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'x2': return L(b.x);
                 case 'y2': return L(b.y);
                 case 'length': return L(dist(a, b));
-                default: return fmtDegPlain(lineAngle(a, b), prec);
+                default: return fmtDegPlain(lineAngle(a, b), aprec);
             }
         }
         case 'arc': {
@@ -114,9 +122,9 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'cx': return L(g.c.x);
                 case 'cy': return L(g.c.y);
                 case 'radius': return L(g.r);
-                case 'a0': return fmtDegPlain(norm(g.a0), prec);
-                case 'a1': return fmtDegPlain(norm(g.a1), prec);
-                case 'sweep': return fmtDegPlain(g.sweep, prec);
+                case 'a0': return fmtDegPlain(norm(g.a0), aprec);
+                case 'a1': return fmtDegPlain(norm(g.a1), aprec);
+                case 'sweep': return fmtDegPlain(g.sweep, aprec);
                 default: return L(g.r * g.sweep);
             }
         }
@@ -137,9 +145,9 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'cy': return L(g.c.y);
                 case 'ra': return L(g.a);
                 case 'rb': return L(g.b);
-                case 'rot': return fmtDegPlain(norm(g.rot), prec);
-                case 't0': return fmtDegPlain(norm(g.t0), prec);
-                case 't1': return fmtDegPlain(norm(g.t0 + g.sweep), prec);
+                case 'rot': return fmtDegPlain(norm(g.rot), aprec);
+                case 't0': return fmtDegPlain(norm(g.t0), aprec);
+                case 't1': return fmtDegPlain(norm(g.t0 + g.sweep), aprec);
                 default: return L(curveLength(g));
             }
         }
@@ -155,7 +163,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                     return f.missing ? 'Missing - shown with ' + (f.font?.name ?? 'no font') : 'Loaded';
                 }
                 case 'height': return L(e.height);
-                case 'angle': return fmtDegPlain(e.angle, prec);
+                case 'angle': return fmtDegPlain(e.angle, aprec);
                 case 'spacing': return L(e.spacing);
                 case 'lineSpacing': return fmtNum(e.lineSpacing, prec);
                 case 'halign': return e.halign;
@@ -168,7 +176,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'part': return String(e.part);
                 case 'x': return L(b.x);
                 case 'y': return L(b.y);
-                case 'angle': return fmtDegPlain(norm(instanceAngle(d, e)), prec);
+                case 'angle': return fmtDegPlain(norm(instanceAngle(d, e)), aprec);
                 case 'scale': return fmtNum(e.scale, prec);
                 case 'mirror': return e.mirror ? 'true' : 'false';
                 default: {
@@ -186,7 +194,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'y': return L(p.y);
                 case 'width': return L(f.w);
                 case 'height': return L(f.h);
-                case 'angle': return fmtDegPlain(norm(f.angle), prec);
+                case 'angle': return fmtDegPlain(norm(f.angle), aprec);
                 case 'opacity': return fmtNum(e.opacity * 100, 0);
                 case 'brightness': return fmtNum(e.brightness, 0);
                 case 'contrast': return fmtNum(e.contrast, 0);
@@ -223,7 +231,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'length': return L(polyLength(d, e));
                 default: {
                     const a = polyArea(d, e);
-                    return a === null ? '-' : L(a);
+                    return a === null ? '-' : fmtNum(a / (k * k), prec);
                 }
             }
         }
@@ -326,6 +334,8 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
     evalNum: (s: string) => number): void {
     const list = [...ids];
     const label = 'Edit ' + key;
+    const k = isLengthKey(key) ? unitScale(d.settings.unit) : 1;
+    const len = (src: string): number => evalNum(src) * k;
     // A typed polyline vertex position is held while the solver moves what depends on it.
     const vm = /^v(\d+)[xy]$/.exec(key);
     const pin: Id[] = [];
@@ -341,7 +351,7 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
             const e = d.entity(id);
             if (!e) continue;
             if (e.locked) throw new Error('Entity ' + id + ' is locked');
-            applyOne(tx, d, e, key, raw, evalNum);
+            applyOne(tx, d, e, key, raw, len);
         }
     }, pin.length ? { pin } : {});
 }

@@ -56,6 +56,7 @@ export function duplicateEntities(tx: Tx, ids: Iterable<Id>): DuplicateResult {
         if (!grp) throw new Error('No group ' + g);
         const members = grp.members.map((m) => (d.group(m) ? copyGroup(m) : emap.get(m) ?? 0)).filter((m) => m !== 0);
         const id = tx.addGroup(grp.name, members);
+        if (grp.closed) tx.updateGroup(id, { closed: true, rot: grp.rot ?? 0 });
         gmap.set(g, id);
         return id;
     };

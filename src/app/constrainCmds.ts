@@ -3,7 +3,7 @@
 // constraints, D* dimensions (QCAD dimension codes where they exist). No DOM.
 
 import {
-    CONSTRAINT_LABEL, measureDim, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
+    CONSTRAINT_LABEL, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
 } from '../core/constraints';
 import type { Tx } from '../core/drawing';
 import { angleTo, dist } from '../core/geom';
@@ -430,7 +430,7 @@ export class ConstraintCommands {
             this.ed.message(label + ': the measured value is zero', 'error');
             return false;
         }
-        const expr = fmtNum(v, d.settings.precision);
+        const expr = fmtNum(v / dimFactor(rec, d.settings.unit), rec.type === 'ang' ? d.settings.anglePrecision : d.settings.precision);
         let id: Id;
         try {
             id = d.transact(label, (tx) => tx.addConstraint({ ...rec, expr } as NewConstraint));
@@ -462,7 +462,7 @@ export class ConstraintCommands {
             for (const id of ids) {
                 const c = this.ed.drawing.constraint(id);
                 if (c && 'driving' in c) {
-                    const expr = c.driving ? c.expr : fmtNum(measureDim(this.ed.drawing, c), this.ed.drawing.settings.precision);
+                    const expr = c.driving ? c.expr : fmtNum(measureDimShown(this.ed.drawing, c), this.ed.drawing.settings.precision);
                     tx.updateConstraint(id, { driving: !c.driving, expr });
                 }
             }

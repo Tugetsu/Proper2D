@@ -140,12 +140,12 @@ export class PolylineTool extends Tool {
         const a = this.base();
         if (PL.mode === 'radius') {
             if (!(v > 0)) return false;
-            PL.radius = v;
+            PL.radius = this.host.len(v);
             return true;
         }
         if (!a || PL.mode !== 'line') return false;
         const ang = this.cursor && dist(a, this.cursor) > 0 ? angleTo(a, this.cursor) : 0;
-        this.point(polar(a, v, ang));
+        this.point(polar(a, this.host.len(v), ang));
         return true;
     }
 
@@ -266,7 +266,7 @@ export class PolylineTool extends Tool {
             { key: 'mode', label: 'Segment', kind: 'choice', value: PL.mode, choices: MODE_CHOICES },
         ];
         if (PL.mode === 'radius') {
-            out.push({ key: 'radius', label: 'Radius', kind: 'number', value: String(PL.radius) },
+            out.push({ key: 'radius', label: 'Radius', kind: 'number', value: this.host.lengthText(PL.radius) },
                 { key: 'dir', label: 'Side', kind: 'choice', value: PL.dir,
                     choices: [{ id: 'left', label: 'Left (CCW)' }, { id: 'right', label: 'Right (CW)' }] });
         }
@@ -284,7 +284,7 @@ export class PolylineTool extends Tool {
                 this.through = null;
                 return null;
             case 'radius': {
-                const r = this.host.evalExpr(value);
+                const r = this.host.evalLen(value);
                 if (!(r > 0)) return 'Radius must be greater than zero';
                 PL.radius = r;
                 return null;
@@ -465,14 +465,14 @@ export class ShapeTool extends Tool {
         for (const o of this.def.opts) {
             switch (o) {
                 case 'size':
-                    out.push({ key: 'w', label: 'Width', kind: 'number', value: String(SHAPE.w) },
-                        { key: 'h', label: 'Height', kind: 'number', value: String(SHAPE.h) },
+                    out.push({ key: 'w', label: 'Width', kind: 'number', value: this.host.lengthText(SHAPE.w) },
+                        { key: 'h', label: 'Height', kind: 'number', value: this.host.lengthText(SHAPE.h) },
                         { key: 'angle', label: 'Angle', kind: 'number', value: String(SHAPE.angle) },
                         { key: 'ref', label: 'Position', kind: 'choice', value: SHAPE.ax + ',' + SHAPE.ay,
                             choices: ANCHORS });
                     break;
                 case 'round': out.push({ key: 'round', label: 'Corner radius', kind: 'number',
-                    value: String(SHAPE.round) }); break;
+                    value: this.host.lengthText(SHAPE.round) }); break;
                 case 'n': out.push({ key: 'n', label: 'Corners', kind: 'number', value: String(SHAPE.n) }); break;
                 case 'starN': out.push({ key: 'n', label: 'Points', kind: 'number',
                     value: String(SHAPE.starN) }); break;
@@ -489,13 +489,14 @@ export class ShapeTool extends Tool {
 
     override setOption(key: string, value: string): string | null {
         const num = (): number => this.host.evalExpr(value);
+        const len = (): number => this.host.evalLen(value);
         switch (key) {
             case 'cons':
                 if (value !== 'on' && value !== 'off') return 'cons must be on or off';
                 SHAPE.cons = value === 'on';
                 return null;
             case 'round': {
-                const r = num();
+                const r = len();
                 if (!(r >= 0)) return 'Corner radius must be 0 or more';
                 SHAPE.round = r;
                 return null;
@@ -517,7 +518,7 @@ export class ShapeTool extends Tool {
             }
             case 'w':
             case 'h': {
-                const v = num();
+                const v = len();
                 if (!(v > 0)) return (key === 'w' ? 'Width' : 'Height') + ' must be greater than zero';
                 SHAPE[key] = v;
                 return null;

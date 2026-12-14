@@ -13,6 +13,7 @@ import { Autosaver, IdbStore, MemoryStore, type RecoveryStore } from './autosave
 import { Editor } from './editor';
 import { loadBundledFonts } from './fontLoader';
 import { keepLayout, loadLayout } from './layoutStore';
+import { loadPrefs, savePrefs } from './prefs';
 import { BrowserPlatform, isTauri, type Platform } from './platform';
 import './style.css';
 
@@ -48,6 +49,14 @@ async function start(): Promise<void> {
     if (typeof localStorage !== 'undefined') {
         loadLayout(ed, localStorage);
         keepLayout(ed, localStorage);
+        // Application preferences (Phase 13): stored on every change.
+        const ls = localStorage;
+        const p = loadPrefs(ls);
+        ed.setPrefs(p.prefs, p.keys, false);
+        ed.onPrefs(() => {
+            savePrefs(ls, ed.prefs, ed.keys);
+            startAutosave(autosave, ed.prefs.autosaveMin);
+        });
     }
     const root = document.getElementById('app');
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
@@ -71,7 +80,7 @@ async function start(): Promise<void> {
     ed.changed();
 
     startIdleWork(ed);
-    autosave.start();
+    startAutosave(autosave, ed.prefs.autosaveMin);
     platform.onCloseRequest(() => actions.allowClose());
     let opened = false;
     try {
@@ -87,6 +96,12 @@ async function start(): Promise<void> {
     }
     document.body.dataset['ready'] = '1';
     ed.changed();
+}
+
+// Autosave every `min` minutes (preferences); 0 = off.
+function startAutosave(a: Autosaver, min: number): void {
+    if (min > 0) a.start(min * 60 * 1000);
+    else a.stop();
 }
 
 // Background work: per-entity DOF analysis in small slices, and the end of a refusal

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtNum } from '../app/format';
 import type { CursorKind, Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
+import { unitScale } from '../core/units';
 import { render } from '../render/renderer';
 import { onImageReady } from '../render/imageCache';
 import { PART_MIME } from './library';
@@ -113,7 +114,7 @@ export function DrawInputs({ ed }: { ed: Editor }) {
         return null;
     }
     function show(kind: 'length' | 'angle', v: number): string {
-        return fmtNum(kind === 'angle' ? v * 180 / Math.PI : v, prec);
+        return kind === 'angle' ? fmtNum(v * 180 / Math.PI, ed.drawing.settings.anglePrecision) : fmtNum(v / unitScale(ed.drawing.settings.unit), prec);
     }
     const t = ed.tool;
     const at = ed.snapped?.p ?? ed.cursorWorld;

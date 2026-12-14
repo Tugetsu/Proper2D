@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { fmtDegPlain, fmtNum } from '../app/format';
 import { SNAP_LABEL } from '../snap/snap';
+import { unitScale } from '../core/units';
 
 export interface CmdLineApi {
     focus(text?: string): void;
@@ -81,7 +82,8 @@ function fixed(v: number, prec: number): string {
 export function StatusBar({ ed, solver }: { ed: Editor; solver: string }) {
     const p = ed.snapped?.p ?? ed.cursorWorld;
     const prec = ed.drawing.settings.precision;
-    const n = (v: number): string => fixed(v, prec);
+    const k = unitScale(ed.drawing.settings.unit), ap = ed.drawing.settings.anglePrecision;
+    const n = (v: number): string => fixed(v / k, prec);
     let abs = '', rel = '', polar = '';
     if (p) {
         const dx = p.x - ed.relZero.x, dy = p.y - ed.relZero.y;
@@ -89,12 +91,12 @@ export function StatusBar({ ed, solver }: { ed: Editor; solver: string }) {
         rel = '@' + n(dx) + ', ' + n(dy);
         let a = Math.atan2(dy, dx) * 180 / Math.PI;
         if (a < 0) a += 360;
-        polar = '@' + n(Math.hypot(dx, dy)) + ' < ' + fixed(a, Math.min(prec, 3)) + '\u00B0';
+        polar = '@' + n(Math.hypot(dx, dy)) + ' < ' + fixed(a, Math.min(ap, 3)) + '\u00B0';
     }
     const info = ed.selectionInfo();
     let sel = info.count ? info.count + ' selected' : 'No selection';
-    if (info.length !== null) sel += ', length ' + fmtNum(info.length, prec);
-    if (info.angle !== null) sel += ', angle ' + fmtDegPlain(info.angle, prec) + '\u00B0';
+    if (info.length !== null) sel += ', length ' + fmtNum(info.length / k, prec);
+    if (info.angle !== null) sel += ', angle ' + fmtDegPlain(info.angle, ap) + '\u00B0';
     const snap = SNAP_LABEL[ed.snapMode] + (ed.restriction !== 'none' ? ' / ' + ed.restriction : '');
     const width = 2 * (prec + 7) + 2; // Characters for "x, y" with room for sign and 5 digits
     return (

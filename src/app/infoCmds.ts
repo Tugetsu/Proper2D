@@ -24,6 +24,7 @@ export class InfoCommands {
     constructor(private readonly ed: Editor) {}
 
     private L(v: number): string { return this.ed.formatLength(v); }
+    private Ar(v: number): string { return this.ed.formatArea(v); }
     private A(v: number): string { return this.ed.formatAngle(v); }
 
     // Angle in [0, 2pi) for display.
@@ -54,7 +55,7 @@ export class InfoCommands {
     }
     polygon(pts: readonly Pt[]): string {
         const r = polygonArea(pts);
-        return 'area ' + this.L(r.area) + ', perimeter ' + this.L(r.perimeter) + ' (' + pts.length + ' points)';
+        return 'area ' + this.Ar(r.area) + ', perimeter ' + this.L(r.perimeter) + ' (' + pts.length + ' points)';
     }
 
     totalLength(): string | null {
@@ -148,12 +149,12 @@ export class InfoCommands {
     circleArea(k: readonly Pick[]): string | null {
         const s = this.shape(k[0]?.id ?? 0);
         if (s?.k === 'circle') {
-            return 'area ' + this.L(Math.PI * s.r * s.r) + ', circumference ' + this.L(2 * Math.PI * s.r) + ', radius '
+            return 'area ' + this.Ar(Math.PI * s.r * s.r) + ', circumference ' + this.L(2 * Math.PI * s.r) + ', radius '
                 + this.L(s.r);
         }
         if (s?.k !== 'arc') return null;
         const sector = s.r * s.r * s.sweep / 2, segment = s.r * s.r * (s.sweep - Math.sin(s.sweep)) / 2;
-        return 'sector area ' + this.L(sector) + ', segment area ' + this.L(segment) + ', arc length ' + this.L(s.r * s.sweep)
+        return 'sector area ' + this.Ar(sector) + ', segment area ' + this.Ar(segment) + ', arc length ' + this.L(s.r * s.sweep)
             + ', radius ' + this.L(s.r);
     }
 
@@ -167,7 +168,7 @@ export class InfoCommands {
         const first = parts[0], end = parts.at(-1);
         const closing: PathPart[] = first && end ? [{ k: 'seg', a: partEnd(end), b: partStart(first) }] : [];
         const area = e.closed ? enclosedArea(d, e.id) : Math.abs(pathArea([...parts, ...closing]));
-        return 'area ' + this.L(area) + ', ' + (e.closed ? 'perimeter ' : 'length ') + this.L(length)
+        return 'area ' + this.Ar(area) + ', ' + (e.closed ? 'perimeter ' : 'length ') + this.L(length)
             + (e.closed ? '' : ' (open: closed by a straight line for the area)');
     }
 }

@@ -6,7 +6,7 @@
 import { arcGeom, entityShape } from '../core/entities';
 import { curveAt, type Cubic } from '../core/curve';
 import {
-    constraintEntityRefs, constraintPointRefs, dimAnchor, isDim, measureDim, type Constraint, type DimConstraint,
+    constraintEntityRefs, constraintPointRefs, dimAnchor, isDim, measureDimShown, type Constraint, type DimConstraint,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { evalExpr, isPlainNumber, type ParamValues } from '../core/expr';
@@ -49,7 +49,7 @@ export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamVal
     const unit = c.type === 'ang' ? '\u00b0' : '';
     // Area: "A" and the value in mm^2; arc length: the arc sign (ISO 129).
     const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : c.type === 'area' ? 'A ' : c.type === 'arclen' ? '\u2322' : '';
-    if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDim(d, c)), prec) + unit + ')';
+    if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDimShown(d, c)), prec) + unit + ')';
     if (isPlainNumber(c.expr)) return prefix + fmt(Number(c.expr), prec) + unit;
     let v = '?';
     try {
@@ -122,11 +122,29 @@ function pointGlyphPos(d: Drawing, v: View, pid: Id, n: number): Pt | null {
     return { x: s.x + GLYPH_OFF_PX + n * GLYPH_STEP_PX, y: s.y + GLYPH_OFF_PX };
 }
 
+// Entities using each point (glyphs on points need a visible owner), kept per drawing
+// state: the hover asks for the annotations on every mouse move (SPEC 17).
+const ownerCache = new WeakMap<Drawing, { rev: number; owners: Map<Id, Id[]> }>();
+function pointOwners(d: Drawing): Map<Id, Id[]> {
+    const hit = ownerCache.get(d);
+    if (hit && hit.rev === d.changeRev) return hit.owners;
+    const owners = new Map<Id, Id[]>();
+    for (const e of d.entities()) {
+        for (const p of entityPointIds(e)) {
+            const l = owners.get(p);
+            if (l) l.push(e.id); else owners.set(p, [e.id]);
+        }
+    }
+    ownerCache.set(d, { rev: d.changeRev, owners });
+    return owners;
+}
+
 export interface AnnotOptions {
     values: ParamValues;
     precision: number;
     visible: (entity: Id) => boolean;
     glyphs: boolean; // Show geometric constraint glyphs
+    hidden?: ReadonlySet<Id>; // Inner constraints of closed groups (not shown)
 }
 
 export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
@@ -138,21 +156,15 @@ export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
         m.set(id, n + 1);
         return n;
     };
-    // Entities using a point (glyphs on points need a visible owner).
-    const owners = new Map<Id, Id[]>();
-    for (const e of d.entities()) {
-        for (const p of entityPointIds(e)) {
-            const l = owners.get(p);
-            if (l) l.push(e.id); else owners.set(p, [e.id]);
-        }
-    }
+    if (d.constraintCount === 0) return out;
+    const owners = pointOwners(d);
     const visibleC = (c: Readonly<Constraint>): boolean => {
         const ents = constraintEntityRefs(c);
         if (ents.length) return ents.every((e) => o.visible(d.ownerOf(e)));
         return constraintPointRefs(c).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
     };
     for (const c of d.constraints()) {
-        if (!visibleC(c)) continue;
+        if (o.hidden?.has(c.id) || !visibleC(c)) continue;
         if (isDim(c)) {
             let text: string;
             let pos: Pt;

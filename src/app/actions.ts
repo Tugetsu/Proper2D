@@ -129,8 +129,14 @@ export class Actions {
             buttons: [{ id: 'save', label: 'Save' }, { id: 'discard', label: 'Don\'t save' },
                 { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
         if (r.button === 'cancel') return false;
-        if (r.button === 'save') return this.save(false);
-        return true;
+        if (r.button !== 'save') return true;
+        // A failed save keeps the drawing (and the window) open, with the reason shown.
+        try {
+            return await this.save(false);
+        } catch (e) {
+            this.fail(new Error('Not saved: ' + (e instanceof Error ? e.message : String(e))));
+            return false;
+        }
     }
 
     // A part being edited is written back before file actions (they act on the drawing).

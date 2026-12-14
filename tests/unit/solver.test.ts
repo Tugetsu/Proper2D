@@ -227,7 +227,9 @@ describe('solving through the editor commit hook', () => {
 });
 
 describe('performance', () => {
-    it('committed solve of a 500-constraint subsystem takes < 100 ms (two passes) (one value changed)', () => {
+    // The time budget (under 100 ms) is checked alone in tests/perf/solve.perf.ts (npm run
+    // test:perf): here other test files share the CPU.
+    it('committed solve of a 500-constraint subsystem (one value changed)', () => {
         // Zig-zag chain of 250 lines sharing end points; per line H or V alternately and
         // its length: 500 independent constraints in one subsystem.
         const ed = editor();
@@ -268,8 +270,6 @@ describe('performance', () => {
         if (e?.type !== 'line') throw new Error('line');
         expect(Math.hypot((d.point(e.p2)?.x ?? 0) - (d.point(e.p1)?.x ?? 0), (d.point(e.p2)?.y ?? 0) - (d.point(e.p1)?.y ?? 0)))
             .toBeCloseTo(24, 6);
-        const best = Math.min(...times.slice(1)); // First run includes JIT warm-up
         console.log('500-constraint committed solve: ' + times.map((t) => t.toFixed(1)).join(', ') + ' ms');
-        expect(best).toBeLessThan(100); // Budget relaxed by the owner (DECISIONS 2026-12-12)
     });
 });

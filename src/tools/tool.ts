@@ -16,7 +16,10 @@ export interface ToolHost {
     readonly selection: ReadonlySet<Id>;
     setSelection(ids: Iterable<Id>): void;
     evalExpr(src: string): number;
-    formatLength(v: number): string;
+    evalLen(src: string): number; // A typed length in the display unit, as mm
+    len(v: number): number; // A typed plain length value (display unit) as mm
+    formatLength(v: number): string; // mm shown in the display unit
+    lengthText(v: number): string; // mm as editable text in the display unit
     formatAngle(rad: number): string;
 }
 

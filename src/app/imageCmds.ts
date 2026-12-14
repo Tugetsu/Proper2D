@@ -4,6 +4,7 @@
 import type { Editor } from './editor';
 import type { Platform } from './platform';
 import { ask } from '../ui/dialog';
+import { unitName } from '../core/units';
 import type { Drawing } from '../core/drawing';
 import { angleTo, ccwSweep, type Shape } from '../core/geom';
 import { DEFAULT_DPI } from '../core/image';
@@ -17,7 +18,6 @@ import { addTrace, DEFAULT_TRACE_OPTIONS, placeTrace, type OutSeg, type PixelMap
 import { TraceCancelledError, traceInWorker, type TraceResult } from './traceClient';
 
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'webp'];
-const LAYER_KEY = 'proper2d.imageLayer'; // Remembered "Layer: current / Images" choice
 export const TRACING_OPACITY = 0.5;
 
 export interface PreparedImage {
@@ -53,20 +53,6 @@ export async function prepareImage(bytes: Uint8Array, name: string): Promise<Pre
     const png = new Uint8Array(await blob.arrayBuffer());
     return { rec: { name: name.replace(/\.[^.]*$/, '') + '.png', mime: 'image/png', w, h, data: bytesToBase64(png), path: null },
         dpi, linkable: false };
-}
-
-function rememberedLayer(): 'current' | 'images' {
-    try {
-        return localStorage.getItem(LAYER_KEY) === 'images' ? 'images' : 'current';
-    } catch {
-        return 'current';
-    }
-}
-
-function rememberLayer(v: string): void {
-    try {
-        localStorage.setItem(LAYER_KEY, v === 'images' ? 'images' : 'current');
-    } catch { /* No storage: the choice is not kept */ }
 }
 
 // Shapes of traced segments (preview).
@@ -162,8 +148,9 @@ export class ImageCommands {
             title: 'Insert image',
             text: rec.name + ': ' + rec.w + ' x ' + rec.h + ' px, ' + dpi + ' dpi. The height follows the aspect ratio.',
             fields: [
-                { key: 'width', label: 'Width (mm)', value: String(Math.round(w0 * 1000) / 1000) },
-                { key: 'layer', label: 'Layer', value: rememberedLayer(), options: [
+                { key: 'width', label: 'Width (' + unitName(this.ed.drawing.settings.unit) + ')',
+                    value: String(Math.round(Number(this.ed.lengthText(w0)) * 1000) / 1000) },
+                { key: 'layer', label: 'Layer', value: this.ed.prefs.imageLayer, options: [
                     { id: 'current', label: 'Current layer' }, { id: 'images', label: 'Layer "Images"' }] },
                 ...(link ? [{ key: 'store', label: 'Image data', value: 'embed', options: [
                     { id: 'embed', label: 'Embed in the drawing' }, { id: 'link', label: 'Link to the file' }] }] : []),
@@ -173,7 +160,7 @@ export class ImageCommands {
         if (r.button !== 'ok') return;
         let w: number;
         try {
-            w = this.ed.evalExpr(r.values['width'] ?? '');
+            w = this.ed.evalLen(r.values['width'] ?? '');
         } catch (e) {
             this.ed.message(e instanceof Error ? e.message : String(e), 'error');
             this.ed.changed();
@@ -184,7 +171,8 @@ export class ImageCommands {
             this.ed.changed();
             return;
         }
-        rememberLayer(r.values['layer'] ?? 'current');
+        // The choice is remembered in the application preferences (DECISIONS 2026-12-13).
+        this.ed.setPrefs({ ...this.ed.prefs, imageLayer: r.values['layer'] === 'images' ? 'images' : 'current' });
         const final = { ...rec };
         if (link && r.values['store'] === 'link' && f.ref.path) {
             final.data = null;
@@ -202,7 +190,7 @@ export class ImageCommands {
             const img = await prepareImage(new Uint8Array(await blob.arrayBuffer()), 'Pasted image');
             const w = img.rec.w * 25.4 / img.dpi;
             this.ed.startTool(new PlaceImageTool(this.ed, { rec: img.rec, w, h: w * img.rec.h / img.rec.w,
-                toImagesLayer: rememberedLayer() === 'images' }));
+                toImagesLayer: this.ed.prefs.imageLayer === 'images' }));
         } catch (e) {
             this.ed.message(e instanceof Error ? e.message : String(e), 'error');
             this.ed.changed();

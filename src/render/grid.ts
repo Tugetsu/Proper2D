@@ -12,7 +12,12 @@ export interface GridSpacing {
 
 // scale: px per mm. fixed > 0 forces the minor spacing (major = 10 x minor); if that is
 // denser than minPx on screen, the grid is thinned by powers of 10 so it stays readable.
-export function gridSpacing(scale: number, minPx = GRID_MIN_PX, fixed = 0): GridSpacing {
+// `unit`: mm per display unit; an inch drawing gets steps of 1, 2, 5 x 10^n inches (Phase 13).
+export function gridSpacing(scale: number, minPx = GRID_MIN_PX, fixed = 0, unit = 1): GridSpacing {
+    if (unit !== 1 && fixed <= 0) {
+        const g = gridSpacing(scale * unit, minPx);
+        return { minor: g.minor * unit, major: g.major * unit };
+    }
     if (fixed > 0) {
         let minor = fixed;
         while (minor * scale < minPx) minor *= 10;

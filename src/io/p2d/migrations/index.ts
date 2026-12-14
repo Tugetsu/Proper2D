@@ -14,6 +14,15 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 3 -> 4 (Phase 12): area and arc length dimensions, settings.layerStates (optional).
     // Version 3 files have neither, so the content stays as it is.
     3: (f) => ({ ...f }),
+    // 4 -> 5 (Phase 13): settings.anglePrecision (angles were shown with the length
+    // precision) and settings.unit (display unit; all older files are mm); closed groups
+    // (optional keys, absent in version 4).
+    4: (f) => {
+        const s = f['settings'];
+        if (typeof s !== 'object' || s === null || Array.isArray(s)) return { ...f };
+        const so = s as Record<string, unknown>;
+        return { ...f, settings: { ...so, anglePrecision: so['precision'], unit: 'mm' } };
+    },
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.
