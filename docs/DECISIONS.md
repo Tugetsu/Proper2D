@@ -723,6 +723,40 @@ Append-only. Format: date - question - decision - reason.
 - Known limitation: while a part is being edited, autosave keeps the main drawing only;
   the part's unapplied changes are not in the recovery file - Claude, Phase 13.
 
+### Phase 14 (owner answers 2026-12-14)
+
+- 2026-12-14 - Phase 14 builds both owner ideas: the key tree (with the same grouping in
+  the palette and option dialogs with live preview) first, then Help > Check for updates
+  - owner.
+- 2026-12-14 - The roadmap boxes that wait for the owner's manual checks (Phase 3
+  installers and file association, Phase 9 DXF in LightBurn) stay open and are not part
+  of Phase 14 - owner.
+- 2026-12-14 - Key tree: the grouping of `docs/KEYTREE.md` is built as written. On the
+  canvas, letters always drive the key tree (no preference to go back to typing codes
+  there); two-letter codes still work in the command line. This replaces the pending
+  keys of 2026-12-12 (D, K, P listing their codes on the canvas). The tree letters are
+  fixed in Phase 14; Ctrl / Alt / function-key shortcuts stay editable - owner.
+- 2026-12-14 - Updates are checked only from Help > Check for updates, never on their own
+  at start - owner.
+- 2026-12-14 - The tool palette's categories and sections are derived from the key tree
+  paths (one source); each tool shows its letters. Menu items without a shortcut show
+  their key path (M T R) - Claude, Phase 14.
+- 2026-12-14 - Option dialogs are not modal: the canvas stays usable (points can still
+  be picked) and the dialog fields are the tool's options, so the options bar and the
+  dialog show the same values. A valid value goes to the tool at once and the preview
+  follows; OK applies. Defaults: move 0, 0; rotate 45 degrees; scale 2; mirror axis 90
+  degrees; all about the selection center; circular array center below the selection.
+  Copies: delete original = move, keep original = 1 copy, multiple = n copies, each
+  repeating the step from the previous one (as QCAD). The preview shows at most 50
+  copies. QCAD's "use current layer and attributes" is not built - Claude, Phase 14.
+- 2026-12-14 - Updates use the Tauri updater: latest.json of the latest GitHub release,
+  installers signed with a key whose private half only the owner holds (GitHub secret
+  TAURI_SIGNING_PRIVATE_KEY); the public key goes in tauri.conf.json. Signed versions are
+  required (no downgrade by a crafted latest.json). Windows installs in passive mode.
+  Without the public key the app says it cannot check, and the release workflow builds
+  unsigned installers as before. Unsaved changes are asked about before the restart -
+  Claude, Phase 14.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

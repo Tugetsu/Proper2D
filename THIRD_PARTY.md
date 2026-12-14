@@ -13,6 +13,8 @@ license field of its package.
 | `preact` | 11.3.0 | MIT | https://github.com/preactjs/preact | UI panels; shipped in the app |
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | Desktop app: calls into the Tauri shell; shipped in the app |
 | `@tauri-apps/plugin-dialog` | 2.9.0 | MIT OR Apache-2.0 | https://github.com/tauri-apps/plugins-workspace | Desktop app: native open/save dialogs; shipped in the app |
+| `@tauri-apps/plugin-updater` | 2.14.1 | MIT OR Apache-2.0 | https://github.com/tauri-apps/plugins-workspace | Desktop app: Help > Check for updates; shipped in the app |
+| `@tauri-apps/plugin-process` | 2.4.0 | MIT OR Apache-2.0 | https://github.com/tauri-apps/plugins-workspace | Desktop app: restart after an update; shipped in the app |
 | `@tauri-apps/cli` | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | Builds the desktop app and its installers (dev only) |
 | `vite` | 8.4.2 | MIT | https://github.com/vitejs/vite | Build and dev server (dev only) |
 | `vitest` | 5.1.2 | MIT | https://github.com/vitest-dev/vitest | Unit tests (dev only) |
@@ -51,6 +53,8 @@ add GTK/WebKitGTK binding crates (MIT). Repeat the survey when Cargo.lock change
 | `tauri` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | Desktop shell (window, webview, IPC) |
 | `tauri-build` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri | Build script of the desktop app |
 | `tauri-plugin-dialog` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace | Native open/save dialogs |
+| `tauri-plugin-updater` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace | Update check, download and signature check |
+| `tauri-plugin-process` | 2 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace | Restart after an update |
 | `serde_json` | 1 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | Recent-files list in the app data folder |
 
 ## Ported source code

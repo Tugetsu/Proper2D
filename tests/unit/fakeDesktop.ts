@@ -1,6 +1,6 @@
 // In-memory desktop platform for unit tests (file actions, prompts, recovery).
 
-import type { FileKind, FileRef, OpenResult, Platform } from '../../src/app/platform';
+import type { FileKind, FileRef, OpenResult, Platform, UpdateCheck } from '../../src/app/platform';
 import { baseName, pushRecent } from '../../src/app/tauriPlatform';
 import type { LibraryStore } from '../../src/app/library';
 
@@ -14,6 +14,17 @@ class FakeDesktop implements Platform {
     start: string | null = null;
     title = '';
     quitCalled = false;
+    updateResult: UpdateCheck = { kind: 'latest', current: '0.0.1' };
+    installed = 0; // installUpdate calls
+    installError: string | null = null;
+
+    checkUpdate(): Promise<UpdateCheck> { return Promise.resolve(this.updateResult); }
+    installUpdate(progress: (done: number, total: number | null) => void): Promise<void> {
+        if (this.installError) return Promise.reject(new Error(this.installError));
+        for (const d of [10, 30, 60, 100]) progress(d, 100);
+        this.installed++;
+        return Promise.resolve();
+    }
 
     private ref(path: string): FileRef { return { name: baseName(path), handle: null, path }; }
 

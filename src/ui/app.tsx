@@ -136,12 +136,15 @@ export function App({ ed, actions, solver }: Props) {
                     return;
                 case ' ':
                     e.preventDefault();
-                    if (ed.runPendingKeys()) {
+                    ed.setSpace(true);
+                    return;
+                case 'Backspace':
+                    if (ed.keyTreeBack()) { // Key panel: one level up
+                        e.preventDefault();
                         ed.changed();
                         return;
                     }
-                    ed.setSpace(true);
-                    return;
+                    break;
                 default:
             }
             // While a tool shows value boxes (Phase 11), a number typed on the canvas starts the
@@ -149,7 +152,7 @@ export function App({ ed, actions, solver }: Props) {
             const boxes = document.querySelectorAll<HTMLInputElement>('input[data-draw-input]');
             const first = boxes[0];
             const numeric = e.key === 'Tab' || /^[0-9.+\-(]$/.test(e.key);
-            if (first && numeric && !ctrl && !e.altKey && ed.keyHints().length === 0) {
+            if (first && numeric && !ctrl && !e.altKey && ed.keyPath === null) {
                 e.preventDefault();
                 first.focus();
                 if (e.key === 'Tab') first.select();

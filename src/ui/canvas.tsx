@@ -1,6 +1,7 @@
 // Drawing area: canvas sized to its box (device pixels), pointer and wheel input, and
 // the cursor readout overlay (SPEC 3.1: offset 16 px right/down, kept inside the view).
 
+import { ToolOptionsDialog } from './tooldialog';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtNum } from '../app/format';
 import type { CursorKind, Editor, Mods } from '../app/editor';
@@ -181,21 +182,26 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     );
 }
 
-// Commands for the keys typed so far (e.g. K lists the constraints with their keys).
-function KeyHints({ ed }: { ed: Editor }) {
-    const hints = ed.keyHints();
-    if (hints.length === 0) return null;
+// Key tree panel (Phase 14): the groups and commands of the current level with their keys.
+function KeyPanel({ ed }: { ed: Editor }) {
+    const p = ed.keyPanel();
+    if (p === null) return null;
     return (
-        <div class="key-hints" role="listbox" aria-label="Commands for the typed keys" data-testid="key-hints">
-            {hints.map((h) => (
-                <div key={h.code} role="option" aria-selected={false} class="key-hint" data-code={h.code}
+        <div class="key-hints key-panel" role="listbox" aria-label={'Keys: ' + p.title} data-testid="key-panel"
+            data-path={p.path}>
+            <div class="key-panel-title">{p.title}{p.path ? <span class="key-panel-path">{p.path}</span> : null}</div>
+            {p.entries.map((h) => (
+                <div key={h.key} role="option" aria-selected={false} class={'key-hint' + (h.group ? ' group' : '')}
+                    data-key={h.key}
                     onMouseDown={(e) => {
                         e.preventDefault();
-                        ed.runHint(h.code);
+                        ed.keyTreeKey(h.key);
+                        ed.changed();
                     }}>
-                    <span class="key">{h.code.toUpperCase()}</span>{h.label}
+                    <span class="key">{h.key}</span>{h.label}{h.group ? ' ...' : ''}
                 </div>
             ))}
+            <div class="key-panel-foot">Backspace: up, Esc: close</div>
         </div>
     );
 }
@@ -334,7 +340,8 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             <div class="readout" ref={readout} data-testid="readout" />
             {ed.editingDim !== null && <DimEditor key={ed.editingDim} ed={ed} id={ed.editingDim} />}
             <DrawInputs key={(ed.tool?.id ?? '') + '|' + ed.drawInputs().map((f) => f.key).join(',')} ed={ed} />
-            <KeyHints ed={ed} />
+            <KeyPanel ed={ed} />
+            <ToolOptionsDialog ed={ed} />
         </div>
     );
 }

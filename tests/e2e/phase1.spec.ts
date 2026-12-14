@@ -129,13 +129,13 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
     expect(errors).toEqual([]);
 });
 
-test('draw by two-letter codes and coordinates; draw by mouse with snaps; readout', async ({ page }) => {
+test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse with snaps; readout', async ({ page }) => {
     const errors = await boot(page);
     await fixView(page);
     await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } }); // Focus the canvas, select mode
-    await page.keyboard.type('li');
+    await page.keyboard.type('dll'); // Key tree: Draw > Line > 2 points (two-letter codes: command line)
     await expect(page.locator('.opt-tool')).toHaveText('Line from 2 points');
-    await page.keyboard.type('0,0'); // Not a code: moves to the command line
+    await page.keyboard.type('0,0'); // Not a key: moves to the command line
     await page.keyboard.press('Enter');
     await cmd(page, '@100,0', '@0,50', '');
     await cmd(page, '');
@@ -156,7 +156,7 @@ test('draw by two-letter codes and coordinates; draw by mouse with snaps; readou
 
     // Line by mouse with exclusive snap middle: starts at the middle of the first line.
     await page.getByTestId('snap-middle').click();
-    await page.keyboard.type('li');
+    await page.keyboard.type('dll');
     await clickWorld(page, 45, 8);
     await page.getByTestId('snap-free').click();
     await page.getByTestId('restrict-vertical').click();
@@ -273,10 +273,10 @@ test('pan, zoom at cursor, zoom extents and previous view', async ({ page }) => 
     await page.keyboard.up(' ');
     const v3 = await view();
     expect(v3.cy).toBeCloseTo(v2.cy + 50 / v2.scale, 6);
-    await page.keyboard.type('za');
+    await page.keyboard.type('ve'); // View > Extents
     const v4 = await view();
     expect(v4.cx).toBeCloseTo(250, 6);
-    await page.keyboard.type('zv');
+    await page.keyboard.type('vp'); // View > Previous
     expect((await view()).cx).toBeCloseTo(v3.cx, 6);
     expect(errors).toEqual([]);
 });

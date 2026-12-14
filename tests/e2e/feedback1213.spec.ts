@@ -80,15 +80,16 @@ test('dragging a node snaps to an end point (marker shown); with Ctrl it does no
     expect(errors).toEqual([]);
 });
 
-test('D on the canvas + Enter: smart dimension; Measure only in the value box shows (value); screenshot', async ({ page }) => {
+test('C D S on the canvas: smart dimension; Measure only in the value box shows (value); screenshot', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'ci', '30,20', '10');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await click(page, 80, 50); // Canvas focus
+    await page.keyboard.press('c'); // Key tree (Phase 14): Constrain > Dimension > Smart
     await page.keyboard.press('d');
-    await expect(page.getByTestId('key-hints')).toContainText('Smart dimension (Enter)');
-    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('key-panel')).toContainText('Smart');
+    await page.keyboard.press('s');
     await click(page, 20, 20); // The circle: diameter
     await expect(page.getByTestId('dim-editor')).toBeVisible();
     await page.screenshot({ path: SHOTS + 'feedback-measure-only-box.png' });

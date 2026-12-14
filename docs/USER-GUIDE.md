@@ -5,18 +5,21 @@ dimensions, held in shape by constraints and named parameters. It runs in the br
 and as a desktop app (Windows and Linux). This guide explains how to work with it; the
 full list of commands is in the menus and under Help > Command codes.
 
-Codes such as `LI` are typed on the canvas or in the command line (upper or lower case);
-they are the QCAD two-letter codes where QCAD has one.
+Letters typed on the canvas open the key tree (see 1a): for example D L L draws a line
+and M T R rotates. Codes such as `LI` are typed in the command line (upper or lower
+case); they are the QCAD two-letter codes where QCAD has one.
 
 ## 1. The window
 
 - **Menu bar** (top): every command, grouped as File, Edit, View, Select, Draw,
   Constrain, Dimension, Modify, Snap, Info, Layer, Arrange, Part, Image and Help. A menu
-  item shows its shortcut key when it has one.
+  item shows its shortcut key when it has one, otherwise its letters in the key tree
+  (for example M T R).
 - **Main toolbar**: new, open, save, undo, redo, cut, copy, paste and the snap modes.
 - **Transform bar**: X, Y, W, H and angle of the selection, an anchor grid that picks
   which point X and Y refer to, lock aspect, rotate and mirror buttons.
-- **Tool palette** (left): tool categories; a category shows its tools below it. The
+- **Tool palette** (left): tool categories; a category shows its tools below it, in the
+  same groups as the key tree, each tool with its letters (hover for the full path). The
   Library tab holds the part library.
 - **Drawing area** (middle): wheel zooms at the cursor; middle drag or Space + drag pans.
 - **Right dock**: Layers, Groups, Properties, Constraints and Parameters panels. Drag a
@@ -28,6 +31,30 @@ they are the QCAD two-letter codes where QCAD has one.
 
 The cursor readout (F8) shows length, angle, radius and similar values next to the
 cursor while you hover, draw or transform.
+
+### 1a. The key tree
+
+Every command has a short letter path. Type the first letter on the drawing area and the
+key panel shows that group's entries with their letters; each letter goes one level
+down until a command starts. For example M (Modify), T (Transform), R (Rotate):
+
+- D Draw, M Modify, C Constrain and dimension, S Select, N Snap, I Info, L Layer,
+  G Group, P Part, V View, F File, E Edit, H Help.
+- Backspace goes one level up; Esc closes the panel. Entries can also be clicked.
+- Help > Key tree opens the panel at the top; the menus and the palette show the same
+  letters. The full list is in `docs/KEYTREE.md`.
+- Digits and other characters typed on the canvas go to the command line, so values
+  and two-letter codes can still be typed there.
+
+### 1b. Option dialogs
+
+Move / copy, rotate, scale, mirror, offset, grid array and circular array open an
+options dialog at the top right of the drawing area, with a picture of what the values
+mean. While you type a value the selection's preview follows at once; nothing changes
+until OK (or Enter in a field). Cancel or Esc leaves the tool. You can also keep picking
+the points on the canvas as before. **Original** chooses delete original (move),
+keep original (one copy) or multiple copies (Copies sets how many; each copy repeats the
+step from the previous one).
 
 ## 2. Drawing
 
@@ -215,4 +242,13 @@ keys and Ctrl+V are fixed and listed at the bottom.
 | Wheel | Zoom at the cursor |
 
 All of these except Esc, Enter, the arrows, Space and Ctrl+V can be changed in Edit >
-Keyboard shortcuts.
+Keyboard shortcuts. The key tree letters (see 1a) are fixed; in the key panel Backspace
+goes up a level and Esc closes it.
+
+## 15. Updates
+
+Help > Check for updates (desktop app) looks for the latest release on GitHub. When a
+newer version exists it shows its number and notes; **Download and install** fetches it,
+checks its signature, asks about unsaved changes and restarts Proper2D with the new
+version. Proper2D never checks on its own. The web version is always the latest: reload
+the page.

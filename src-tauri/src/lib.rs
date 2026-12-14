@@ -226,9 +226,28 @@ fn quit(app: AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Help > Check for updates (Phase 14): true when this build has the public key of the
+// release signing key (plugins.updater.pubkey in tauri.conf.json). Without it no update is
+// ever installed, because none could be verified.
+fn key_set(config: &serde_json::Value) -> bool {
+    config
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .is_some_and(|k| !k.trim().is_empty())
+}
+
+#[tauri::command]
+fn update_key_set(app: AppHandle) -> bool {
+    let plugins = serde_json::to_value(&app.config().plugins).unwrap_or_default();
+    key_set(&plugins)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             read_text,
             read_bytes,
@@ -245,7 +264,8 @@ pub fn run() {
             recovery_clear,
             start_file,
             reveal,
-            quit
+            quit,
+            update_key_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running Proper2D");
@@ -254,6 +274,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Updates need the public key: an empty or missing key means no update check.
+    #[test]
+    fn update_key_needs_a_public_key() {
+        assert!(!key_set(&serde_json::json!({})));
+        assert!(!key_set(&serde_json::json!({"updater": {"pubkey": "  "}})));
+        assert!(key_set(&serde_json::json!({"updater": {"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ="}})));
+    }
 
     // The font scan finds TTF / OTF files in sub-folders (any case), nothing else.
     #[test]

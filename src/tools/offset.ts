@@ -9,7 +9,7 @@ import {
 import type { Id, Pt } from '../core/types';
 import type { CutHost } from './cut';
 import type { Want } from './pick';
-import { Tool, type ToolOption } from './tool';
+import { Tool, type ToolDialog, type ToolOption } from './tool';
 
 export interface OffsetHost extends CutHost {
     pickAt(world: Pt, wants: readonly Want[]): { kind: 'point' | 'entity'; id: Id } | null;
@@ -52,6 +52,10 @@ export class OffsetTool extends Tool {
     }
     get prompt(): string { return 'Click the entity on the side to offset to (distance ' + this.dist + ')'; }
     override get wantsPoint(): boolean { return false; }
+
+    override dialog(): ToolDialog | null {
+        return { picture: 'offset', hint: 'Pick the entity, then the side', canApply: false, noOk: true };
+    }
 
     override options(): ToolOption[] {
         return [{ key: 'd', label: 'Distance', kind: 'number', value: this.dist },

@@ -154,7 +154,7 @@ test('Modify palette starts MV; copy with the options bar; Arrange menu aligns',
     const errors = await boot(page);
     await rect(page);
     await page.getByRole('button', { name: 'Modify', exact: true }).click();
-    await page.getByTitle('Move / copy (MV)').click();
+    await page.getByTitle('Move / copy (M T M)').click(); // Key tree path since Phase 14
     await expect(page.locator('[data-opt="n"]')).toBeVisible();
     await page.locator('[data-opt="n"]').fill('1');
     await page.locator('[data-opt="n"]').press('Enter');

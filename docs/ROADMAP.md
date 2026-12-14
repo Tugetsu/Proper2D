@@ -294,18 +294,24 @@ Tests: `tests/unit/usability11.test.ts`, `tests/e2e/phase11.spec.ts`.
       can be moved, transformed and constrained to other groups (owner idea 2026-12-13;
       builds on Parts, Phase 8; tests: `closed13`, e2e `phase13`)
 
-## Future ideas (owner 2026-12-14; not scheduled, grouping still open)
+## Phase 14 - Key tree and updates (owner ideas 2026-12-14)
 
-- Command keys as a menu tree: a first letter opens a small key dialog with the
-  subgroups of a category, each with its letter; the next letter goes one level down,
-  until a tool starts. Example: M (Modify) shows Transform (T), Align (A), Polyline (P),
-  Offset (O)...; M O shows Through point (P) / Distance (D); M T M is move, M T R is
-  rotate. The toolbar and palette use the same grouping. A tool that has options (for
-  example rotate: angle, keep / delete original, number of copies) shows them in a dialog
-  and the selection updates live while the values change. To decide first: the grouping,
-  and how it lives with the QCAD two-letter codes and the shortcut editor.
-- Help > Check for updates: the desktop app finds and installs the latest release
-  (needs signed release builds on GitHub).
+Grouping: `docs/KEYTREE.md` (approved by the owner 2026-12-14).
+
+- [x] Key tree: on the canvas a letter opens a key panel with the groups of that
+      category and their letters; each letter goes one level down until a command
+      starts (for example M T R = rotate). Backspace goes up, Esc closes, entries can be
+      clicked. Every menu command is reachable. Two-letter codes still work in the
+      command line
+- [x] Tool palette and toolbar use the same groups and show the same letters
+- [x] Option dialogs with a picture of the values and a live preview of the selection
+      while values change (OK applies, Esc cancels): move / copy, rotate, scale, mirror,
+      offset, grid array, circular array; copies: delete original, keep original or
+      multiple copies
+- [x] Help > Check for updates (desktop app): finds the latest GitHub release, shows its
+      version and notes, downloads and installs it after the user agrees; release builds
+      are signed and the app checks the signature. The web version says it is always the
+      latest
 
 ---
 

@@ -1,40 +1,68 @@
-// Tool palette (left dock, SPEC 3): 16 category buttons; a category button shows the
-// last used tool of that category; clicking opens the category's sub-palette. A drawing
+// Tool palette (left dock, SPEC 3): category buttons; a category button shows the last
+// used tool of that category; clicking opens the category's sub-palette. A drawing
 // category also starts its last used tool, by default the first one (Line from 2 points
 // for Line; owner feedback 2026-12-13, Phase 11); clicking it again keeps it open.
+// Since Phase 14 the categories are parts of the key tree (owner 2026-12-14): the same
+// groups, order and letters as the canvas keys (docs/KEYTREE.md).
 
 import { useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
+import { isGroup, nodeAt, type KeyNode } from '../app/keytree';
 import { hasIcon, Icon } from './icons';
+
+export interface PaletteSection {
+    title: string; // Group label ('' for single commands)
+    keys: string; // Key path of the group, e.g. "M T"
+    tools: { id: string; keys: string }[]; // Command ids with their full key path
+}
 
 export interface Category {
     id: string;
     label: string;
-    tools: string[]; // Command ids; empty = arrives in a later phase
+    sections: PaletteSection[];
+    tools: string[]; // All command ids of the sections, in order
 }
 
+// Sections of a key tree node: a leaf is one tool; a group gives a section with its
+// leaves, and nested groups give their own sections after it.
+function sectionsOf(path: string[]): PaletteSection[] {
+    const n: KeyNode | null = nodeAt(path);
+    if (n === null) return [];
+    if (!isGroup(n)) return [{ title: '', keys: '', tools: [{ id: n.cmd, keys: path.join(' ') }] }];
+    const own: PaletteSection = { title: n.label, keys: path.join(' '), tools: [] };
+    const nested: PaletteSection[] = [];
+    for (const c of n.items) {
+        if (isGroup(c)) nested.push(...sectionsOf([...path, c.key]));
+        else own.tools.push({ id: c.cmd, keys: [...path, c.key].join(' ') });
+    }
+    return own.tools.length ? [own, ...nested] : nested;
+}
+
+function category(id: string, label: string, paths: string[][]): Category {
+    const sections = paths.flatMap((p) => sectionsOf(p));
+    return { id, label, sections, tools: sections.flatMap((s) => s.tools.map((t) => t.id)) };
+}
+
+const M = (k: string): string[] => ['M', k];
+
 export const CATEGORIES: Category[] = [
-    { id: 'point', label: 'Point', tools: ['po'] },
-    { id: 'line', label: 'Line', tools: ['li', 'lh', 'lv', 'la', 'lb', 'lp', 'lg', 'lt1', 'lt2', 'ln', 'lr', 'lo'] },
-    { id: 'arc', label: 'Arc', tools: ['ar', 'a3', 'ad', 'a2', 'al', 'ah', 'ao', 'ag', 'an', 'at'] },
-    { id: 'circle', label: 'Circle', tools: ['ci', 'cr', 'ca', 'c2', 'c3', 'cd', 'cc', 'cg', 'ct1', 'ctp', 'ct2', 'ctr', 'ct3'] },
-    { id: 'ellipse', label: 'Ellipse', tools: ['ep', 'ea', 'ei', 'ed'] },
-    { id: 'spline', label: 'Spline / Bezier', tools: ['sp', 'sl', 'ni', 'na', 'nr', 'np', 'bp'] },
-    { id: 'polyline', label: 'Polyline', tools: ['py', 'oc', 'og', 'xp', 'oa', 'op', 'od', 'ob', 'ot', 'or', 'ox',
-        'arclines', 'os', 'oe', 'oj', 'rv'] },
-    { id: 'shape', label: 'Shape', tools: ['re', 'rs', 'r3', 'pg1', 'pg2', 'pg3', 'pg4', 'pt'] },
-    { id: 'text', label: 'Text', tools: ['te', 'mt', 'lf', 'fy'] },
-    { id: 'image', label: 'Image', tools: [] },
-    { id: 'dimension', label: 'Dimension', tools: ['d', 'da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn'] },
-    { id: 'constrain', label: 'Constrain', tools: ['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'kg', 'ke', 'km', 'ks', 'kf', 'kx'] },
-    { id: 'modify', label: 'Modify', tools: ['mv', 'ro', 'sz', 'scaleby', 'mi', 'fh', 'fv', 'rot+', 'rot-', 'mr', 'r2', 'ae', 'ma',
-        'ay', 'ac', 'rm', 'tm', 'le', 'ax', 'of', 'oh', 'rn', 'ch', 'mf', 'mb', 'pi', 'md', 'mz', 'di', 'ms', 'd2', 'b2',
-        'd3', 'clr', 'ss', 'group', 'ungroup', 'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter',
-        'align-bottom', 'dist-h', 'dist-v'] },
-    { id: 'info', label: 'Info', tools: ['io', 'iv', 'il', 'it', 'ip', 'ie', 'in', 'ia', 'is', 'ir', 'ic', 'ii'] },
-    { id: 'select', label: 'Select', tools: ['ta', 'tn', 'ti', 'tr', 'tp', 'tc', 'tx', 'tl', 'tf', 'ty', 'ts', 'tu'] },
-    { id: 'snap', label: 'Snap', tools: ['sa', 'sf', 'sg', 'se', 'sm', 'sc', 'st', 'si', 'su', 'sb', 'sk', 'en', 'eo', 'eh',
-        'ev', 'el', 'sr', 'sd', 'sn', 'sh', 'sy', 'sx', 'so', 'px', 'sq', 'rz', 'rl'] },
+    category('point', 'Point', [['D', 'P']]),
+    category('line', 'Line', [['D', 'L']]),
+    category('arc', 'Arc', [['D', 'A']]),
+    category('circle', 'Circle', [['D', 'C']]),
+    category('ellipse', 'Ellipse', [['D', 'E']]),
+    category('spline', 'Spline / Bezier', [['D', 'U']]),
+    category('polyline', 'Polyline', [['D', 'Y'], M('P')]),
+    category('shape', 'Shape', [['D', 'S']]),
+    category('text', 'Text', [['D', 'T']]),
+    category('image', 'Image', [['D', 'I']]),
+    category('dimension', 'Dimension', [['C', 'D']]),
+    category('constrain', 'Constrain', [['C', 'G'], ['C', 'A']]),
+    category('modify', 'Modify', [M('T'), M('A'), M('C'), M('O'), M('K'), M('F'), M('B'), M('R'), M('Y'), M('U'), M('E'),
+        ['G']]),
+    category('info', 'Info', [['I']]),
+    category('select', 'Select', [['S']]),
+    category('snap', 'Snap', [['N']]),
 ];
 
 // Categories whose button also starts a tool.
@@ -85,22 +113,31 @@ export function Palette({ ed, run }: { ed: Editor; run: (id: string) => void }) 
             {cat && (
                 <div class="pal-sub" aria-label={cat.label + ' tools'}>
                     <div class="pal-sub-title">{cat.label}</div>
-                    <div class="pal-grid">
-                        {cat.tools.map((t) => {
-                            const c = ed.commands.get(t);
-                            return (
-                                <button key={t} class={'pal-tool' + (activeId === t ? ' active' : '')} data-tool={t}
-                                    title={(c?.label ?? t) + ' (' + t.toUpperCase() + ')'} aria-label={c?.label ?? t}
-                                    onMouseDown={(e) => { e.preventDefault(); }}
-                                    onClick={() => {
-                                        if (cat.id === 'select' || cat.id === 'snap') ed.lastToolOf.set(cat.id, t);
-                                        run(t);
-                                    }}>
-                                    <Icon name={toolIcon(t)} />
-                                </button>
-                            );
-                        })}
-                    </div>
+                    {cat.sections.map((sec) => (
+                        <div key={sec.keys + sec.title} class="pal-section">
+                            {sec.title && cat.sections.length > 1 && (
+                                <div class="pal-sec-title">{sec.title}<span class="pal-keys">{sec.keys}</span></div>
+                            )}
+                            <div class="pal-grid">
+                                {sec.tools.map((t) => {
+                                    const c = ed.commands.get(t.id);
+                                    return (
+                                        <button key={t.id + t.keys} class={'pal-tool' + (activeId === t.id ? ' active' : '')}
+                                            data-tool={t.id} data-keys={t.keys}
+                                            title={(c?.label ?? t.id) + ' (' + t.keys + ')'} aria-label={c?.label ?? t.id}
+                                            onMouseDown={(e) => { e.preventDefault(); }}
+                                            onClick={() => {
+                                                if (cat.id === 'select' || cat.id === 'snap') ed.lastToolOf.set(cat.id, t.id);
+                                                run(t.id);
+                                            }}>
+                                            <Icon name={toolIcon(t.id)} />
+                                            <span class="pal-key">{t.keys.slice(-1)}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
         </div>

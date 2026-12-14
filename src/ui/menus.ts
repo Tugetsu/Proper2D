@@ -340,6 +340,9 @@ export const MENUS: Menu[] = [
     ] },
     { label: 'Help', items: [
         { label: 'Command codes', cmd: 'help', phase: 1 },
+        { label: 'Key tree', cmd: 'keytree', phase: 14 },
+        { label: 'Check for updates...', cmd: 'update', phase: 14 },
+        'sep',
         { label: 'About Proper2D', cmd: 'about', phase: 1 },
     ] },
 ];

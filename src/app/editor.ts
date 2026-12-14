@@ -2,6 +2,7 @@
 // clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
 // renders from this state, so all behaviour is unit-testable.
 
+import { isGroup, nodeAt, pathLabel } from './keytree';
 import { effectiveLayer } from '../core/layers';
 import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
@@ -196,7 +197,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private spaceHeld = false;
     private listeners = new Set<() => void>();
     private unsubDrawing: (() => void) | null = null;
-    private keyBuffer = '';
+    keyPath: string[] | null = null; // Open key panel (key tree path), null = closed
     readonly commands = new Map<string, Command>();
     readonly solve = new SolveState();
     readonly consCmds: ConstraintCommands = new ConstraintCommands(this);
@@ -660,7 +661,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Escape: tool step back, then leave tool, then clear selection.
     escape(): void {
-        this.keyBuffer = '';
+        if (this.keyPath !== null) {
+            this.keyPath = null;
+            this.changed();
+            return;
+        }
         if (this.drag) {
             this.downAt = null;
             this.endDrag(true);
@@ -700,7 +705,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     enter(): void {
-        if (this.runPendingKeys()) return;
         if (this.tool && !this.tool.enter() && !this.shotOuter) this.exitTool();
         this.changed();
     }
@@ -1435,56 +1439,63 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- keyboard on the canvas ----
 
-    // Letters typed on the canvas build QCAD two-letter codes. Returns text that should
-    // continue in the command line (when the typed keys are not a command), else null.
+    // Key tree (owner 2026-12-14, Phase 14; docs/KEYTREE.md): a letter of the top level
+    // typed on the canvas opens the key panel at that group, the next keys go down, a leaf
+    // runs its command. Other characters return the text for the command line (where the
+    // two-letter codes still work), else null.
     typeOnCanvas(ch: string): string | null {
-        const c = ch.toLowerCase();
-        const buf = this.keyBuffer + c;
-        // Only short codes (QCAD two-letter, a few three-letter) are typed on the canvas;
-        // long command ids (menus) must not swallow the keys. A code that starts longer
-        // codes (D: smart dimension, DA, DH ...) waits; Enter or Space runs it.
-        const longer = [...this.commands.keys()].some((k) => k.length <= 3 && k.length > buf.length && k.startsWith(buf));
-        if (this.commands.has(buf) && !longer) {
-            this.keyBuffer = '';
-            this.runCommand(buf);
+        const k = ch.toUpperCase();
+        if (this.keyPath === null) {
+            if (!/^[A-Z]$/.test(k) || nodeAt([k]) === null) return ch;
+            this.keyPath = [k];
             return null;
         }
-        if ((longer || this.commands.has(buf)) && /^[a-z]/.test(buf)) {
-            this.keyBuffer = buf;
-            return null;
+        this.keyTreeKey(k);
+        return null;
+    }
+
+    // One key in the open key panel: down a group, or run a leaf.
+    keyTreeKey(key: string): void {
+        if (this.keyPath === null) return;
+        const k = key.toUpperCase();
+        const path = [...this.keyPath, k];
+        const n = nodeAt(path);
+        if (n === null) {
+            this.message('No ' + k + ' in ' + (pathLabel(this.keyPath) || 'the key tree') + ' (Backspace: up, Esc: close)',
+                'error');
+            return;
         }
-        this.keyBuffer = '';
-        return buf;
+        if (isGroup(n)) {
+            this.keyPath = path;
+            return;
+        }
+        this.keyPath = null;
+        this.runCommand(n.cmd);
     }
 
-    // Commands starting with the keys typed so far, for the key hint list (owner decision
-    // 2026-12-12: K, D, P ... show their commands so the pairs are learned).
-    keyHints(): { code: string; label: string }[] {
-        const buf = this.keyBuffer;
-        if (!buf) return [];
-        const own = this.commands.get(buf);
-        const list = [...this.commands.values()].filter((c) => c.id.startsWith(buf) && c.id.length === 2 && c.id !== buf)
-            .map((c) => ({ code: c.id, label: c.label })).sort((a, b) => a.code.localeCompare(b.code));
-        return own ? [{ code: buf, label: own.label + ' (Enter)' }, ...list] : list;
-    }
-
-    // Enter or Space after a code that also starts longer codes (D) runs it.
-    runPendingKeys(): boolean {
-        const buf = this.keyBuffer;
-        if (!buf || !this.commands.has(buf)) return false;
-        this.keyBuffer = '';
-        this.runCommand(buf);
+    // Backspace in the key panel: one level up; at the top it closes. False when closed.
+    keyTreeBack(): boolean {
+        if (this.keyPath === null) return false;
+        this.keyPath = this.keyPath.length ? this.keyPath.slice(0, -1) : null;
         return true;
     }
 
-    // Run a command from the key hint list.
-    runHint(code: string): void {
-        this.keyBuffer = '';
-        this.runCommand(code);
+    // Help > Key tree: the panel at the top level.
+    openKeyTree(): void {
+        this.keyPath = [];
+        this.changed();
     }
 
-    // Text typed so far as a code prefix (shown in the command line while typing).
-    get pendingKeys(): string { return this.keyBuffer; }
+    // What the key panel shows, or null when it is closed.
+    keyPanel(): { title: string; path: string; entries: { key: string; label: string; group: boolean }[] } | null {
+        if (this.keyPath === null) return null;
+        const n = nodeAt(this.keyPath);
+        if (n === null || !isGroup(n)) return null;
+        return {
+            title: pathLabel(this.keyPath) || 'Key tree', path: this.keyPath.join(' '),
+            entries: n.items.map((c) => ({ key: c.key, label: c.label, group: isGroup(c) })),
+        };
+    }
 
     // ---- command line ----
 

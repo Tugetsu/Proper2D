@@ -227,10 +227,22 @@ button.ghost:hover { background: var(--bg3); }
 button.small { background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; }
 
 /* Palette */
-.palette { padding: 4px; }
+.palette { padding: 4px; overflow-y: auto; min-height: 0; flex: 1; }
 .pal-grid { display: grid; grid-template-columns: repeat(4, 28px); gap: 2px; }
 .pal-sub { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
 .pal-sub-title { color: var(--fg2); margin-bottom: 4px; }
+.pal-sec-title { color: var(--fg2); font-size: 11px; margin: 4px 0 2px; }
+.pal-keys { margin-left: 6px; color: #ffcc00; font: 10px ui-monospace, Consolas, monospace; }
+.pal-tool { position: relative; }
+.pal-key {
+    position: absolute;
+    right: 1px;
+    bottom: 0;
+    color: #ffcc00;
+    font: bold 9px ui-monospace, Consolas, monospace;
+    line-height: 1;
+    pointer-events: none;
+}
 
 /* Command line and status bar */
 .cmdline { border-top: 1px solid var(--line); background: var(--bg); }
@@ -273,7 +285,7 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     box-shadow: 0 8px 30px #000a;
 }
 .dlg-title { padding: 6px 10px; background: var(--bg3); font-weight: 600; }
-.dlg-text { padding: 12px 10px; }
+.dlg-text { padding: 12px 10px; white-space: pre-line; max-width: 560px; }
 .dlg-field { display: block; padding: 0 10px 10px; }
 .dlg-field select, .dlg-field input { background: var(--bg); border: 1px solid var(--line); }
 .dlg-field input { padding: 1px 4px; }
@@ -372,6 +384,46 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     min-width: 200px;
 }
 .key-hint { padding: 1px 10px 1px 6px; cursor: pointer; white-space: nowrap; }
+.key-hint.group { color: #cfe0ff; }
+
+/* Tool options dialog (Phase 14) */
+.tool-dialog {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 7;
+    background: #202a3af2;
+    border: 1px solid #4a6a9a;
+    font-size: 12px;
+    min-width: 330px;
+}
+.td-title { padding: 4px 8px; font-weight: bold; border-bottom: 1px solid #4a6a9a; }
+.td-body { display: flex; gap: 8px; padding: 6px 8px; }
+.td-picture { background: #10161f; border: 1px solid #34465f; flex: none; }
+.td-picture .td-shape { fill: none; stroke: #9fb4d4; stroke-width: 1.5; }
+.td-picture .td-shape.new { stroke: #ffcc00; }
+.td-picture .td-axis { stroke: #5a7aa8; stroke-width: 1; }
+.td-picture .td-axis.dashed { stroke-dasharray: 5 3; }
+.td-picture .td-dim { stroke: #7fbf7f; stroke-width: 1; }
+.td-picture .td-arrow { fill: none; stroke: #7fbf7f; stroke-width: 1.5; }
+.td-picture .td-tip { fill: #7fbf7f; }
+.td-picture .td-pt { fill: #ff6060; }
+.td-picture text { fill: #d8e2f0; font: 11px sans-serif; }
+.td-fields { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.td-field { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.td-field input { width: 80px; background: var(--bg); border: 1px solid var(--line); padding: 1px 4px; }
+.td-foot button { background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; padding: 1px 12px; }
+.td-foot button:hover:not(:disabled) { border-color: var(--fg2); }
+.td-foot button:disabled { opacity: 0.5; }
+.td-field input.bad { outline: 1px solid #ff5050; }
+.td-choice { border: 1px solid #34465f; padding: 2px 6px; margin: 0; }
+.td-choice legend { color: var(--fg2); padding: 0 2px; }
+.td-choice label { display: block; }
+.td-foot { display: flex; gap: 6px; align-items: center; padding: 4px 8px 6px; border-top: 1px solid #4a6a9a; }
+.td-hint { flex: 1; color: var(--fg2); font-size: 11px; }
+.key-panel-title { padding: 2px 8px 4px; font-weight: bold; color: #ffcc00; border-bottom: 1px solid #4a6a9a; margin-bottom: 2px; }
+.key-panel-path { float: right; margin-left: 16px; color: var(--fg2); font: 11px ui-monospace, Consolas, monospace; }
+.key-panel-foot { padding: 3px 8px 1px; color: var(--fg2); font-size: 11px; border-top: 1px solid #4a6a9a; margin-top: 2px; }
 .key-hint:hover { background: #3d7bd955; }
 .key-hint .key {
     display: inline-block;

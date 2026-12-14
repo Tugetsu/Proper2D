@@ -73,6 +73,8 @@ export class Actions {
                 .map((c) => c.id.toUpperCase() + ' ' + c.label);
             this.ed.message('Codes: ' + codes.join(', '));
         });
+        add('keytree', 'Key tree', () => { this.ed.openKeyTree(); });
+        add('update', 'Check for updates', () => { later(this.checkForUpdates()); });
         add('about', 'About', () => {
             void ask({ title: 'About Proper2D', text: 'Proper2D - parametric 2D CAD. License: GPL-3.0-or-later.',
                 buttons: [{ id: 'ok', label: 'OK' }], cancel: 'ok' });
@@ -114,6 +116,36 @@ export class Actions {
         if (r.button !== 'ok' || !sf) return;
         const f = await loadSystemFont(sf);
         this.useFont(f, { name: f.name, kind: f.kind, source: this.platform.desktop ? 'file' : 'system', path: sf.path });
+    }
+
+    // Help > Check for updates (owner idea 2026-12-14, Phase 14): only when asked (owner).
+    // The install asks about unsaved changes first, because the app restarts.
+    async checkForUpdates(): Promise<void> {
+        const OK = [{ id: 'ok', label: 'OK' }];
+        this.ed.message('Checking for updates...');
+        const r = await this.platform.checkUpdate();
+        if (r.kind !== 'available') {
+            const text = r.kind === 'latest' ? 'Proper2D ' + r.current + ' is the latest version.' : r.reason;
+            this.ed.message(text);
+            await ask({ title: 'Check for updates', text, buttons: OK, cancel: 'ok' });
+            return;
+        }
+        const notes = r.notes.trim();
+        const a = await ask({ title: 'Update available', text: 'Proper2D ' + r.version + ' is available (this is ' + r.current
+            + ').' + (notes ? '\n\n' + notes : '') + '\n\nDownload and install it now? Proper2D restarts afterwards.',
+        buttons: [{ id: 'install', label: 'Download and install' }, { id: 'later', label: 'Later' }], cancel: 'later' });
+        if (a.button !== 'install') return;
+        if (!await this.confirmDiscard()) return;
+        this.ed.message('Downloading Proper2D ' + r.version + '...');
+        let shown = 0;
+        await this.platform.installUpdate((done, total) => {
+            const pct = total ? Math.floor((done / total) * 4) * 25 : 0;
+            if (pct > shown && pct < 100) {
+                shown = pct;
+                this.ed.message('Downloading Proper2D ' + r.version + ': ' + String(pct) + ' %');
+            }
+        });
+        this.ed.message('Proper2D ' + r.version + ' is installed; restarting');
     }
 
     private fail(e: unknown): void {

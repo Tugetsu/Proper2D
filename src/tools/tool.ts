@@ -31,6 +31,15 @@ export interface ToolOption {
     choices?: readonly { id: string; label: string }[];
 }
 
+// Options dialog of a tool (Phase 14): the picture name (drawn by the UI), a hint, and
+// whether OK can apply the values now.
+export interface ToolDialog {
+    picture: 'move' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'grid' | 'circular';
+    hint: string;
+    canApply: boolean; // OK is enabled
+    noOk?: boolean; // The tool only works by picks (offset): no OK button
+}
+
 // On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
 // style). A tool lists the boxes of its current step with the values the cursor gives;
 // typed values are locked and inputPoint() turns them, with the cursor for what is not
@@ -138,6 +147,13 @@ export abstract class Tool {
 
     // Set an option from the options bar or the command line. Return an error text or null.
     setOption(key: string, _value: string): string | null { return 'Unknown option "' + key + '"'; }
+
+    // Options dialog (owner idea 2026-12-14, Phase 14): tools that return one show their
+    // options() in a dialog with a picture; the preview follows the values live. `apply`
+    // is null when the tool still needs picks on the canvas (no OK button).
+    dialog(): ToolDialog | null { return null; }
+    // OK in the options dialog: run with the dialog's values. Return an error text or null.
+    applyDialog(): string | null { return 'Nothing to apply'; }
 
     // Entities the snap engine must ignore (e.g. pasted preview).
     excluded(): ReadonlySet<Id> { return EMPTY; }

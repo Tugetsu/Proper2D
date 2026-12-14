@@ -139,7 +139,7 @@ test('snap menu lists the Phase 6 snaps; SN middle manual in a line; screenshot'
     await page.screenshot({ path: SHOTS + 'phase6-snap-menu.png' });
     await page.keyboard.press('Escape');
     await category(page, 'snap');
-    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(27);
+    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(28); // Snap radius too since Phase 14 (key tree N S)
     await cmd(page, 'sf', 'li', '0,0', 'sn');
     await click(page, 20, 0);
     await click(page, 40, 20);

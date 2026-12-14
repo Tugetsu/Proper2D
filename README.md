@@ -146,6 +146,27 @@ the tag does not match the version. You can also start it by hand: open the
 **Actions** tab, choose **desktop**, then **Run workflow**. A run started by hand only
 attaches the installers to the run; it does not publish a release.
 
+### Updates (Help > Check for updates)
+
+The desktop app updates itself from the latest GitHub release. The installers must be
+signed with your own update key, made once:
+
+1. On your own computer, run `npx tauri signer generate -w ~/.tauri/proper2d.key` and
+   choose a password. Keep the private key file and the password safe and private: whoever
+   has them can publish updates that every installed app accepts. If they are lost,
+   installed apps cannot update any more (users must reinstall by hand).
+2. In the repository on GitHub: **Settings > Secrets and variables > Actions > New
+   repository secret**: `TAURI_SIGNING_PRIVATE_KEY` = the contents of the private key file,
+   and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = the password.
+3. Put the public key (the contents of `~/.tauri/proper2d.key.pub`) in
+   `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`, and commit.
+
+From then on, a tagged release also contains `latest.json` and the `.sig` signature
+files, and the app finds it. The app checks each download against the public key and
+refuses a file that is not signed with your key. Without the key the workflow builds
+unsigned installers as before, and Help > Check for updates says this build cannot
+update itself. Only versions released after the key was added can update.
+
 ### Where the app keeps its data
 
 The recent-files list and the recovery copy of unsaved work are stored here:

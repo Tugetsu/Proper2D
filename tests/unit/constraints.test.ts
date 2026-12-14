@@ -492,49 +492,67 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         expect(ed.drawing.constraints().at(-1)).toMatchObject({ type: 'hdist', expr: '40' });
     });
 
-    it('on the canvas D shows the D list with D itself; Enter or Space runs the smart dimension', () => {
-        ed.typeOnCanvas('d');
-        expect(ed.keyHints()[0]).toEqual({ code: 'd', label: 'Smart dimension (Enter)' });
-        expect(ed.tool).toBeNull();
-        ed.enter();
+    // Since Phase 14 canvas letters drive the key tree (owner 2026-12-14): C D S is the smart
+    // dimension; the codes D and DH still work in the command line.
+    it('smart dimension from the key tree (C D S) and from the command line (D, DH)', () => {
+        for (const k of ['c', 'd', 's']) ed.typeOnCanvas(k);
         expect(ed.tool?.id).toBe('d');
         ed.escape();
-        ed.typeOnCanvas('d');
-        expect(ed.runPendingKeys()).toBe(true); // Space
+        cmd('d');
         expect(ed.tool?.id).toBe('d');
         ed.escape();
-        ed.typeOnCanvas('d');
-        ed.typeOnCanvas('h');
+        cmd('dh');
         expect(ed.tool?.id).toBe('dh');
     });
 });
 
-describe('key hints and P codes (owner decision 2026-12-12)', () => {
-    it('typing K lists the constraint commands with their keys; the second key runs one', () => {
-        expect(ed.keyHints()).toEqual([]);
-        ed.typeOnCanvas('k');
-        const codes = ed.keyHints().map((h) => h.code);
-        expect(codes).toEqual(expect.arrayContaining(['kc', 'ko', 'kh', 'kv', 'kp', 'kn', 'kt', 'ke', 'km', 'ks', 'kf', 'kx', 'kd', 'kk']));
-        expect(ed.keyHints().find((h) => h.code === 'kh')?.label).toBe('Horizontal');
+describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key hints of 2026-12-12)', () => {
+    it('C shows the constraint groups; G lists the geometric constraints; a letter runs one', () => {
+        expect(ed.keyPanel()).toBeNull();
+        expect(ed.typeOnCanvas('c')).toBeNull();
+        expect(ed.keyPanel()?.title).toBe('Constrain and dimension');
+        expect(ed.keyPanel()?.entries.map((e) => e.key)).toEqual(['G', 'D', 'A', 'W']);
+        ed.typeOnCanvas('g');
+        const geo = ed.keyPanel();
+        expect(geo?.title).toBe('Constrain and dimension > Geometric');
+        expect(geo?.entries.find((e) => e.key === 'H')).toEqual({ key: 'H', label: 'Horizontal', group: false });
         ed.typeOnCanvas('o');
-        expect(ed.keyHints()).toEqual([]);
+        expect(ed.keyPanel()).toBeNull();
         expect(ed.tool?.id).toBe('ko');
         ed.escape();
-        ed.typeOnCanvas('d');
-        expect(ed.keyHints().map((h) => h.code)).toEqual(expect.arrayContaining(['da', 'dh', 'dv', 'dp', 'dl', 'dr', 'dd', 'dn']));
-        ed.escape();
-        expect(ed.keyHints()).toEqual([]);
     });
 
-    it('P + letter places objects: PL line, PA arc, PC circle, PR rectangle, PP point', () => {
-        ed.typeOnCanvas('p');
-        // PO: QCAD point code; PT star and PY polyline since Phase 5; PI property painter (Phase 6).
-        expect(ed.keyHints().map((h) => h.code)).toEqual(['pa', 'pc', 'pi', 'pl', 'po', 'pp', 'pr', 'ps', 'pt', 'px', 'py']);
-        ed.typeOnCanvas('l');
+    it('Backspace goes up, Esc closes, an unknown key keeps the panel and says so', () => {
+        ed.typeOnCanvas('m');
+        ed.typeOnCanvas('t');
+        expect(ed.keyPath).toEqual(['M', 'T']);
+        ed.typeOnCanvas('q');
+        expect(ed.keyPath).toEqual(['M', 'T']);
+        expect(ed.messages.at(-1)?.text).toMatch(/No Q in Modify > Transform/);
+        expect(ed.keyTreeBack()).toBe(true);
+        expect(ed.keyPath).toEqual(['M']);
+        ed.escape();
+        expect(ed.keyPath).toBeNull();
+        expect(ed.keyTreeBack()).toBe(false);
+        ed.openKeyTree(); // Help > Key tree
+        expect(ed.keyPanel()?.entries.map((e) => e.key).join('')).toBe('DMCSNILGPVFEH');
+        ed.keyTreeKey('d');
+        ed.keyTreeKey('l');
+        ed.keyTreeKey('l');
         expect(ed.tool?.id).toBe('li');
         ed.escape();
-        ed.runHint('pc');
+    });
+
+    it('other characters go to the command line; the P codes still work there', () => {
+        expect(ed.typeOnCanvas('r')).toBe('r'); // Not a top-level key: e.g. r=5 for a tool option
+        expect(ed.typeOnCanvas('5')).toBe('5');
+        expect(ed.keyPath).toBeNull();
+        cmd('pl');
+        expect(ed.tool?.id).toBe('li');
+        ed.escape();
+        cmd('pc');
         expect(ed.tool?.id).toBe('ci');
+        ed.escape();
     });
 });
 

@@ -52,7 +52,17 @@ export interface Platform {
     saveBytes(name: string, bytes: Uint8Array, description: string, ext: string): Promise<boolean>;
     // Bytes of a file by its path (linked images, desktop); null when it cannot be read.
     readBytes(path: string): Promise<Uint8Array | null>;
+    // Help > Check for updates (Phase 14): the latest release, if newer than this one.
+    checkUpdate(): Promise<UpdateCheck>;
+    // Download, verify (signature) and install the update found by checkUpdate, then
+    // restart the app. Rejects on failure.
+    installUpdate(progress: (done: number, total: number | null) => void): Promise<void>;
 }
+
+export type UpdateCheck =
+    | { kind: 'latest'; current: string } // This is the newest version
+    | { kind: 'available'; current: string; version: string; notes: string; date: string | null }
+    | { kind: 'unavailable'; reason: string }; // This build or platform cannot update itself
 
 // True inside the Tauri webview (the desktop app).
 export function isTauri(): boolean {
@@ -175,6 +185,15 @@ export class BrowserPlatform implements Platform {
 
     readBytes(_path: string): Promise<Uint8Array | null> {
         return Promise.resolve(null); // The browser has no file paths
+    }
+
+    checkUpdate(): Promise<UpdateCheck> {
+        return Promise.resolve({ kind: 'unavailable',
+            reason: 'The web version is always the latest one: reload the page to get it.' });
+    }
+
+    installUpdate(): Promise<void> {
+        return Promise.reject(new Error('The web version updates itself when the page is reloaded'));
     }
 
     openBytes(_description: string, exts: readonly string[]): Promise<{ ref: FileRef; bytes: ArrayBuffer } | null> {

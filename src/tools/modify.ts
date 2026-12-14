@@ -7,7 +7,7 @@
 import type { Shape } from '../core/geom';
 import { compose, IDENTITY, mirror, rotate, scale, transformShape, translate, type Affine } from '../core/transform';
 import type { Pt } from '../core/types';
-import { Tool, type ToolHost, type ToolOption } from './tool';
+import { Tool, type ToolDialog, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
 
@@ -22,12 +22,82 @@ export interface ModifyHost extends ToolHost {
 }
 
 const YES_NO = [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Yes' }] as const;
+const MAX_PREVIEW_COPIES = 50; // Live preview of multiple copies shows at most this many
+
+// mm as short editable text in the display unit (3 decimals).
+function numText(h: ToolHost, v: number): string {
+    return String(Number(Number(h.lengthText(v)).toFixed(3)));
+}
+
+// A number option: the value must evaluate; `test` may refuse it.
+function numberOpt(h: ToolHost, value: string, len: boolean, test?: (v: number) => string | null): string | null {
+    try {
+        const v = len ? h.evalLen(value) : h.evalExpr(value);
+        if (!Number.isFinite(v)) return 'Not a number';
+        return test ? test(v) : null;
+    } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+    }
+}
+
+const PIVOT_OPTIONS = (cx: string, cy: string, label: string): ToolOption[] => [
+    { key: 'cx', label: label + ' X', kind: 'number', value: cx },
+    { key: 'cy', label: label + ' Y', kind: 'number', value: cy },
+];
+
+// Copies in the options dialog (Phase 14, QCAD style): 0 copies moves the original.
+const COPY_MODES = [{ id: 'delete', label: 'Delete original' }, { id: 'keep', label: 'Keep original' },
+    { id: 'multi', label: 'Multiple copies' }] as const;
 
 abstract class ModifyTool extends Tool {
     protected copies = '0';
+    // Center of rotate / scale / mirror in the options dialog (display unit text); the
+    // selection center at the start, a picked center point replaces it.
+    protected cx: string;
+    protected cy: string;
 
     constructor(protected readonly mh: ModifyHost) {
         super(mh);
+        const c = mh.selectionCenter();
+        this.cx = c ? numText(mh, c.x) : '0';
+        this.cy = c ? numText(mh, c.y) : '0';
+    }
+
+    protected pivot(): Pt | null {
+        try {
+            const p = { x: this.mh.evalLen(this.cx), y: this.mh.evalLen(this.cy) };
+            return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+        } catch {
+            return null;
+        }
+    }
+
+    protected setPivot(p: Pt): void {
+        this.cx = numText(this.mh, p.x);
+        this.cy = numText(this.mh, p.y);
+    }
+
+    private copyMode(): 'delete' | 'keep' | 'multi' {
+        const n = this.nCopies();
+        return n === 0 ? 'delete' : n === 1 ? 'keep' : 'multi';
+    }
+
+    // Transform the dialog's values give (null: not valid or no change).
+    protected dialogTransform(): Affine | null { return null; }
+    protected dialogPicture(): ToolDialog['picture'] { return 'move'; }
+    // Option keys of the dialog's values (besides the copies).
+    protected valueOptions(): ToolOption[] { return []; }
+    protected setValueOption(_key: string, _value: string): string | null | undefined { return undefined; }
+
+    override dialog(): ToolDialog | null {
+        return { picture: this.dialogPicture(), hint: 'Or pick the points on the canvas', canApply: this.dialogTransform() !== null };
+    }
+
+    override applyDialog(): string | null {
+        const m = this.dialogTransform();
+        if (!m) return 'Check the values';
+        this.done(m, this.label);
+        return null;
     }
 
     protected nCopies(): number {
@@ -39,10 +109,21 @@ abstract class ModifyTool extends Tool {
     }
 
     override options(): ToolOption[] {
-        return [{ key: 'n', label: 'Copies', kind: 'number', value: this.copies }];
+        return [...this.valueOptions(),
+            { key: 'copy', label: 'Original', kind: 'choice', value: this.copyMode(), choices: COPY_MODES },
+            { key: 'n', label: 'Copies', kind: 'number', value: this.copies }];
     }
 
     override setOption(key: string, value: string): string | null {
+        const own = this.setValueOption(key, value);
+        if (own !== undefined) return own;
+        if (key === 'copy') {
+            if (value === 'delete') this.copies = '0';
+            else if (value === 'keep') this.copies = '1';
+            else if (value === 'multi') this.copies = this.nCopies() >= 2 ? this.copies : '2';
+            else return 'copy must be delete, keep or multi';
+            return null;
+        }
         if (key !== 'n') return super.setOption(key, value);
         try {
             const v = this.mh.evalExpr(value);
@@ -57,10 +138,20 @@ abstract class ModifyTool extends Tool {
     // Transform under construction for the cursor (null: not enough input yet).
     protected abstract current(cursor: Pt | null): Affine | null;
 
+    // The picks on the canvas win; before them the dialog's values are previewed (live).
     override preview(): Shape[] {
-        const m = this.current(this.cursor);
+        const m = this.current(this.cursor) ?? this.dialogTransform();
         if (!m) return [];
-        return this.mh.selectionShapes().map((s) => transformShape(s, m));
+        const src = this.mh.selectionShapes();
+        const n = Math.min(this.nCopies(), MAX_PREVIEW_COPIES);
+        if (n <= 1) return src.map((s) => transformShape(s, m));
+        const out: Shape[] = [];
+        let mi = IDENTITY;
+        for (let i = 0; i < n; i++) {
+            mi = compose(m, mi);
+            for (const s of src) out.push(transformShape(s, mi));
+        }
+        return out;
     }
 
     protected done(m: Affine, label: string): void {
@@ -74,6 +165,35 @@ export class MoveTool extends ModifyTool {
     readonly id = 'mv';
     readonly label = 'Move / copy';
     private ref: Pt | null = null;
+    private dx = '0';
+    private dy = '0';
+    protected override dialogPicture(): ToolDialog['picture'] { return 'move'; }
+    protected override valueOptions(): ToolOption[] {
+        return [{ key: 'dx', label: 'Distance X', kind: 'number', value: this.dx },
+            { key: 'dy', label: 'Distance Y', kind: 'number', value: this.dy }];
+    }
+    protected override setValueOption(key: string, value: string): string | null | undefined {
+        if (key !== 'dx' && key !== 'dy') return undefined;
+        const err = numberOpt(this.mh, value, true);
+        if (err === null) {
+            if (key === 'dx') this.dx = value; else this.dy = value;
+        }
+        return err;
+    }
+    protected override dialogTransform(): Affine | null {
+        try {
+            const x = this.mh.evalLen(this.dx), y = this.mh.evalLen(this.dy);
+            return Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0) ? translate(x, y) : null;
+        } catch {
+            return null;
+        }
+    }
+    override applyDialog(): string | null {
+        const m = this.dialogTransform();
+        if (!m) return 'Type the distance';
+        this.done(m, this.nCopies() ? 'Copy' : 'Move');
+        return null;
+    }
     get prompt(): string { return this.ref ? 'Specify target point' : 'Specify reference point'; }
     override base(): Pt | null { return this.ref; }
     protected current(c: Pt | null): Affine | null {
@@ -103,6 +223,28 @@ export class RotateTool extends ModifyTool {
     readonly label = 'Rotate';
     private c: Pt | null = null;
     private ref: Pt | null = null;
+    private ang = '45';
+    protected override dialogPicture(): ToolDialog['picture'] { return 'rotate'; }
+    protected override valueOptions(): ToolOption[] {
+        return [{ key: 'a', label: 'Angle', kind: 'number', value: this.ang }, ...PIVOT_OPTIONS(this.cx, this.cy, 'Center')];
+    }
+    protected override setValueOption(key: string, value: string): string | null | undefined {
+        if (key !== 'a' && key !== 'cx' && key !== 'cy') return undefined;
+        const err = numberOpt(this.mh, value, key !== 'a');
+        if (err === null) {
+            if (key === 'a') this.ang = value; else if (key === 'cx') this.cx = value; else this.cy = value;
+        }
+        return err;
+    }
+    protected override dialogTransform(): Affine | null {
+        const p = this.pivot();
+        try {
+            const a = this.mh.evalExpr(this.ang);
+            return p && Number.isFinite(a) && a % 360 !== 0 ? rotate(a * DEG, p) : null;
+        } catch {
+            return null;
+        }
+    }
     get prompt(): string {
         return !this.c ? 'Specify rotation center' : !this.ref ? 'Specify reference point or type the angle' : 'Specify target point';
     }
@@ -115,8 +257,10 @@ export class RotateTool extends ModifyTool {
         return this.c && this.ref && cur ? rotate(this.angle(cur), this.c) : null;
     }
     point(p: Pt): void {
-        if (!this.c) this.c = p;
-        else if (!this.ref) this.ref = p;
+        if (!this.c) {
+            this.c = p;
+            this.setPivot(p); // The dialog's center follows the pick
+        } else if (!this.ref) this.ref = p;
         else this.done(rotate(this.angle(p), this.c), 'Rotate');
     }
     override value(v: number): boolean {
@@ -141,6 +285,28 @@ export class ScaleTool extends ModifyTool {
     readonly label = 'Scale';
     private c: Pt | null = null;
     private ref: Pt | null = null;
+    private f = '2';
+    protected override dialogPicture(): ToolDialog['picture'] { return 'scale'; }
+    protected override valueOptions(): ToolOption[] {
+        return [{ key: 'f', label: 'Factor', kind: 'number', value: this.f }, ...PIVOT_OPTIONS(this.cx, this.cy, 'Base point')];
+    }
+    protected override setValueOption(key: string, value: string): string | null | undefined {
+        if (key !== 'f' && key !== 'cx' && key !== 'cy') return undefined;
+        const err = numberOpt(this.mh, value, key !== 'f', key === 'f' ? (v) => (v > 0 ? null : 'Factor must be greater than zero') : undefined);
+        if (err === null) {
+            if (key === 'f') this.f = value; else if (key === 'cx') this.cx = value; else this.cy = value;
+        }
+        return err;
+    }
+    protected override dialogTransform(): Affine | null {
+        const p = this.pivot();
+        try {
+            const f = this.mh.evalExpr(this.f);
+            return p && f > 0 && Number.isFinite(f) && f !== 1 ? scale(f, f, p) : null;
+        } catch {
+            return null;
+        }
+    }
     get prompt(): string {
         return !this.c ? 'Specify base point' : !this.ref ? 'Specify reference point or type the factor' : 'Specify target point';
     }
@@ -156,8 +322,10 @@ export class ScaleTool extends ModifyTool {
         return f > 0 ? scale(f, f, this.c) : null;
     }
     point(p: Pt): void {
-        if (!this.c) this.c = p;
-        else if (!this.ref) {
+        if (!this.c) {
+            this.c = p;
+            this.setPivot(p);
+        } else if (!this.ref) {
             if (Math.hypot(p.x - this.c.x, p.y - this.c.y) === 0) this.host.message('Reference point must differ from the base point', 'error');
             else this.ref = p;
         } else {
@@ -191,7 +359,25 @@ export class MirrorTool extends ModifyTool {
     readonly label = 'Mirror';
     private a: Pt | null = null;
     private keep: 'no' | 'yes' = 'no';
+    private axis = '90'; // Angle of the mirror line in the dialog (90: vertical line)
     get prompt(): string { return this.a ? 'Specify second point of the mirror line' : 'Specify first point of the mirror line'; }
+    protected override dialogPicture(): ToolDialog['picture'] { return 'mirror'; }
+    protected override dialogTransform(): Affine | null {
+        const p = this.pivot();
+        try {
+            const a = this.mh.evalExpr(this.axis) * DEG;
+            return p && Number.isFinite(a) ? mirror(p, { x: p.x + Math.cos(a), y: p.y + Math.sin(a) }) : null;
+        } catch {
+            return null;
+        }
+    }
+    override applyDialog(): string | null {
+        const m = this.dialogTransform();
+        if (!m) return 'Check the values';
+        this.mh.runTransform(m, 'Mirror', this.keep === 'yes' ? 1 : 0);
+        this.host.exitTool();
+        return null;
+    }
     override base(): Pt | null { return this.a; }
     protected current(cur: Pt | null): Affine | null {
         return this.a && cur && (cur.x !== this.a.x || cur.y !== this.a.y) ? mirror(this.a, cur) : null;
@@ -199,6 +385,7 @@ export class MirrorTool extends ModifyTool {
     point(p: Pt): void {
         if (!this.a) {
             this.a = p;
+            this.setPivot(p);
             return;
         }
         if (p.x === this.a.x && p.y === this.a.y) return;
@@ -206,9 +393,17 @@ export class MirrorTool extends ModifyTool {
         this.host.exitTool();
     }
     override options(): ToolOption[] {
-        return [{ key: 'k', label: 'Keep original', kind: 'choice', value: this.keep, choices: YES_NO }];
+        return [{ key: 'a', label: 'Line angle', kind: 'number', value: this.axis }, ...PIVOT_OPTIONS(this.cx, this.cy, 'Through'),
+            { key: 'k', label: 'Keep original', kind: 'choice', value: this.keep, choices: YES_NO }];
     }
     override setOption(key: string, value: string): string | null {
+        if (key === 'a' || key === 'cx' || key === 'cy') {
+            const err = numberOpt(this.mh, value, key !== 'a');
+            if (err === null) {
+                if (key === 'a') this.axis = value; else if (key === 'cx') this.cx = value; else this.cy = value;
+            }
+            return err;
+        }
         if (key !== 'k') return super.setOption(key, value);
         if (value !== 'yes' && value !== 'no') return 'k must be yes or no';
         this.keep = value;
@@ -427,14 +622,21 @@ export class GridArrayTool extends Tool {
     }
 
     override enter(): boolean {
+        const err = this.applyDialog();
+        if (err) this.host.message(err, 'error');
+        return true;
+    }
+
+    override dialog(): ToolDialog | null {
+        return { picture: 'grid', hint: 'The original is the bottom-left item', canApply: this.grid() !== null };
+    }
+
+    override applyDialog(): string | null {
         const g = this.grid();
-        if (!g) {
-            this.host.message('Check rows, columns and spacing (at most ' + MAX_ARRAY + ' items)', 'error');
-            return true;
-        }
+        if (!g) return 'Check rows, columns and spacing (at most ' + MAX_ARRAY + ' items)';
         if (g.length) this.mh.runTransform(IDENTITY, 'Grid array', g.length, g);
         this.host.exitTool();
-        return true;
+        return null;
     }
 }
 
@@ -445,9 +647,41 @@ export class CircularArrayTool extends Tool {
     readonly label = 'Circular array';
     private count = '6';
     private angle = '360';
+    private cx: string;
+    private cy: string;
+    private typedCenter = false; // The dialog's center was typed: preview there, not at the cursor
 
     constructor(private readonly mh: ModifyHost) {
         super(mh);
+        const c = mh.selectionCenter();
+        const b = mh.selectionBox();
+        // Default center: below the selection by its height, so the default array is visible.
+        this.cx = c ? numText(mh, c.x) : '0';
+        this.cy = c && b ? numText(mh, b.minY - Math.max(b.maxY - b.minY, b.maxX - b.minX, 1)) : '0';
+    }
+
+    private center(): Pt | null {
+        try {
+            const p = { x: this.mh.evalLen(this.cx), y: this.mh.evalLen(this.cy) };
+            return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+        } catch {
+            return null;
+        }
+    }
+
+    override dialog(): ToolDialog | null {
+        const c = this.center();
+        return { picture: 'circular', hint: 'Or click the center on the canvas',
+            canApply: c !== null && this.steps(c) !== null };
+    }
+
+    override applyDialog(): string | null {
+        const c = this.center();
+        const s = c ? this.steps(c) : null;
+        if (!s) return 'Count must be 2 to ' + MAX_ARRAY;
+        this.mh.runTransform(IDENTITY, 'Circular array', s.length, s);
+        this.host.exitTool();
+        return null;
     }
 
     get prompt(): string { return 'Specify the center of the array'; }
@@ -479,10 +713,18 @@ export class CircularArrayTool extends Tool {
 
     override options(): ToolOption[] {
         return [{ key: 'n', label: 'Count', kind: 'number', value: this.count },
-            { key: 'a', label: 'Total angle', kind: 'number', value: this.angle }];
+            { key: 'a', label: 'Total angle', kind: 'number', value: this.angle }, ...PIVOT_OPTIONS(this.cx, this.cy, 'Center')];
     }
 
     override setOption(key: string, value: string): string | null {
+        if (key === 'cx' || key === 'cy') {
+            const err = numberOpt(this.mh, value, true);
+            if (err === null) {
+                if (key === 'cx') this.cx = value; else this.cy = value;
+                this.typedCenter = true;
+            }
+            return err;
+        }
         if (key !== 'n' && key !== 'a') return super.setOption(key, value);
         let v: number;
         try {
@@ -496,9 +738,10 @@ export class CircularArrayTool extends Tool {
     }
 
     override preview(): Shape[] {
-        if (!this.cursor) return [];
+        const c = this.typedCenter || !this.cursor ? this.center() : this.cursor;
+        if (!c) return [];
         const src = this.mh.selectionShapes();
-        return (this.steps(this.cursor) ?? []).flatMap((m) => src.map((s) => transformShape(s, m)));
+        return (this.steps(c) ?? []).flatMap((m) => src.map((s) => transformShape(s, m)));
     }
 }
 

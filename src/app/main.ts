@@ -60,7 +60,7 @@ async function start(): Promise<void> {
     }
     const root = document.getElementById('app');
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
-    ed.message('Ready. Type a two-letter code (e.g. LI) or pick a tool.');
+    ed.message('Ready. Type letters on the canvas (e.g. D L L for a line; Help > Key tree) or pick a tool.');
     ed.changed();
     void loadBundledFonts(() => { ed.changed(); }).then(() => { ed.checkFonts(); });
     void actions.library.init().catch((e: unknown) => {

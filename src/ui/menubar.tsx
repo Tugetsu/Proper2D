@@ -1,6 +1,7 @@
 // Menu bar: 15 menus (SPEC 3). Click opens a menu; hovering moves between open menus;
 // a click outside or Esc closes. Items of later phases are disabled.
 
+import { keyPathOf } from '../app/keytree';
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { comboFor, DEFAULT_KEYS } from '../app/keymap';
@@ -63,5 +64,7 @@ function menuKey(ed: Editor, it: MenuItem): string {
     const bound = it.cmd ? comboFor(ed.keys, it.cmd) : null;
     if (bound) return bound;
     if (it.key && !(it.cmd && BINDABLE.has(it.cmd))) return it.key;
-    return it.cmd && /^[a-z][a-z0-9]{1,2}$/.test(it.cmd) ? it.cmd.toUpperCase() : '';
+    // Otherwise the canvas keys of the key tree (Phase 14), e.g. "M T R".
+    const path = it.cmd ? keyPathOf(it.cmd) : null;
+    return path ? path.split('').join(' ') : '';
 }

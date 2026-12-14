@@ -88,8 +88,11 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     await page.keyboard.press('Escape');
     const ref = page.locator('[data-panel=constraints] tr[data-constraint]', { hasText: /^Distance/ });
     await expect(ref.locator('.measured')).toHaveText('(60.000)');
-    await ref.locator('input[aria-label^="Measure only"]').uncheck();
+    // A click, not uncheck(): the refusal keeps the box ticked, which uncheck() reports as a
+    // failure whenever the panel redraws before it looks.
+    await ref.locator('input[aria-label^="Measure only"]').click();
     await expect(page.locator('.cmd-log .msg.error').last()).toContainText('refused');
+    await expect(ref.locator('input[aria-label^="Measure only"]')).toBeChecked();
     await expect(page.locator('[data-panel=constraints] tr.conflict').first()).toBeVisible();
     await page.screenshot({ path: SHOTS + 'phase2-refused-flash.png' });
     expect(errors).toEqual([]);
@@ -206,16 +209,17 @@ test('dragging a node keeps the constraints; one undo step', async ({ page }) =>
     expect(errors).toEqual([]);
 });
 
-test('K shows the constraint keys; nodes are selectable and feed the commands', async ({ page }) => {
+test('C G shows the constraint keys (key tree); nodes are selectable and feed the commands', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'li', '0,0', '40,0', '', '');
     await cmd(page, 'li', '45,6', '60,30', '', '');
     await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } }); // Focus the canvas
     await page.keyboard.press('Escape');
-    await page.keyboard.press('k');
-    const hints = page.getByTestId('key-hints');
+    await page.keyboard.press('c');
+    await page.keyboard.press('g');
+    const hints = page.getByTestId('key-panel');
     await expect(hints).toBeVisible();
-    await expect(hints.locator('[data-code=kc]')).toContainText('Coincident');
+    await expect(hints.locator('[data-key=C]')).toContainText('Coincident');
     await page.screenshot({ path: SHOTS + 'phase2-key-hints.png' });
     await page.keyboard.press('Escape');
     await expect(hints).toHaveCount(0);
@@ -232,7 +236,8 @@ test('K shows the constraint keys; nodes are selectable and feed the commands', 
     await shiftClick(40, 0);
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.selectedPoints.size)).toBe(2);
     await page.screenshot({ path: SHOTS + 'phase2-nodes-selected.png' });
-    await page.keyboard.press('k');
+    await page.keyboard.press('c');
+    await page.keyboard.press('g');
     await page.keyboard.press('c');
     const shared = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;

@@ -164,20 +164,24 @@ describe('draw tools via command line', () => {
     });
 });
 
-describe('two-letter codes typed on the canvas', () => {
-    it('li starts the line tool; c2 with a digit works; other text goes to the command line', () => {
-        expect(ed.typeOnCanvas('l')).toBeNull();
-        expect(ed.typeOnCanvas('i')).toBeNull();
+// Since Phase 14 the canvas letters drive the key tree (owner 2026-12-14); the codes are
+// typed in the command line.
+describe('keys typed on the canvas (key tree)', () => {
+    it('D L L starts the line tool; D C 2 with a digit works; other text goes to the command line', () => {
+        for (const k of 'dll') expect(ed.typeOnCanvas(k)).toBeNull();
         expect(ed.tool?.id).toBe('li');
         ed.escape();
-        expect(ed.typeOnCanvas('c')).toBeNull();
-        expect(ed.typeOnCanvas('2')).toBeNull();
+        for (const k of 'dc2') expect(ed.typeOnCanvas(k)).toBeNull();
         expect(ed.tool?.id).toBe('c2');
         ed.escape();
-        expect(ed.typeOnCanvas('w')).toBe('w');
+        expect(ed.typeOnCanvas('w')).toBe('w'); // Not a top-level key
         expect(ed.typeOnCanvas('5')).toBe('5');
-        expect(ed.typeOnCanvas('l')).toBeNull();
-        expect(ed.typeOnCanvas('z')).toBe('lz'); // Not a command code
+        expect(ed.typeOnCanvas('l')).toBeNull(); // L: Layer group
+        expect(ed.keyPanel()?.title).toBe('Layer');
+        ed.escape();
+        cmd('li');
+        expect(ed.tool?.id).toBe('li');
+        ed.escape();
     });
 });
 

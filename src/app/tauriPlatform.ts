@@ -2,12 +2,15 @@
 // place, recent files and the recovery record in the app data folder, the file given on
 // the command line, and the window close request. Rust side: src-tauri/src/lib.rs.
 
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { check, type Update } from '@tauri-apps/plugin-updater';
 import type { RecoveryRecord, RecoveryStore } from './autosave';
 import { libPath, type LibraryStore } from './library';
-import type { FileKind, FileRef, OpenResult, Platform } from './platform';
+import type { FileKind, FileRef, OpenResult, Platform, UpdateCheck } from './platform';
 
 const LIB_KEY = 'proper2d.libraryFolders';
 
@@ -57,6 +60,39 @@ const ref = (path: string): FileRef => ({ name: baseName(path), handle: null, pa
 
 export class TauriPlatform implements Platform {
     readonly desktop = true;
+    private update: Update | null = null;
+
+    // Updates (Phase 14): the Tauri updater reads latest.json of the latest GitHub release
+    // and checks the installer's signature against the public key in tauri.conf.json.
+    async checkUpdate(): Promise<UpdateCheck> {
+        if (!await invoke<boolean>('update_key_set')) {
+            return { kind: 'unavailable', reason: 'This build has no update key, so it cannot check for updates. '
+                + 'Download new versions from the releases page on GitHub.' };
+        }
+        const current = await getVersion();
+        let u: Update | null;
+        try {
+            u = await check();
+        } catch (e) {
+            return { kind: 'unavailable', reason: 'Could not check for updates: ' + (e instanceof Error ? e.message : String(e)) };
+        }
+        this.update = u;
+        if (!u) return { kind: 'latest', current };
+        return { kind: 'available', current, version: u.version, notes: u.body ?? '', date: u.date ?? null };
+    }
+
+    async installUpdate(progress: (done: number, total: number | null) => void): Promise<void> {
+        const u = this.update;
+        if (!u) throw new Error('No update found yet');
+        let done = 0;
+        let total: number | null = null;
+        await u.downloadAndInstall((ev) => {
+            if (ev.event === 'Started') total = ev.data.contentLength ?? null;
+            else if (ev.event === 'Progress') done += ev.data.chunkLength;
+            progress(done, total);
+        });
+        await relaunch();
+    }
 
     async open(kind: FileKind): Promise<OpenResult | null> {
         const path = await openDialog({ multiple: false, directory: false, filters: filters(kind) });
