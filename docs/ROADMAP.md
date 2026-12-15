@@ -437,7 +437,7 @@ and gesture everywhere, in the browser and the desktop app alike.
 ## Phase 16 - Owner test notes on 0.2.0 (collecting, 2026-12-15)
 
 The owner is still testing and adds notes here; the list is analyzed and planned (tests,
-order) when the owner says it is complete. Open choices are in QUESTIONS.md (Phase 16).
+order) when the owner says it is complete. The owner's answers are in DECISIONS.md (Phase 16).
 "Now" notes tell what the code does today (checked 2026-12-15).
 
 ### Parameters and value boxes
@@ -445,6 +445,9 @@ order) when the owner says it is complete. Open choices are in QUESTIONS.md (Pha
 - [ ] `L1=10` typed in a value box creates the parameter and uses it for that value: the
       line gets the length L1 (a dimension with the expression L1). Now the parameter is
       created but the box is cleared and the line does not get it
+- [ ] A value box can only add a parameter: when the typed name is already in use
+      (`L1=30` with an L1 in the drawing) the text turns red, and Enter writes the reason
+      on the message line and changes nothing. Values are changed in the Parameters panel
 - [ ] Suggestions while typing an expression, as code editors do: `s` offers the
       drawing's parameters (sideLeft) and the functions and constants (sqrt, sin, pi).
       The same list in every field that takes an expression: value boxes, dialogs,
@@ -459,32 +462,36 @@ order) when the owner says it is complete. Open choices are in QUESTIONS.md (Pha
 - [ ] Remove the text input bar at the bottom: it takes the keyboard focus and the owner
       sees no use for it. Now a key on the canvas that starts no key tree group (a digit
       or a sign, for example) moves the focus there, and the next letters go there too
-- [ ] First give these a new place, they exist only in the bar now:
-      - [ ] messages, errors and the results of the info tools (total length, area, ...)
-      - [ ] the instruction of the current step ("Specify next point")
+- [ ] A message line stays: messages, errors, results of the info tools (total length,
+      area, ...) and the instruction of the current step ("Specify next point"). Nothing
+      is typed there and given commands are not listed; a click opens the older messages
+- [ ] Everything else that is only in the bar now moves next to the cursor or to a dialog:
       - [ ] typed coordinates (10,20 and @5<30), also for the first point, which has no
-            value boxes
+            value boxes: for example X and Y boxes that open when a digit is typed
       - [ ] values for tools without boxes or a dialog, and the text of the Text tool
       - [ ] the automated UI tests start tools with typed codes: they need another way in
 
 ### Line and polyline
 
-- [ ] One drawing tool: polyline. A single line is a polyline stopped after one segment
+- [ ] One drawing tool: polyline. A single line is a polyline with one segment, saved as
+      such. Lines of older drawings and imported files stay lines and keep working
 - [ ] Hidden from the menus, palette and key tree: horizontal, vertical, angle and
       relative angle lines
-- [ ] Parallel (offset does it) and tangent lines (constraints do it): the owner is not
-      sure they are needed
+- [ ] Also hidden (code kept): parallel (offset does it), tangent and orthogonal lines
+      (constraints do it)
 - [ ] The bisector stays, for quick construction lines, and gets a constraint that keeps
       it in the middle of the angle. Now it gets none, and no present constraint type
       says this: probably a new type (.p2d version bump and migration)
-- [ ] Check before the line tool goes: tools and constraints that ask for a line also
-      take a polyline segment
+- [ ] Every tool and constraint for lines works the same on a polyline segment, with a
+      test for each. Picking already sees a segment as a line; to go through: the cut
+      tools, and commands that work on a selection (a selected polyline is not a line)
 
 ### Options next to the cursor
 
 - [ ] Nothing is set in the options bar at the top any more: the options of every tool
       (for example the radius of "Circle from 2 points and radius") are in the boxes next
-      to the cursor, or in a dialog of their own as for text
+      to the cursor, or in a dialog of their own as for text. The X, Y, W, H, Angle bar of
+      the selection stays for now (owner has no opinion yet)
 
 ---
 

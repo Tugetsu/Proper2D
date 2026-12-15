@@ -811,6 +811,21 @@ Append-only. Format: date - question - decision - reason.
   sharp (default), round, flat. OK leaves the tool, as in the other dialogs - Claude,
   Phase 15.
 
+### Phase 16 (owner test notes on 0.2.0, answers 2026-12-15)
+
+- 2026-12-15 - The text input bar goes; a message line stays, without typing and without a
+  list of given commands. What is typed in the bar now moves next to the cursor or to a
+  dialog - owner.
+- 2026-12-15 - One drawing tool for lines, the polyline; a single line is a polyline with
+  one segment, and every line tool works on polyline segments - owner.
+- 2026-12-15 - `name=value` in a value box only adds a parameter. A name already in use
+  turns the text red and Enter gives a message; values are changed in the Parameters
+  panel - owner.
+- 2026-12-15 - Horizontal, vertical, angle, relative angle, parallel, tangent and
+  orthogonal lines are hidden (code kept); the bisector stays - owner.
+- 2026-12-15 - Tool options move from the top bar next to the cursor or to a dialog. The
+  X, Y, W, H, Angle bar of the selection stays for now - owner.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json
