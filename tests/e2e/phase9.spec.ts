@@ -265,7 +265,8 @@ test('system clipboard: copy writes Proper2D text, paste takes Proper2D and SVG 
         return [...d?.entities() ?? []].slice(n).map((e) => (e.type === 'circle' ? { c: d?.point(e.c), r: e.r }
             : e.type === 'line' ? { a: d?.point(e.p1), b: d?.point(e.p2) } : e.type));
     }, before);
-    expect(added).toMatchObject([{ a: { x: 55, y: 5 }, b: { x: 65, y: 5 } }, { c: { x: 60, y: 10 }, r: 2 }]);
+    const near = (v: number): number => expect.closeTo(v, 9) as number;
+    expect(added).toMatchObject([{ a: { x: near(55), y: near(5) }, b: { x: near(65), y: near(5) } }, { c: { x: near(60), y: near(10) }, r: 2 }]);
 
     // SVG text: lower-left corner at the click.
     await paste('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10">'

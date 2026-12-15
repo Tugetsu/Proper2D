@@ -5,6 +5,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Editor, type Mods } from '../../src/app/editor';
 import { comboFor, comboOf, defaultKeyMap, parseCombo } from '../../src/app/keymap';
+import { KEY_TREE, keyLeaves, mnemonic } from '../../src/app/keytree';
 import { defaultPrefs, loadPrefs, PREFS_KEY, savePrefs } from '../../src/app/prefs';
 import { handleOffset } from '../../src/app/transformBox';
 import { Drawing } from '../../src/core/drawing';
@@ -382,5 +383,47 @@ describe('click selects, double-click edits', () => {
         await lib.remove('Holes/A.p2d');
         expect(await lib.list()).toEqual([]);
         await expect(lib.remove('Holes/A.p2d')).rejects.toThrow('No file');
+    });
+});
+
+describe('right-click menu and key panel', () => {
+    const right = (x: number, y: number): void => {
+        const s = scr(x, y);
+        move(x, y);
+        ed.pointerDown(s.x, s.y, 2, NO);
+        ed.pointerUp(s.x, s.y, 2, NO);
+    };
+
+    it('letters go down the submenus as in the key tree, Backspace goes up, a leaf runs', () => {
+        right(50, 50);
+        expect(ed.contextMenu).not.toBeNull();
+        ed.typeOnCanvas('d');
+        ed.typeOnCanvas('a');
+        expect(ed.contextPath).toEqual(['D', 'A']);
+        expect(ed.keyPath).toBeNull(); // The menu, not the key panel
+        ed.keyTreeBack();
+        expect(ed.contextPath).toEqual(['D']);
+        ed.typeOnCanvas('a');
+        ed.typeOnCanvas('c');
+        expect(ed.contextMenu).toBeNull();
+        expect(ed.contextPath).toEqual([]);
+        expect(ed.tool?.id).toBe('ar');
+    });
+
+    it('every entry has its letter to underline', () => {
+        expect(mnemonic('Draw', 'D')).toEqual({ pre: '', key: 'D', post: 'raw' });
+        expect(mnemonic('Constrain and dimension', 'D')).toEqual({ pre: 'Constrain and ', key: 'd', post: 'imension' });
+        expect(mnemonic('2 points', 'L')).toEqual({ pre: '2 points (', key: 'L', post: ')' });
+        for (const { leaf } of keyLeaves(KEY_TREE)) expect(mnemonic(leaf.label, leaf.key).key.toUpperCase()).toBe(leaf.key);
+    });
+
+    it('each level of the key panel opens at the cursor', () => {
+        move(10, 10);
+        ed.typeOnCanvas('m');
+        expect(ed.keyAt).toEqual(scr(10, 10));
+        move(30, -5);
+        ed.typeOnCanvas('t');
+        expect(ed.keyAt).toEqual(scr(30, -5));
+        expect(ed.keyPath).toEqual(['M', 'T']);
     });
 });

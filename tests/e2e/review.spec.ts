@@ -98,7 +98,7 @@ test('click moves relative zero; double click selects connected; context menu; s
     // Right click on empty space: tools, no Delete; Esc closes.
     await page.mouse.click(e.x, e.y + 100, { button: 'right' });
     await expect(menu.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
-    await expect(menu.getByRole('menuitem', { name: 'Line' })).toBeEnabled();
+    await expect(menu.getByRole('menuitem', { name: 'Draw' })).toBeEnabled(); // Submenus (Phase 15)
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     expect(errors).toEqual([]);

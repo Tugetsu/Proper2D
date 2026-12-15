@@ -21,6 +21,8 @@ import { IoCommands } from './ioCmds';
 import { ImageCommands } from './imageCmds';
 import { P2D_KIND, type FileRef, type Platform } from './platform';
 
+const MENU_RECENT = 4; // Files listed in the File menu
+
 export class Actions {
     fileRef: FileRef | null = null;
     readonly library: LibraryCommands;
@@ -193,7 +195,7 @@ export class Actions {
         if (!(await this.confirmDiscard())) return;
         const r = await this.platform.open(P2D_KIND);
         if (!r) return;
-        if (this.openText(r.text, r.ref)) await this.platform.addRecent(r.ref);
+        if (this.openText(r.text, r.ref)) await this.addRecent(r.ref);
         await this.autosave.discard();
     }
 
@@ -232,6 +234,22 @@ export class Actions {
         if (await this.allowClose()) await this.platform.quit();
     }
 
+    // The newest recent files for the File menu (desktop; owner 2026-12-15).
+    recentFiles: FileRef[] = [];
+    async loadRecent(): Promise<void> {
+        try {
+            this.recentFiles = (await this.platform.recent()).slice(0, MENU_RECENT);
+        } catch {
+            this.recentFiles = []; // The menu works without them
+        }
+        this.ed.changed();
+    }
+
+    private async addRecent(ref: FileRef): Promise<void> {
+        await this.platform.addRecent(ref);
+        await this.loadRecent();
+    }
+
     // Open a recent file (desktop). The list comes from the platform.
     async openRecentDialog(): Promise<void> {
         const list = await this.platform.recent();
@@ -260,7 +278,7 @@ export class Actions {
         }
         if (text === null) return false;
         if (!this.openText(text, ref)) return false;
-        await this.platform.addRecent(ref);
+        await this.addRecent(ref);
         await this.autosave.discard();
         return true;
     }
@@ -270,7 +288,7 @@ export class Actions {
         const r = await this.platform.startFile();
         if (!r) return false;
         if (!this.openText(r.text, r.ref)) return false;
-        await this.platform.addRecent(r.ref);
+        await this.addRecent(r.ref);
         return true;
     }
 
@@ -298,7 +316,7 @@ export class Actions {
         this.ed.fileName = ref.name;
         d.markSaved();
         await this.autosave.discard();
-        await this.platform.addRecent(ref);
+        await this.addRecent(ref);
         this.ed.message('Saved ' + ref.name);
         this.ed.changed();
         return true;

@@ -121,6 +121,13 @@ describe('desktop file actions', () => {
         expect(ed.fileName).toBe('c.p2d');
     });
 
+    it('the File menu lists the newest four recent files (owner 2026-12-15)', async () => {
+        const { pf, act } = setup();
+        pf.recentList = ['/w/a.p2d', '/w/b.p2d', '/w/c.p2d', '/w/d.p2d', '/w/e.p2d'];
+        await act.loadRecent();
+        expect(act.recentFiles.map((r) => r.name)).toEqual(['a.p2d', 'b.p2d', 'c.p2d', 'd.p2d']);
+    });
+
     it('the start file (command line / file association) is opened at start', async () => {
         const { ed, pf, act } = setup();
         pf.files.set('C:\\Parts\\gear.p2d', drawingText(4));

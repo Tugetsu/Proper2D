@@ -141,3 +141,60 @@ test('Library pane: exit part editing, delete a part from the drawing and from t
     await expect(panel.locator('.lib-item')).toHaveCount(0);
     expect(errors).toEqual([]);
 });
+
+test('right-click submenus with underlined letters; key panel at the cursor; recent files in the File menu', async ({ page }) => {
+    const errors = await boot(page);
+    const c = await at(page, 0, 0);
+    await page.mouse.click(c.x, c.y, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Context menu' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-ctx=D] u')).toHaveText('D');
+    await menu.locator('[data-ctx=D]').hover();
+    const draw = page.getByTestId('ctx-sub-1');
+    await expect(draw).toBeVisible();
+    await draw.locator('[data-ctx=DA]').hover();
+    const arc = page.getByTestId('ctx-sub-2');
+    await expect(arc.locator('[data-ctx=DAC] u')).toHaveText('C');
+    const a = await draw.locator('[data-ctx=DA]').boundingBox(), b = await arc.boundingBox();
+    expect(Math.abs((b?.x ?? 0) - (a?.x ?? 0) - (a?.width ?? 0))).toBeLessThan(6); // Beside its entry
+    await page.screenshot({ path: SHOTS + 'phase15-context-submenus.png' });
+    await page.keyboard.press('c');
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('ar');
+    await page.keyboard.press('Escape');
+    // Near the lower right corner everything stays inside the drawing area.
+    const area = await page.getByTestId('canvas').boundingBox();
+    const far = { x: (area?.x ?? 0) + (area?.width ?? 0) - 5, y: (area?.y ?? 0) + (area?.height ?? 0) - 5 };
+    await page.mouse.click(far.x, far.y, { button: 'right' });
+    await page.keyboard.press('m');
+    await page.keyboard.press('t');
+    const sub = await page.getByTestId('ctx-sub-2').boundingBox();
+    expect((sub?.x ?? 0) + (sub?.width ?? 0)).toBeLessThanOrEqual(far.x + 6);
+    expect((sub?.y ?? 0) + (sub?.height ?? 0)).toBeLessThanOrEqual(far.y + 6);
+    await page.screenshot({ path: SHOTS + 'phase15-context-corner.png' });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ctxmenu')).toHaveCount(0);
+    // Key panel: next to the cursor, and again where the cursor is at the next level.
+    await page.mouse.move(c.x, c.y);
+    await page.keyboard.press('m');
+    const panel = page.getByTestId('key-panel');
+    const p1 = await panel.boundingBox();
+    expect(Math.hypot((p1?.x ?? 0) - c.x, (p1?.y ?? 0) - c.y)).toBeLessThan(30);
+    await page.mouse.move(c.x + 100, c.y - 80);
+    await page.keyboard.press('t');
+    await expect.poll(async () => { const q = await panel.boundingBox(); return Math.hypot((q?.x ?? 0) - c.x - 100, (q?.y ?? 0) - c.y + 80); })
+        .toBeLessThan(30);
+    await page.screenshot({ path: SHOTS + 'phase15-key-panel.png' });
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+        const h = window.__proper2d;
+        if (!h) return;
+        h.actions.recentFiles = ['Plate.p2d', 'Bracket.p2d', 'Frame.p2d', 'Flange.p2d'].map((name) => ({ name, path: 'C:/w/' + name, handle: null }));
+        h.editor.changed();
+    });
+    await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+    await expect(page.locator('[data-recent]')).toHaveCount(4);
+    await expect(page.locator('[data-recent="1"]')).toContainText('Bracket.p2d');
+    await page.screenshot({ path: SHOTS + 'phase15-recent-files.png' });
+    expect(errors).toEqual([]);
+});

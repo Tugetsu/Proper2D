@@ -5,6 +5,7 @@ import { keyPathOf } from '../app/keytree';
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { comboFor, DEFAULT_KEYS } from '../app/keymap';
+import type { FileRef } from '../app/platform';
 import { MENUS, type MenuItem } from './menus';
 
 function enabled(ed: Editor, it: MenuItem): boolean {
@@ -13,7 +14,8 @@ function enabled(ed: Editor, it: MenuItem): boolean {
     return !!c && (c.enabled ? c.enabled() : true);
 }
 
-export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string) => void }) {
+export function MenuBar({ ed, onCommand, recent = [], onRecent }: { ed: Editor; onCommand: (id: string) => void;
+    recent?: readonly FileRef[]; onRecent?: (r: FileRef) => void }) {
     const [open, setOpen] = useState<number | null>(null);
     useEffect(() => {
         if (open === null) return undefined;
@@ -48,6 +50,14 @@ export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string)
                                     <span>{it.label}</span>
                                     <span class="menu-key">{menuKey(ed, it)}</span>
                                 </button>
+                            ))}
+                            {m.label === 'File' && recent.length > 0 && <hr />}
+                            {m.label === 'File' && recent.map((r, k) => (
+                                <button key={'r' + k} role="menuitem" class="menu-item" data-recent={k} title={r.path ?? r.name}
+                                    onClick={() => {
+                                        setOpen(null);
+                                        onRecent?.(r);
+                                    }}><span>{k + 1}  {r.name}</span></button>
                             ))}
                         </div>
                     )}

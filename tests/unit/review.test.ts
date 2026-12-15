@@ -69,7 +69,7 @@ describe('context menu', () => {
         expect(ed.contextMenu).not.toBeNull();
         let labels = ed.contextItems().map((i) => i.label);
         expect(labels).not.toContain('Delete');
-        expect(labels).toContain('Line');
+        expect(labels).toContain('Paste'); // Drawing tools are in the submenus (Phase 15)
         ed.closeContextMenu();
         click(10, 0, 2); // On the circle: selects it, menu has selection actions
         expect(ed.selection.size).toBe(1);

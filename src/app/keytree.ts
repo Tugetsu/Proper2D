@@ -427,6 +427,22 @@ export function nodeAt(path: readonly string[], root: KeyGroup = KEY_TREE): KeyN
     return n;
 }
 
+// A label split at its key for underlining: at a word start if there is one, else
+// anywhere, else the key is added at the end ("2 points (L)").
+export function mnemonic(label: string, key: string): { pre: string; key: string; post: string } {
+    const up = label.toUpperCase();
+    let i = -1;
+    for (let k = up.indexOf(key); k >= 0; k = up.indexOf(key, k + 1)) {
+        if (i < 0) i = k;
+        if (k === 0 || !/[A-Z0-9]/.test(up[k - 1] ?? '')) {
+            i = k;
+            break;
+        }
+    }
+    if (i < 0) return { pre: label + ' (', key, post: ')' };
+    return { pre: label.slice(0, i), key: label.slice(i, i + key.length), post: label.slice(i + key.length) };
+}
+
 // Labels of the groups along a path ("Modify > Transform").
 export function pathLabel(path: readonly string[], root: KeyGroup = KEY_TREE): string {
     const out: string[] = [];

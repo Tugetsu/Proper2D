@@ -2,7 +2,7 @@
 // the cursor readout overlay (SPEC 3.1: offset 16 px right/down, kept inside the view).
 
 import { ToolOptionsDialog } from './tooldialog';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fmtNum } from '../app/format';
 import type { CursorKind, Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
@@ -182,12 +182,25 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     );
 }
 
+const KEY_PANEL_GAP_PX = 16; // From the cursor
+
 // Key tree panel (Phase 14): the groups and commands of the current level with their keys.
 function KeyPanel({ ed }: { ed: Editor }) {
     const p = ed.keyPanel();
+    const box = useRef<HTMLDivElement>(null);
+    // Next to the cursor (owner 2026-12-15), inside the drawing area; without a cursor on
+    // the canvas in its middle.
+    useLayoutEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const W = ed.view.width, H = ed.view.height, w = el.offsetWidth, h = el.offsetHeight, g = KEY_PANEL_GAP_PX;
+        const at = ed.keyAt ?? { x: (W - w) / 2 - g, y: (H - h) / 2 - g };
+        el.style.left = Math.max(0, at.x + g + w <= W ? at.x + g : at.x - g - w) + 'px';
+        el.style.top = Math.max(0, Math.min(at.y + g, H - h)) + 'px';
+    }, [p?.path, p === null]);
     if (p === null) return null;
     return (
-        <div class="key-hints key-panel" role="listbox" aria-label={'Keys: ' + p.title} data-testid="key-panel"
+        <div ref={box} class="key-hints key-panel" role="listbox" aria-label={'Keys: ' + p.title} data-testid="key-panel"
             data-path={p.path}>
             <div class="key-panel-title">{p.title}{p.path ? <span class="key-panel-path">{p.path}</span> : null}</div>
             {p.entries.map((h) => (

@@ -226,7 +226,8 @@ export function App({ ed, actions, solver }: Props) {
     const deleteLayer = useCallback((id: number) => { void actions.deleteLayer(id); }, [actions]);
     return (
         <div class="app">
-            <MenuBar ed={ed} onCommand={run} />
+            <MenuBar ed={ed} onCommand={run} recent={actions.recentFiles}
+                onRecent={(r) => { void actions.openRef(r); }} />
             <MainToolbar ed={ed} run={run} />
             <TransformBar ed={ed} run={run} />
             <ToolOptionsBar ed={ed} />

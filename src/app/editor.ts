@@ -201,6 +201,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private listeners = new Set<() => void>();
     private unsubDrawing: (() => void) | null = null;
     keyPath: string[] | null = null; // Open key panel (key tree path), null = closed
+    keyAt: Pt | null = null; // Where its level opened (cursor, screen px)
+    contextPath: readonly string[] = []; // Open submenus of the context menu (key tree path)
     readonly commands = new Map<string, Command>();
     readonly solve = new SolveState();
     readonly consCmds: ConstraintCommands = new ConstraintCommands(this);
@@ -1033,6 +1035,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 }
             }
             this.contextMenu = this.toReal(s);
+            this.contextPath = [];
             this.changed();
             return;
         }
@@ -1312,11 +1315,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     closeContextMenu(): void {
         if (this.contextMenu) {
             this.contextMenu = null;
+            this.contextPath = [];
             this.changed();
         }
     }
 
-    // Items depend on the selection: selection actions first, then common tools.
+    // Items that depend on the selection; the menu adds the groups of the key tree.
     contextItems(): ContextItem[] {
         const has = (cmd: string): boolean => this.commands.has(cmd);
         const item = (label: string, cmd: string, enabled = true): ContextItem => ({ label, cmd, enabled: enabled && has(cmd) });
@@ -1341,8 +1345,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
                 item('Zoom to selection', 'zs'), item('Deselect all', 'tn'));
         }
-        out.push(item('Paste', 'ps', this.clipboard !== null), item('Line', 'li'), item('Rectangle', 're'),
-            item('Circle', 'ci'), item('Arc', 'ar'), item('Select all', 'ta'), item('Zoom extents', 'za'));
+        out.push(item('Paste', 'ps', this.clipboard !== null));
         return out;
     }
 
@@ -1525,9 +1528,14 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // two-letter codes still work), else null.
     typeOnCanvas(ch: string): string | null {
         const k = ch.toUpperCase();
+        if (this.contextMenu) {
+            this.contextKey(k);
+            return null;
+        }
         if (this.keyPath === null) {
             if (!/^[A-Z]$/.test(k) || nodeAt([k]) === null) return ch;
             this.keyPath = [k];
+            this.keyAt = this.cursorPlace();
             return null;
         }
         this.keyTreeKey(k);
@@ -1547,15 +1555,40 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         if (isGroup(n)) {
             this.keyPath = path;
+            this.keyAt = this.cursorPlace();
             return;
         }
         this.keyPath = null;
         this.runCommand(n.cmd);
     }
 
+    private cursorPlace(): Pt | null { return this.cursorScreen ? this.toReal(this.cursorScreen) : null; }
+
+    // The same letters in the open context menu: open a submenu, or run its entry.
+    private contextKey(k: string): void {
+        const path = [...this.contextPath, k], n = nodeAt(path);
+        if (n === null) this.message('No ' + k + ' in ' + (pathLabel(this.contextPath) || 'the menu') + ' (Backspace: up, Esc: close)', 'error');
+        else if (isGroup(n)) this.contextPath = path;
+        else {
+            this.closeContextMenu();
+            this.runCommand(n.cmd);
+        }
+    }
+
+    openContextPath(path: readonly string[]): void {
+        if (!path.length && !this.contextPath.length) return;
+        this.contextPath = path;
+        this.changed();
+    }
+
     // Backspace in the key panel: one level up; at the top it closes. False when closed.
     keyTreeBack(): boolean {
+        if (this.contextMenu && this.contextPath.length) {
+            this.contextPath = this.contextPath.slice(0, -1);
+            return true;
+        }
         if (this.keyPath === null) return false;
+        this.keyAt = this.cursorPlace();
         this.keyPath = this.keyPath.length ? this.keyPath.slice(0, -1) : null;
         return true;
     }
@@ -1563,6 +1596,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Help > Key tree: the panel at the top level.
     openKeyTree(): void {
         this.keyPath = [];
+        this.keyAt = this.cursorPlace();
         this.changed();
     }
 

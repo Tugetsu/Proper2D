@@ -84,6 +84,7 @@ async function start(): Promise<void> {
     platform.onCloseRequest(() => actions.allowClose());
     let opened = false;
     try {
+        void actions.loadRecent();
         opened = await actions.openStartFile();
     } catch (e) {
         ed.message('Cannot open the start file: ' + (e instanceof Error ? e.message : String(e)), 'error');
