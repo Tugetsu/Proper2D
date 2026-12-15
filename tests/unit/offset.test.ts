@@ -50,22 +50,30 @@ describe('offset', () => {
         line(0, 0, 40, 0);
         cmd('of', 'd=5');
         click(20, 1);
+        ed.enter(); // OK
         const l2 = ents().at(-1);
         expect(l2?.type).toBe('line');
         near(lineEnds(l2?.id ?? 0)[0], { x: 0, y: 5 });
         ed.drawing.transact('c', (tx) => addCircle(tx, { x: 80, y: 0 }, 10));
+        ed.setSelection([]);
+        cmd('of', 'd=5');
         click(80, 9); // Inside: smaller
+        ed.enter();
         const c2 = ents().at(-1);
         expect(c2?.type === 'circle' ? c2.r : 0).toBeCloseTo(5, 9);
-        cmd('n=3', 'd=2');
+        ed.setSelection([]);
         ed.drawing.transact('a', (tx) => addArc(tx, { x: 0, y: 60 }, 10, 0, Math.PI));
+        cmd('of', 'n=3', 'd=2');
         click(0, 71); // Outside
+        ed.enter();
         const arcs = ents().flatMap((e) => (e.type === 'arc' ? [e] : [])).slice(1);
         expect(arcs.map((a) => dist(P(ed.drawing, a.c), P(ed.drawing, a.s))))
             .toEqual([12, 14, 16].map((r) => expect.closeTo(r, 9) as unknown as number));
-        click(80, 1); // Circle r=10 inside by 2,4,6 -> fine
-        cmd('n=1', 'd=20');
+        ed.setSelection([]);
+        cmd('of', 'd=20');
         click(80, 9);
+        expect(ed.tool?.dialog()).toMatchObject({ canApply: false, hint: 'The offset is larger than the radius' });
+        ed.enter();
         expect(errors().at(-1)).toMatch(/larger than the radius/);
     });
 
@@ -74,6 +82,7 @@ describe('offset', () => {
             { x: 0, y: 20 }], [0, 0, 0, 0], true));
         cmd('of', 'd=5');
         click(20, -1); // Outside (right of the CCW path)
+        ed.enter();
         const p = ents().at(-1);
         if (p?.type !== 'polyline') throw new Error('polyline');
         const v = polyVertices(ed.drawing, p);
@@ -91,6 +100,7 @@ describe('offset', () => {
         const arc0 = polyParts(ed.drawing, src)[1];
         cmd('of', 'd=2');
         click(20, 1); // Left of the path
+        ed.enter();
         const p = ents().at(-1);
         if (p?.type !== 'polyline' || arc0?.k !== 'arc') throw new Error('polyline');
         const parts = polyParts(ed.drawing, p);

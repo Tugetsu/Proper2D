@@ -143,8 +143,9 @@ describe('options dialogs (Phase 14)', () => {
         expect(lines()).toHaveLength(6);
     });
 
-    it('offset shows its dialog without OK (it needs the picks)', () => {
+    it('offset shows its dialog; OK needs a picked entity', () => {
+        ed.setSelection([]);
         cmd('of');
-        expect(ed.tool?.dialog()).toMatchObject({ picture: 'offset', noOk: true });
+        expect(ed.tool?.dialog()).toMatchObject({ picture: 'offset', canApply: false, items: [] });
     });
 });

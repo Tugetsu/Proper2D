@@ -11,8 +11,10 @@ import { isGroup, keyPathOf, KEY_TREE, mnemonic, nodeAt, type KeyNode } from '..
 // Only a mouse that really moved opens or closes submenus: one opened with a letter must
 // not react to the cursor that happens to be over it.
 let lastMouse = { x: NaN, y: NaN };
+let openedAt: object | null = null; // The menu position lastMouse was set for
+
 const moved = (f: () => void) => (e: MouseEvent): void => {
-    if (e.clientX === lastMouse.x && e.clientY === lastMouse.y) return;
+    if (Math.abs(e.clientX - lastMouse.x) < 1.5 && Math.abs(e.clientY - lastMouse.y) < 1.5) return; // Also rounding
     lastMouse = { x: e.clientX, y: e.clientY };
     f();
 };
@@ -52,6 +54,7 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
     useEffect(() => {
         if (!at) return undefined;
         const close = (e: Event): void => {
+            if (!ed.contextMenu) return; // Closed already, not drawn yet: the key is for the tool
             if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
             if (e instanceof MouseEvent && (e.target as Element | null)?.closest('.ctxmenu')) return;
             ed.closeContextMenu();
@@ -77,8 +80,11 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
             const w = el.offsetWidth, h = el.offsetHeight;
             // Beside the cursor, on its other side where there is no room.
             let x = at.x + w <= W ? at.x : at.x - w, y = at.y + h <= H ? at.y : at.y - h;
-            if (i === 0) lastMouse = path.length ? lastMouse : { x: o.left + at.x, y: o.top + at.y };
-            else {
+            if (i === 0) {
+                // Once per menu, also when a letter came before the first drawing.
+                if (openedAt !== at) lastMouse = { x: o.left + at.x, y: o.top + at.y };
+                openedAt = at;
+            } else {
                 const a = host.querySelector(`[data-ctx="${path.slice(0, i).join('')}"]`)?.getBoundingClientRect();
                 const p = cols[i - 1]?.getBoundingClientRect();
                 if (!a || !p) return;

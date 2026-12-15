@@ -5,7 +5,7 @@
 // Transformer via `run`. No DOM.
 
 import type { Shape } from '../core/geom';
-import { compose, IDENTITY, mirror, rotate, scale, transformShape, translate, type Affine } from '../core/transform';
+import { apply, compose, IDENTITY, isIdentity, mirror, rotate, scale, transformShape, translate, type Affine } from '../core/transform';
 import type { Pt } from '../core/types';
 import { Tool, type ToolDialog, type ToolHost, type ToolOption } from './tool';
 
@@ -459,44 +459,99 @@ export class MoveRotateTool extends ModifyTool {
 }
 
 // R2: rotate about a first center, then about a second center (which moves with the
-// first rotation). Angles typed one after the other (or as options a1, a2).
+// first rotation). Centers and angles are in the options dialog with a live preview
+// (owner 2026-12-15); centers can be picked and the angles typed one after the other.
 export class RotateTwoTool extends ModifyTool {
     readonly id = 'r2';
     readonly label = 'Rotate two';
-    private c1: Pt | null = null;
-    private c2: Pt | null = null;
-    private a1: number | null = null;
+    private picked = 0; // Centers picked on the canvas
+    private typed = false; // The first angle was typed
+    private a1 = '45';
+    private a2 = '-45';
+    private dx: string;
+    private dy: string;
+    constructor(mh: ModifyHost) {
+        super(mh);
+        const b = mh.selectionBox();
+        this.dx = b ? numText(mh, b.maxX) : this.cx;
+        this.dy = b ? numText(mh, (b.minY + b.maxY) / 2) : this.cy;
+    }
     get prompt(): string {
-        return !this.c1 ? 'Specify first rotation center' : !this.c2 ? 'Specify second rotation center'
-            : this.a1 === null ? 'Type the angle around the first center' : 'Type the angle around the second center';
+        return this.picked === 0 ? 'Specify first rotation center' : this.picked === 1 ? 'Specify second rotation center'
+            : !this.typed ? 'Type the angle around the first center, or use the dialog' : 'Type the angle around the second center';
     }
-    override base(): Pt | null { return this.c2 ?? this.c1; }
-    private m(a1: number, a2: number): Affine | null {
-        if (!this.c1 || !this.c2) return null;
-        const r1 = rotate(a1 * DEG, this.c1);
-        const c2 = { x: r1.a * this.c2.x + r1.c * this.c2.y + r1.e, y: r1.b * this.c2.x + r1.d * this.c2.y + r1.f };
-        return compose(rotate(a2 * DEG, c2), r1);
+    private centers(): [Pt, Pt] | null {
+        const c1 = this.pivot();
+        try {
+            const c2 = { x: this.mh.evalLen(this.dx), y: this.mh.evalLen(this.dy) };
+            return c1 && Number.isFinite(c2.x) && Number.isFinite(c2.y) ? [c1, c2] : null;
+        } catch {
+            return null;
+        }
     }
-    protected current(): Affine | null { return this.a1 !== null ? this.m(this.a1, 0) : null; }
-    override get wantsPoint(): boolean { return !this.c2; }
+    override base(): Pt | null {
+        const c = this.centers();
+        return c && this.picked ? c[this.picked === 1 ? 0 : 1] : null;
+    }
+    protected override dialogPicture(): ToolDialog['picture'] { return 'rotate2'; }
+    protected override valueOptions(): ToolOption[] {
+        return [...PIVOT_OPTIONS(this.cx, this.cy, 'Center 1'), { key: 'a1', label: 'Angle 1', kind: 'number', value: this.a1 },
+            { key: 'dx', label: 'Center 2 X', kind: 'number', value: this.dx }, { key: 'dy', label: 'Center 2 Y', kind: 'number', value: this.dy },
+            { key: 'a2', label: 'Angle 2', kind: 'number', value: this.a2 }];
+    }
+    protected override setValueOption(key: string, value: string): string | null | undefined {
+        if (key !== 'a1' && key !== 'a2' && key !== 'cx' && key !== 'cy' && key !== 'dx' && key !== 'dy') return undefined;
+        const err = numberOpt(this.mh, value, !key.startsWith('a'));
+        if (err === null) this[key] = value;
+        return err;
+    }
+    protected override dialogTransform(): Affine | null {
+        const c = this.centers();
+        if (!c) return null;
+        try {
+            const r1 = rotate(this.mh.evalExpr(this.a1) * DEG, c[0]);
+            const m = compose(rotate(this.mh.evalExpr(this.a2) * DEG, apply(r1, c[1])), r1);
+            return Number.isFinite(m.e + m.f) && !isIdentity(m) ? m : null;
+        } catch {
+            return null;
+        }
+    }
+    protected current(): Affine | null { return null; } // The dialog's values are the preview
+    // The arms between the centers: before and after the first rotation.
+    override dashed(): Shape[] {
+        const c = this.centers();
+        if (!c) return [];
+        try {
+            const to = apply(rotate(this.mh.evalExpr(this.a1) * DEG, c[0]), c[1]);
+            return [{ k: 'seg', a: c[0], b: c[1] }, { k: 'seg', a: c[0], b: to }];
+        } catch {
+            return [];
+        }
+    }
+    override get wantsPoint(): boolean { return this.picked < 2; }
     point(p: Pt): void {
-        if (!this.c1) this.c1 = p;
-        else if (!this.c2) this.c2 = p;
+        if (this.picked === 0) this.setPivot(p);
+        else {
+            this.dx = numText(this.mh, p.x);
+            this.dy = numText(this.mh, p.y);
+        }
+        this.picked++;
     }
     override value(v: number): boolean {
-        if (!this.c2) return false;
-        if (this.a1 === null) {
-            this.a1 = v;
+        if (this.picked < 2) return false;
+        if (!this.typed) {
+            this.a1 = String(v);
+            this.typed = true;
             return true;
         }
-        const m = this.m(this.a1, v);
-        if (m) this.done(m, 'Rotate two');
+        this.a2 = String(v);
+        const m = this.dialogTransform();
+        if (m) this.done(m, 'Rotate two'); else this.host.exitTool();
         return true;
     }
     override escape(): boolean {
-        if (this.a1 !== null) this.a1 = null;
-        else if (this.c2) this.c2 = null;
-        else if (this.c1) this.c1 = null;
+        if (this.typed) this.typed = false;
+        else if (this.picked) this.picked--;
         else return false;
         return true;
     }
@@ -532,6 +587,16 @@ export class AlignRefTool extends ModifyTool {
             return translate(t.x - s1.x, t.y - s1.y);
         }
         return null;
+    }
+    // Dashed: which source point goes to which target point (owner 2026-12-15).
+    override dashed(): Shape[] {
+        const all = this.cursor ? [...this.pts, this.cursor] : this.pts;
+        const out: Shape[] = [];
+        for (let i = 0; i + 1 < all.length; i += 2) {
+            const a = all[i], b = all[i + 1];
+            if (a && b) out.push({ k: 'seg', a, b });
+        }
+        return out;
     }
     point(p: Pt): void {
         if (this.pts.length < 3) {

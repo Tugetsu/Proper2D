@@ -341,7 +341,14 @@ export interface OffsetPath {
     pts: Pt[];
     bulges: number[];
     closed: boolean;
+    src: number[]; // Part each piece comes from (a corner piece: the part before it)
 }
+
+// How pieces that part at an outer corner are joined: extended until they meet, an arc
+// around the corner, or a straight line.
+export type Gap = 'sharp' | 'round' | 'flat';
+
+export const bulgeAngle = (b: number): number => 4 * Math.atan(Math.abs(b));
 
 type OPart = { k: 'seg'; a: Pt; b: Pt } | { k: 'arc'; c: Pt; r: number; a: Pt; b: Pt; ccw: boolean };
 
@@ -370,12 +377,20 @@ function bulgeOf(p: OPart): number {
     return p.ccw ? b : -b;
 }
 
-export function offsetParts(parts: readonly PathPart[], closed: boolean, s: number): OffsetPath | null {
+// Direction at the start or end of an offset part.
+function dirAt(p: OPart, end: boolean): Pt {
+    if (p.k === 'seg') return unit(sub(p.b, p.a));
+    const q = unit(sub(end ? p.b : p.a, p.c));
+    return p.ccw ? { x: -q.y, y: q.x } : { x: q.y, y: -q.x };
+}
+
+export function offsetParts(parts: readonly PathPart[], closed: boolean, s: number, gap: Gap = 'sharp'): OffsetPath | null {
     const op = parts.map((p) => offsetPart(p, s));
     if (op.some((p) => p === null)) return null;
     const ps = op as OPart[];
     const pts: Pt[] = [];
     const bulges: number[] = [];
+    const src: number[] = [];
     const n = ps.length;
     const joints = closed ? n : n - 1;
     // Corner of joint i (between part i and i+1): original vertex.
@@ -393,7 +408,13 @@ export function offsetParts(parts: readonly PathPart[], closed: boolean, s: numb
         if (!pa || !pb) continue;
         if (dist(pa.b, pb.a) <= POINT_EQ * 10) continue;
         const v = corner(i);
-        const xs = meet(carrierOfPart(pa), carrierOfPart(pb)).filter((q) => dist(q, v) <= Math.abs(s) * 4 + POINT_EQ);
+        // Outer corner: the path turns away from the offset side.
+        const outer = cross(dirAt(pa, true), dirAt(pb, false)) * s < 0;
+        if (outer && gap === 'flat') {
+            joins[i] = { k: 'seg', a: pa.b, b: pb.a };
+            continue;
+        }
+        const xs = outer && gap === 'round' ? [] : meet(carrierOfPart(pa), carrierOfPart(pb)).filter((q) => dist(q, v) <= Math.abs(s) * 4 + POINT_EQ);
         if (xs.length) {
             const x = xs.reduce((m, q) => (dist(q, v) < dist(m, v) ? q : m));
             ends[i] = x;
@@ -411,9 +432,11 @@ export function offsetParts(parts: readonly PathPart[], closed: boolean, s: numb
         const part: OPart = p.k === 'seg' ? { k: 'seg', a, b } : { ...p, a, b };
         pts.push(a);
         bulges.push(bulgeOf(part));
+        src.push(i);
         const jn = joins[i];
         if (jn) {
             pts.push(jn.a);
+            src.push(i);
             bulges.push(bulgeOf(jn));
         }
     }
@@ -422,7 +445,7 @@ export function offsetParts(parts: readonly PathPart[], closed: boolean, s: numb
         pts.push(ends[n - 1] ?? last?.b ?? { x: 0, y: 0 });
         bulges.push(0);
     }
-    return { pts, bulges, closed };
+    return { pts, bulges, closed, src };
 }
 
 // Side of the click for an entity's offset: +1 left of its direction, -1 right. For

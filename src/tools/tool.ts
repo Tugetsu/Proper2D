@@ -37,10 +37,10 @@ export interface ToolOption {
 // Options dialog of a tool (Phase 14): the picture name (drawn by the UI), a hint, and
 // whether OK can apply the values now.
 export interface ToolDialog {
-    picture: 'move' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'grid' | 'circular';
+    picture: 'move' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'grid' | 'circular' | 'rotate2';
     hint: string;
     canApply: boolean; // OK is enabled
-    noOk?: boolean; // The tool only works by picks (offset): no OK button
+    items?: readonly { id: Id; label: string }[]; // Picked entities, listed (removeItem takes one out)
 }
 
 // On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
@@ -165,6 +165,8 @@ export abstract class Tool {
     dialog(): ToolDialog | null { return null; }
     // OK in the options dialog: run with the dialog's values. Return an error text or null.
     applyDialog(): string | null { return 'Nothing to apply'; }
+
+    removeItem(_id: Id): void { /* Default: no list */ }
 
     // Entities the snap engine must ignore (e.g. pasted preview).
     excluded(): ReadonlySet<Id> { return EMPTY; }

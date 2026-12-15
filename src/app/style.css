@@ -422,6 +422,13 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .td-foot button:hover:not(:disabled) { border-color: var(--fg2); }
 .td-foot button:disabled { opacity: 0.5; }
 .td-field input.bad { outline: 1px solid #ff5050; }
+.td-btn { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 1px calc(6px * var(--ui)); text-align: left; }
+.td-btn:hover { border-color: var(--fg2); }
+.td-items { border: 1px solid #34465f; padding: calc(2px * var(--ui)) calc(6px * var(--ui)); margin: 0; max-height: calc(90px * var(--ui)); overflow-y: auto; }
+.td-items legend { color: var(--fg2); padding: 0 calc(2px * var(--ui)); }
+.td-items div { display: flex; justify-content: space-between; align-items: center; }
+.td-items button { background: none; border: 0; color: var(--fg2); padding: 0 calc(4px * var(--ui)); }
+.td-items button:hover { color: var(--fg); }
 .td-choice { border: 1px solid #34465f; padding: calc(2px * var(--ui)) calc(6px * var(--ui)); margin: 0; }
 .td-choice legend { color: var(--fg2); padding: 0 calc(2px * var(--ui)); }
 .td-choice label { display: block; }

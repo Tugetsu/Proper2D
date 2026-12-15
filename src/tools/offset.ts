@@ -1,13 +1,15 @@
 // Offset OF / OH, Round RN and Chamfer CH (ROADMAP Phase 6). Geometry and edits are in
 // core/round.ts. No DOM.
 
+import { isCuttable } from '../core/cut';
 import { entityShape } from '../core/entities';
+import { addOffset, offsetShapes, pickShape, planOffset, type OffsetPick, type OffsetPiece } from '../core/offset';
 import type { Shape } from '../core/geom';
 import {
     carrierDistance, chamferEntities, cornerBetween, offsetEntity, offsetSide, polyCorner, roundEntities, type CornerCut,
-    type Pick, variableRound,
+    type Gap, type Pick, variableRound,
 } from '../core/round';
-import type { Id, Pt } from '../core/types';
+import type { Entity, Id, Pt } from '../core/types';
 import type { CutHost } from './cut';
 import type { Want } from './pick';
 import { Tool, type ToolDialog, type ToolOption } from './tool';
@@ -41,25 +43,84 @@ function runOffset(h: OffsetHost, id: Id, s: number, n: number, label: string): 
     });
 }
 
-// ---- Offset with distance OF ----
+// ---- Offset OF (dialog as Alibre, owner 2026-12-15) ----
 
+const GAPS = [{ id: 'sharp', label: 'Sharp' }, { id: 'round', label: 'Round' }, { id: 'flat', label: 'Flat' }] as const;
+
+// The picked entities are listed in the dialog and their offset shows dashed until OK (or
+// Enter). Entities that meet end to end are offset as one chain. The distance can be
+// picked as a point the offset goes through.
 export class OffsetTool extends Tool {
     readonly id = 'of';
     readonly label = 'Offset';
     private dist = '10';
     private copies = '1';
+    private gap: Gap = 'sharp';
+    private other = false;
+    private picks: OffsetPick[];
+    private measuring = false; // The next point gives the distance
     constructor(protected readonly oh: OffsetHost) {
         super(oh);
+        this.picks = [...oh.selection].filter((id) => isCuttable(oh.drawing.entity(id))).map((id) => ({ id, at: null }));
     }
-    get prompt(): string { return 'Click the entity on the side to offset to (distance ' + this.dist + ')'; }
-    override get wantsPoint(): boolean { return false; }
+    get prompt(): string {
+        return this.measuring ? 'Specify the point the offset goes through'
+            : this.picks.length ? 'Click more entities, or press Enter to offset by ' + this.dist
+                : 'Click the entities on the side to offset to (distance ' + this.dist + ')';
+    }
+    override get wantsPoint(): boolean { return this.measuring; }
+
+    // The result, or why there is none.
+    private plan(): { pieces: OffsetPiece[]; error: string | null } {
+        const picks = this.picks.filter((p) => this.oh.drawing.entity(p.id));
+        if (picks.length === 0) return { pieces: [], error: null };
+        try {
+            const by = this.oh.evalLen(this.dist), n = this.oh.evalExpr(this.copies);
+            return { pieces: Array.from({ length: n }, (_, i) => i + 1)
+                .flatMap((k) => planOffset(this.oh.drawing, picks, by * k, this.gap, this.other)), error: null };
+        } catch (e) {
+            return { pieces: [], error: e instanceof Error ? e.message : String(e) };
+        }
+    }
 
     override dialog(): ToolDialog | null {
-        return { picture: 'offset', hint: 'Pick the entity, then the side', canApply: false, noOk: true };
+        const { pieces, error } = this.plan();
+        const d = this.oh.drawing;
+        return {
+            picture: 'offset', hint: error ?? (this.measuring ? 'Click the point the offset goes through' : this.picks.length ? 'Dashed: the result'
+                : 'Click the entities on the side to offset to'),
+            canApply: pieces.length > 0,
+            items: this.picks.flatMap((p) => {
+                const e = d.entity(p.id);
+                return e ? [{ id: p.id, label: e.type.charAt(0).toUpperCase() + e.type.slice(1) + ' ' + p.id }] : [];
+            }),
+        };
+    }
+
+    override removeItem(id: Id): void { this.picks = this.picks.filter((p) => p.id !== id); }
+
+    override applyDialog(): string | null {
+        const { pieces, error } = this.plan();
+        if (pieces.length === 0) return error ?? 'Click the entities to offset first';
+        let made: Id[] = [];
+        if (!this.oh.runEdit(this.label, (tx) => { made = addOffset(tx, pieces); })) return null;
+        this.oh.exitTool();
+        this.oh.setSelection(made);
+        return null;
+    }
+
+    override enter(): boolean {
+        if (this.picks.length === 0) return false;
+        const err = this.applyDialog();
+        if (err) this.oh.message(err, 'error');
+        return true;
     }
 
     override options(): ToolOption[] {
         return [{ key: 'd', label: 'Distance', kind: 'number', value: this.dist },
+            { key: 'pick', label: 'Pick distance from the drawing', kind: 'button', value: '' },
+            { key: 'side', label: 'Other side', kind: 'button', value: '' },
+            { key: 'gap', label: 'Corners', kind: 'choice', value: this.gap, choices: GAPS },
             { key: 'n', label: 'Copies', kind: 'number', value: this.copies }];
     }
 
@@ -74,6 +135,21 @@ export class OffsetTool extends Tool {
             if (!err) this.copies = value;
             return err;
         }
+        if (key === 'side') {
+            this.other = !this.other;
+            return null;
+        }
+        if (key === 'pick') {
+            if (this.picks.length === 0) return 'Click the entities to offset first';
+            this.measuring = !this.measuring;
+            return null;
+        }
+        if (key === 'gap') {
+            const g = GAPS.find((x) => x.id === value);
+            if (!g) return 'gap is sharp, round or flat';
+            this.gap = g.id;
+            return null;
+        }
         return super.setOption(key, value);
     }
 
@@ -84,15 +160,53 @@ export class OffsetTool extends Tool {
     }
 
     point(p: Pt): void {
+        if (this.measuring) {
+            this.measure(p);
+            return;
+        }
         const id = this.oh.entityAt(p);
         const e = id === null ? undefined : this.oh.drawing.entity(id);
-        if (!e || e.type === 'point') {
+        if (!isCuttable(e)) {
             this.oh.message('Click on a line, arc, circle or polyline', 'error');
             return;
         }
-        const s = this.oh.evalLen(this.dist) * offsetSide(this.oh.drawing, e, p);
-        runOffset(this.oh, e.id, s, this.oh.evalExpr(this.copies), this.label);
+        if (this.picks.some((x) => x.id === e.id)) this.removeItem(e.id); // Once more: not this one
+        else this.picks.push({ id: e.id, at: p });
     }
+
+    // Distance and side from a point: from the picked entity nearest to it.
+    private measure(p: Pt): void {
+        const d = this.oh.drawing;
+        let best: Readonly<Entity> | null = null, bd = Infinity;
+        for (const x of this.picks) {
+            const e = d.entity(x.id);
+            const s = e ? carrierDistance(d, e, p) : Infinity;
+            if (e && s < bd) {
+                best = e;
+                bd = s;
+            }
+        }
+        if (!best || bd <= 1e-9) {
+            this.oh.message('The point is on the entity', 'error');
+            return;
+        }
+        const id = best.id;
+        this.dist = this.oh.lengthText(bd);
+        // That entity leads now, so its side is the side of the point.
+        this.picks = [{ id, at: p }, ...this.picks.filter((x) => x.id !== id)];
+        this.other = false;
+        this.measuring = false;
+    }
+
+    override escape(): boolean {
+        if (this.measuring) this.measuring = false;
+        else if (this.picks.length) this.picks.pop();
+        else return false;
+        return true;
+    }
+
+    override preview(): Shape[] { return this.picks.flatMap((p) => pickShape(this.oh.drawing, p.id)); }
+    override dashed(): Shape[] { return offsetShapes(this.plan().pieces); }
 }
 
 // ---- Offset through point OH ----

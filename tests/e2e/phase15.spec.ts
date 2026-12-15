@@ -245,3 +245,35 @@ test('trim marks the piece, extend shows it dashed', async ({ page }) => {
     })).toBeCloseTo(65, 6);
     expect(errors).toEqual([]);
 });
+
+test('offset and rotate two dialogs; fillet by two distances and chamfer dimensions', async ({ page }) => {
+    const errors = await boot(page);
+    await cmd(page, 'sf', 'li', '0,0', '50,0', '50,30', '');
+    await page.evaluate(() => { const ed = window.__proper2d?.editor; if (ed) { ed.view.cx = 60; ed.view.cy = 40; ed.changed(); } }); // Beside the dialog
+    await cmd(page, 'of');
+    const a = await at(page, 20, 0), b = await at(page, 50, 15);
+    await page.mouse.click(a.x, a.y + 2);
+    await page.mouse.click(b.x, b.y);
+    const dlg = page.getByTestId('tool-dialog');
+    await expect(page.getByTestId('td-items')).toContainText('Entities (2)');
+    await dlg.locator('input[value=round]').check();
+    await dlg.locator('input[data-dopt=d]').fill('6');
+    await page.screenshot({ path: SHOTS + 'phase15-offset.png' });
+    await dlg.locator('[data-td=ok]').click();
+    await expect.poll(() => page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].map((e) => e.type).join()))
+        .toBe('line,line,line,arc,line');
+    await cmd(page, 'r2');
+    await expect(dlg.locator('[data-picture=rotate2]')).toBeVisible();
+    await page.screenshot({ path: SHOTS + 'phase15-rotate-two.png' });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await cmd(page, 'rn', 'by=two', 'd1=20', 'd2=8');
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(a.x - 60, a.y + 120);
+    await page.screenshot({ path: SHOTS + 'phase15-variable-fillet.png' });
+    await expect.poll(() => page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].filter((e) => e.type === 'ellipseArc').length)).toBe(1);
+    expect(errors).toEqual([]);
+});

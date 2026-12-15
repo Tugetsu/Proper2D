@@ -40,6 +40,18 @@ function Picture({ name }: { name: ToolDialog['picture'] }) {
                 <path class="td-shape new" d="M 130 80 L 100 80 L 100 40 Z" />
                 <circle class="td-pt" cx={85} cy={60} r={3} /><text x={90} y={20}>a</text>
             </g>);
+            case 'rotate2': return (<g>
+                <line class="td-axis" x1={30} y1={90} x2={110} y2={90} />
+                <line class="td-axis" x1={30} y1={90} x2={88} y2={40} />
+                <path class="td-arrow" d="M 80 90 A 50 50 0 0 0 69 59" marker-end="url(#td-tip)" /><text x={82} y={78}>1</text>
+                {SQ(135, 90)}{SQ(106, 22)}{SQ(122, 48, 14, 'td-shape new')}
+                <line class="td-axis dashed" x1={88} y1={40} x2={106} y2={22} />
+                <line class="td-axis dashed" x1={88} y1={40} x2={122} y2={48} />
+                <path class="td-arrow" d="M 100 28 A 17 17 0 0 1 105 43" marker-end="url(#td-tip)" /><text x={112} y={36}>2</text>
+                <circle class="td-pt" cx={30} cy={90} r={3} /><circle class="td-pt" cx={110} cy={90} r={3} />
+                <circle class="td-pt" cx={88} cy={40} r={3} />
+                <text x={20} y={106}>C1</text><text x={104} y={106}>C2</text>
+            </g>);
             case 'offset': return (<g>
                 <line class="td-shape" x1={20} y1={80} x2={150} y2={80} />
                 <line class="td-shape new" x1={20} y1={40} x2={150} y2={40} />
@@ -90,7 +102,13 @@ function Field({ ed, o }: { ed: Editor; o: ToolOption }) {
             </fieldset>
         );
     }
-    if (o.kind !== 'number' && o.kind !== 'text') return null;
+    if (o.kind === 'button') {
+        return <button type="button" class="td-btn" data-dopt={o.key} onClick={() => {
+            const e2 = ed.tool?.setOption(o.key, '') ?? null;
+            if (e2) ed.message(e2, 'error');
+            ed.changed();
+        }}>{o.label}</button>;
+    }
     return (
         <label class="td-field">{o.label}
             <input data-dopt={o.key} value={text} class={err ? 'bad' : ''} title={err ?? ''}
@@ -142,12 +160,25 @@ export function ToolOptionsDialog({ ed }: { ed: Editor }) {
             <div class="td-body">
                 <Picture name={d.picture} />
                 <div class="td-fields">
+                    {d.items ? (
+                        <fieldset class="td-items" data-testid="td-items">
+                            <legend>{'Entities (' + d.items.length + ')'}</legend>
+                            {d.items.map((i) => (
+                                <div key={i.id}>{i.label}
+                                    <button type="button" title="Take out of the list" onClick={() => {
+                                        tool.removeItem(i.id);
+                                        ed.changed();
+                                    }}>x</button>
+                                </div>
+                            ))}
+                        </fieldset>
+                    ) : null}
                     {tool.options().map((o) => <Field key={o.key} ed={ed} o={o} />)}
                 </div>
             </div>
             <div class="td-foot">
                 <span class="td-hint">{d.hint}</span>
-                {d.noOk ? null : <button type="button" data-td="ok" disabled={!d.canApply} onClick={ok}>OK</button>}
+                <button type="button" data-td="ok" disabled={!d.canApply} onClick={ok}>OK</button>
                 <button type="button" data-td="cancel" onClick={cancel}>Cancel</button>
             </div>
         </div>

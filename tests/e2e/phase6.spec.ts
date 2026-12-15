@@ -82,6 +82,7 @@ test('modify palette: trim, round and offset from the palette; screenshot', asyn
     await tool(page, 'modify', 'of');
     await cmd(page, 'd=5');
     await click(page, 0.4, 25); // The side of the click is the offset side
+    await page.locator('[data-td=ok]').click();
     await page.keyboard.press('Escape');
     await page.mouse.move(10, 10);
     await page.screenshot({ path: SHOTS + 'phase6-trim-round-offset.png' });
