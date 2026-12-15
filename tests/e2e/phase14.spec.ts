@@ -74,7 +74,7 @@ test('Help > Key tree opens the top level; menus show key paths; palette shows t
     await page.keyboard.press('Escape');
     await page.locator('.menu-title', { hasText: 'Modify' }).click();
     await expect(page.getByRole('menuitem', { name: /^Rotate/ }).first()).toContainText('M T R');
-    await expect(page.getByRole('menuitem', { name: /^Offset/ }).first()).toContainText('M O D');
+    await expect(page.getByRole('menuitem', { name: /^Offset/ }).first()).toContainText('M O');
     await page.keyboard.press('Escape');
     await page.locator('[data-cat=modify]').click();
     const sub = page.locator('.pal-sub');

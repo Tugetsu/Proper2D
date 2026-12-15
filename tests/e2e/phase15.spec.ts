@@ -265,8 +265,14 @@ test('offset and rotate two dialogs; fillet by two distances and chamfer dimensi
     await cmd(page, 'r2');
     await expect(dlg.locator('[data-picture=rotate2]')).toBeVisible();
     await page.screenshot({ path: SHOTS + 'phase15-rotate-two.png' });
+    // Esc in a field goes one step back as on the canvas: first the picked center, then the tool.
+    await page.mouse.click(a.x, a.y);
+    const prompt = (): Promise<string | undefined> => page.evaluate(() => window.__proper2d?.editor.tool?.prompt);
+    await expect.poll(prompt).toBe('Specify second rotation center');
+    await dlg.locator('[data-dopt=a1]').press('Escape');
+    await expect.poll(prompt).toBe('Specify first rotation center');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
     await page.keyboard.press('Escape');
     await cmd(page, 'rn', 'by=two', 'd1=20', 'd2=8');
     await page.mouse.click(a.x, a.y);

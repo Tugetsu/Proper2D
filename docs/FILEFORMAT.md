@@ -1,6 +1,6 @@
 # .p2d file format
 
-Version 5 (Phase 13: display unit and angle precision, closed groups). Every format change
+Version 6 (Phase 15: stretched part instances, angle from the X axis). Every format change
 bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
 `src/io/p2d/p2d-v5.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
 `tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts`, `tests/unit/area12.test.ts`,
@@ -103,7 +103,7 @@ construction, locked`.
 | `ellipseArc` | `c`, `m`, `ratio`, `s`, `e` | as `ellipse`, CCW from start `s` to end `e` (point ids on the ellipse) |
 | `spline` | `degree`, `poles`, `knots`, `weights`, `fit` | clamped NURBS: pole point ids, knots (poles + degree + 1), weights > 0, fit points `[[x, y], ...]` or `null` |
 | `text` | `p`, `text`, `font`, `fontKind`, `height`, `angle`, `spacing`, `lineSpacing`, `halign`, `valign` | insert point id; lines separated by `\n`; cap height mm; angle radians; letter spacing mm; line spacing factor; `left`/`center`/`right`; `baseline`/`middle`/`top` |
-| `partRef` | `b`, `d`, `part`, `scale`, `mirror`, `overrides` | part instance, see Parts |
+| `partRef` | `b`, `d`, `part`, `scale`, `mirror`, `overrides` | part instance, see Parts; optional `distort` |
 | `image` | `p`, `image`, `ax`, `ay`, `opacity`, `brightness`, `contrast`, `invert` | bitmap, see Images |
 
 A polyline has `closed ? v.length : v.length - 1` segments; segment `i` runs from
@@ -156,11 +156,12 @@ Key order: `id, type`, the point references, the entity references, then for `an
 | `rad`, `dia` | `e` | Dimension: radius / diameter of a circle or arc |
 | `area` | `e` | Dimension: enclosed area (mm^2) of a circle, ellipse or closed polyline (version 4) |
 | `arclen` | `e` | Dimension: length of an arc or polyline arc segment (version 4) |
+| `angx` | `l` | Dimension: CCW angle of a line from the X axis in degrees (version 6) |
 | `ang` | `l1`, `l2`, `sgn` | Dimension: angle from `l1` to `l2` in degrees, CCW for `sgn` 1, CW for -1 |
 
 Dimension keys:
 
-- `expr`: value expression (mm, degrees for `ang`), not empty; may use parameters
+- `expr`: value expression (mm, degrees for `ang` and `angx`), not empty; may use parameters
   (`w / 2`). The formula is kept; the drawing shows its value.
 - `driving`: `true` drives the geometry, `false` is a reference dimension (measures
   only, shown in parentheses).
@@ -317,3 +318,6 @@ picked position.
 - Version 5 (2026-12-14, Phase 13): `settings.anglePrecision` and `settings.unit`, groups
   `closed` and `rot`. Migration 4 -> 5 sets `anglePrecision` to the old `precision`
   (angles used the length decimals before) and `unit` to `"mm"`; no group is closed.
+- Version 6 (2026-12-15, Phase 15): `distort` of `partRef` (`[shear, height factor]`, only
+  when the instance is stretched or skewed) and the `angx` dimension. Migration 5 -> 6
+  keeps the drawing as it is (neither could occur in version 5).

@@ -120,7 +120,7 @@ the edges). Toggle with F8 and in View menu.
 - Standard keys: Esc (cancel step / leave tool / clear selection), Enter (finish
   chain), Del, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A,
   Ctrl+G group, Ctrl+Shift+G ungroup, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, arrow keys
-  nudge, F8 cursor readout, Space+drag or middle drag pan, wheel zoom at cursor.
+  move the selection, F8 cursor readout, Space+drag or middle drag pan, wheel zoom at cursor.
   Desktop app also: Ctrl+W close the drawing, Ctrl+Q quit (both ask to save); the
   webview's reload, print, find and page zoom keys are switched off.
   All shortcuts are configurable in preferences.
@@ -218,7 +218,7 @@ constraints the solver sees each arc segment as an arc with its own center point
 - Transform bar (top): X, Y of the anchor point chosen in a 3x3 anchor grid, W, H,
   lock-aspect, rotation angle; buttons rotate -90 / +90, mirror horizontal / vertical.
   Typing a value applies it to the whole selection. Values accept expressions.
-- Arrow keys nudge by a configurable step (default 1 mm); Shift+arrow = 10x step.
+- Arrow keys move the selection by one grid step; Shift+arrow = 10 steps.
 - Align (left, h-center, right, top, v-center, bottom) relative to the selection box
   or to the last selected object; distribute horizontally / vertically by equal gaps.
 - Arrays: grid array (rows, columns, spacing) and circular array (count, angle,
@@ -545,8 +545,8 @@ Checked by `npm run test:perf` on the reference drawing of `src/app/referenceDra
 ## 18. Preferences
 
 Units display (mm/inch), display precision, angle precision, grid, snap radius, join
-tolerance, auto-constraint toggles, nudge step, autosave interval, theme colors,
-keyboard shortcuts, default export options, icon size.
+tolerance, auto-constraint toggles, autosave interval, theme colors, keyboard
+shortcuts, default export options, interface size, icon size.
 
 Display unit, length and angle precision and grid are drawing settings (saved in the
 file, undoable); the others are application preferences (owner 2026-12-14, Phase 13).

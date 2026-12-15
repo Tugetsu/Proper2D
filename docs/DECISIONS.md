@@ -777,6 +777,39 @@ Append-only. Format: date - question - decision - reason.
   (version rule), Claude (numbering).
 - 2026-12-15 - Offset: dialog with ghost preview, other side, gap type and "pick distance
   from the drawing"; offset through point dropped for now - owner.
+- 2026-12-15 - Fillet by two distances: it starts at distance 1 on the first line and ends
+  at distance 2 on the second, an elliptic arc tangent to both; equal distances make the
+  normal round fillet - owner.
+- 2026-12-15 - Modifiers: Shift+click adds or removes; Shift = 15 degree steps while
+  drawing and moving; Shift+wheel and sideways scrolling pan; the "keep circles round"
+  key combination is a switch in the transform bar - Claude, Phase 15.
+- 2026-12-15 - F5 / F6 stay as the rotate keys and never reload the page. Alt+N / Alt+W are
+  new / close keys that also work in a browser tab - Claude, Phase 15.
+- 2026-12-15 - Interface size default 115 %. The arrow keys step by the grid - Claude,
+  Phase 15.
+- 2026-12-15 - .p2d version 6: `distort` of a part instance and the `angx` dimension. A
+  skewed part is exploded in DXF, which has no skewed inserts. A part is edited in place
+  with its own proportions - Claude, Phase 15.
+- 2026-12-15 - The points of an entity show (and can be picked) only after a double-click;
+  Esc goes back to the box. Leave group goes one level out, as Esc does - Claude, Phase 15.
+- 2026-12-15 - The canvas is dark blue while a group or a part is edited. Deleting a
+  library file asks first - Claude, Phase 15.
+- 2026-12-15 - Right-click menu: what fits the selection, then the key tree's groups with
+  the same letters - Claude, Phase 15.
+- 2026-12-15 - Typed values become dimensions however they are confirmed, also for circles
+  and rectangles. New dimension "Angle from X axis"; along an axis a horizontal or vertical
+  constraint is used instead. When the values contradict the drawing, the geometry is
+  drawn without them, with a message - Claude, Phase 15.
+- 2026-12-15 - Trim removes an entity without crossings whole; new ends stay on what cut
+  them. Extend works on lines, arcs and open polylines, not yet on splines and elliptic
+  arcs; a driving length becomes a measured one, else the other end would move. The hidden
+  tools still run by their typed codes - Claude, Phase 15.
+- 2026-12-15 - Chamfer and two-distance fillet keep the corner as a construction point with
+  a distance dimension to each end. In a polyline the elliptic arc is made of Bezier
+  segments - Claude, Phase 15.
+- 2026-12-15 - Offset: entities that meet end to end are offset as one chain; corner types
+  sharp (default), round, flat. OK leaves the tool, as in the other dialogs - Claude,
+  Phase 15.
 
 ## To verify before use
 

@@ -48,13 +48,24 @@ down until a command starts. For example M (Modify), T (Transform), R (Rotate):
 
 ### 1b. Option dialogs
 
-Move / copy, rotate, scale, mirror, offset, grid array and circular array open an
+Move / copy, rotate, rotate two, scale, mirror, offset, grid array and circular array open an
 options dialog at the top right of the drawing area, with a picture of what the values
 mean. While you type a value the selection's preview follows at once; nothing changes
-until OK (or Enter in a field). Cancel or Esc leaves the tool. You can also keep picking
+until OK (or Enter in a field). Cancel leaves the tool; Esc goes one step back, as on the
+canvas. You can also keep picking
 the points on the canvas as before. **Original** chooses delete original (move),
 keep original (one copy) or multiple copies (Copies sets how many; each copy repeats the
 step from the previous one).
+
+**Rotate two** turns the selection about center 1 and then about center 2, which has moved
+with the first turn. **Align reference points** shows a dashed line from each source point
+to its target point while you pick.
+
+### 1c. Right-click menu
+
+A right click with no tool active opens a menu: first what fits the selection, then the
+groups of the key tree as submenus. The underlined letter of an entry picks it, and the
+same letters work without the menu. The key panel opens next to the cursor.
 
 ## 2. Drawing
 
@@ -76,6 +87,12 @@ Points can be clicked (with snapping) or typed:
 
 Every number can be an expression with parameters: `@w/2,0`, `@len<30+ang`.
 
+While you draw a line or a polyline its length and angle show beside the segment, with an
+arc from the X axis (or from the previous segment: click the angle's name). Type in the
+boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
+typed stays as a dimension**: length, angle, radius or diameter of a circle, width and
+height of a rectangle. An angle along an axis becomes a horizontal or vertical constraint.
+
 **Snaps** (Snap menu and toolbar): free, grid, end, middle, center, on entity,
 intersection, perpendicular, tangential and auto, plus restrictions (orthogonal,
 horizontal, vertical) and manual snaps (distance from end, coordinate, polar...). `RZ`
@@ -88,19 +105,22 @@ the Bezier pen; text with outline or single-line (engraving) fonts.
 
 ## 3. Selecting
 
-- Click selects; Shift + click adds; Ctrl + click toggles.
+- Click selects; Shift + click adds, or removes what is selected already.
 - Drag from left to right selects what is fully inside the box; right to left also
   selects what the box touches.
 - The Select menu adds polygon, contour (connected chain), intersected, by layer, by
   color, same type, invert, and stored selections.
-- Points of selected entities are shown and can be picked on their own (for
-  constraints and dimensions).
+- **Double-click edits.** Lines, arcs and circles: the connected chain is selected and its
+  points show, to drag them or to pick them for constraints and dimensions. Polylines,
+  curves and shapes show their own points. Text opens the text dialog, a part opens part
+  editing, a group opens from the inside. Esc goes back.
 
 ## 4. Moving and transforming
 
 - Drag inside the selection box to move; drag a handle to scale. Click the selection
   again for rotate (corners) and skew (sides) handles. Shift keeps the aspect ratio or
   snaps the angle to 15 degrees; Alt works about the center; Ctrl turns snapping off.
+- A part scales evenly; with Alt held the handles change its proportions.
 - Type values in the transform bar (expressions allowed).
 - Arrow keys move the selection by one grid step (Shift: 10 steps).
 - F5 / F6 rotate by 90 degrees; the Modify menu has move / copy, rotate, scale, mirror,
@@ -113,9 +133,21 @@ Proper2D asks whether to drop it or to cancel.
 
 ## 5. Modifying
 
-The Modify menu has trim, trim both, lengthen, auto trim, offset, round (fillet),
-chamfer, divide, split at intersections, break out, clip, stretch, explode, join,
-polyline editing (nodes, segments, close / open, reverse, simplify), boolean operations
+- **Trim** marks the piece under the cursor between its crossings; a click deletes it.
+- **Extend** shows, dashed, how the end nearer the cursor runs on to the next object; a
+  click extends it. Lines, arcs and open polylines. A length dimension of the object
+  becomes a measured one.
+- **Intersect**: click two objects at the parts to keep; both are extended or trimmed to
+  where they meet.
+- **Offset**: click the objects on the side to offset to (or select them first). The dialog
+  lists them and the result shows dashed until OK or Enter. Objects that meet end to end
+  are offset together; Corners joins them sharp, round or flat. Pick distance from the
+  drawing takes a point the offset goes through.
+- **Round** (fillet) by a radius, or by two distances from the corner: an elliptic arc that
+  touches both lines. **Chamfer** by two distances. The values stay as dimensions you can
+  change; for two distances the corner stays as a construction point.
+
+The Modify menu also has divide, break out, clip, stretch, explode, join, polyline editing (nodes, segments, close / open, reverse, simplify), boolean operations
 (union, subtract, intersect, exclude), draw order and the property painter.
 
 ## 6. Constraints and dimensions
@@ -126,8 +158,8 @@ Constraints keep the drawing's intent when something changes.
   perpendicular, tangent, smooth joint, equal, midpoint, symmetric, fix point, fix
   entity. Pick the geometry (entities or points) after starting the command.
 - **Dimension menu**: smart dimension `D` (adapts to what you pick), distance,
-  horizontal, vertical, point-line, line-line, radius, diameter, angle, arc length and
-  area. A dimension drives the geometry; a dimension on geometry that is already fixed
+  horizontal, vertical, point-line, line-line, radius, diameter, angle, angle from the
+  X axis, arc length and area. A dimension drives the geometry; a dimension on geometry that is already fixed
   becomes a reference (it only measures). `KD` switches a dimension between the two.
 - Double-click a dimension to type its value; it can be an expression such as `w/2`.
 - Colors: green = fully constrained, red = conflict, orange = redundant. The status bar
@@ -158,7 +190,8 @@ layers, and saves layer states.
 ## 9. Groups and closed groups
 
 - `Ctrl+G` groups the selection; `Ctrl+Shift+G` ungroups. Clicking a member selects
-  the whole group; double-click a group to edit inside it, Esc leaves.
+  the whole group; double-click a group to edit inside it: the drawing area turns
+  dark blue and a bar at the top says what is edited. Esc or Leave group goes one level out.
 - The Groups panel lists the groups: click to select, double-click to edit inside,
   Ren renames, x ungroups.
 - **Closed groups**: Arrange > Close / open group, or the Cls button in the Groups panel.
@@ -173,7 +206,8 @@ layers, and saves layer states.
 A part is a reusable drawing with its own parameters. Part > Create part from selection
 makes a part from the selection; Insert part places instances of it. Instances have
 their own values for the part's exposed parameters. Edit part changes the part, and so
-every instance. The Library tab lists library parts; the Part menu exports and imports
+every instance; the Library tab then has an **Exit part editing** button. Delete removes a
+part from the drawing or a file from the library (it asks first). The Library tab lists library parts; the Part menu exports and imports
 part files and whole libraries as a zip.
 
 ## 11. Images
