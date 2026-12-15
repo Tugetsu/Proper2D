@@ -493,6 +493,37 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       to the cursor, or in a dialog of their own as for text. The X, Y, W, H, Angle bar of
       the selection stays for now (owner has no opinion yet)
 
+### Fonts
+
+- [ ] Installed system fonts are in the font list itself, no loading one by one first. Now
+      Draw > Text > Load system font loads one font at a time, and the desktop app lists
+      file names (arial.ttf), not font names
+- [ ] Each name in the font list is written in its own font, so the owner sees how it looks
+
+### Images and locking
+
+- [ ] Double-click an image: a dialog with its transparency. Now a double-click does
+      nothing for an image; Opacity % is only in the Properties panel, and a locked image
+      cannot be selected to get there
+- [ ] Any object can be locked and unlocked, and a small lock symbol marks a locked one.
+      Now only Image > Set up manual tracing locks (it fades the image to 50 % and locks
+      it), and Unlock images leaves it faded. The file format already has the lock for
+      every object
+- [ ] A double-click on a locked object unlocks it. With objects on top of each other a
+      double-click always edits the one that is not locked
+
+### Tracing with the polyline
+
+- [ ] Round line ends and corners on the canvas. Now they are cut straight there, but round
+      in the PNG and SVG exports
+- [ ] A segment drawn while tracing was not connected to the previous one (owner's picture:
+      two polylines with a gap of about 19 px). Tried 2026-12-15: ends that are snapped
+      together stay together, also with a horizontal constraint and when dragged. A click
+      more than the snap radius (10 px) from the end goes to the grid and leaves a gap
+      without a sign, and a thick line hides where its end point is. This is the likely
+      cause, not certain. To do: the open end near the cursor is clearly marked and
+      snapped to before the grid, also when the line is drawn thick
+
 ---
 
 ## Appendix A - QCAD feature mapping
