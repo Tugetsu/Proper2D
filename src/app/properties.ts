@@ -63,7 +63,7 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
         { key: 'valign', label: 'Vertical align', choice: true }],
     partRef: [{ key: 'part', label: 'Part', choice: true }, { key: 'x', label: 'Base X' }, { key: 'y', label: 'Base Y' },
         { key: 'angle', label: 'Angle' }, { key: 'scale', label: 'Scale' }, { key: 'mirror', label: 'Mirrored' },
-        { key: 'status', label: 'Status', readonly: true }],
+        { key: 'stretch', label: 'Height factor' }, { key: 'skew', label: 'Skew' }, { key: 'status', label: 'Status', readonly: true }],
     image: [{ key: 'x', label: 'Origin X' }, { key: 'y', label: 'Origin Y' }, { key: 'width', label: 'Width' },
         { key: 'height', label: 'Height' }, { key: 'angle', label: 'Angle' }, { key: 'opacity', label: 'Opacity %' },
         { key: 'brightness', label: 'Brightness' }, { key: 'contrast', label: 'Contrast' }, { key: 'invert', label: 'Invert' },
@@ -179,6 +179,8 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'angle': return fmtDegPlain(norm(instanceAngle(d, e)), aprec);
                 case 'scale': return fmtNum(e.scale, prec);
                 case 'mirror': return e.mirror ? 'true' : 'false';
+                case 'stretch': return fmtNum(e.distort?.[1] ?? 1, prec);
+                case 'skew': return fmtDegPlain(Math.atan(e.distort?.[0] ?? 0), aprec);
                 default: {
                     const ov = overrideValues(d, e);
                     const ev = instanceEval(d, e);
@@ -582,6 +584,14 @@ function applyInstance(tx: Tx, d: Drawing, e: Readonly<PartRefEnt>, key: string,
         case 'scale':
             if (!(v > 0)) throw new Error('Scale must be greater than zero');
             tx.updateEntity(e.id, { scale: v });
+            return;
+        case 'stretch':
+            if (!(v > 0)) throw new Error('Height factor must be greater than zero');
+            tx.updateEntity(e.id, { distort: [e.distort?.[0] ?? 0, v] });
+            return;
+        case 'skew':
+            if (!(Math.abs(v) < 89)) throw new Error('Skew must be between -89 and 89 degrees');
+            tx.updateEntity(e.id, { distort: [Math.tan(v * DEG), e.distort?.[1] ?? 1] });
             return;
     }
     throw new Error('Field ' + key + ' cannot be edited');

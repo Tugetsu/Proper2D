@@ -17,7 +17,6 @@ export interface PrefsForm {
     prefs: AppPrefs;
     keys: Map<string, string>;
     auto: AutoOptions;
-    nudge: number; // mm, 0 = follow the grid
     unit: DisplayUnit;
     precision: number;
     anglePrecision: number;
@@ -28,7 +27,7 @@ export function prefsForm(ed: Editor): PrefsForm {
     const s = ed.rootDrawing.settings;
     return {
         prefs: { ...ed.prefs, theme: { ...ed.prefs.theme }, exports: { ...ed.prefs.exports } },
-        keys: new Map(ed.keys), auto: { ...ed.solve.auto }, nudge: ed.nudgeSetting, unit: s.unit,
+        keys: new Map(ed.keys), auto: { ...ed.solve.auto }, unit: s.unit,
         precision: s.precision, anglePrecision: s.anglePrecision, grid: s.grid / unitScale(s.unit),
     };
 }
@@ -36,7 +35,6 @@ export function prefsForm(ed: Editor): PrefsForm {
 export function formProblem(f: PrefsForm): string | null {
     const p = prefsProblem(f.prefs);
     if (p) return p;
-    if (!(f.nudge >= 0 && Number.isFinite(f.nudge))) return 'Nudge step must be 0 (follow the grid) or more';
     for (const [v, what] of [[f.precision, 'Length decimals'], [f.anglePrecision, 'Angle decimals']] as const) {
         if (!(Number.isInteger(v) && v >= PRECISION_MIN && v <= PRECISION_MAX)) {
             return what + ' must be a whole number from ' + PRECISION_MIN + ' to ' + PRECISION_MAX;
@@ -70,7 +68,6 @@ export function applyPrefsForm(ed: Editor, f: PrefsForm): string | null {
         }
     }
     ed.solve.auto = { ...f.auto };
-    ed.nudgeSetting = f.nudge;
     ed.setPrefs(f.prefs, f.keys);
     return null;
 }

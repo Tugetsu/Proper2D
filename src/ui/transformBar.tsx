@@ -64,6 +64,8 @@ export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => voi
             <BarInput ed={ed} field="h" label="H" value={f(v?.h)} title={'Height (' + un + '); scales about the anchor'} />
             <Btn icon={ed.lockAspect ? 'lock-on' : 'lock-off'} title="Lock aspect ratio" active={ed.lockAspect}
                 testid="xf-lock" onClick={() => { ed.lockAspect = !ed.lockAspect; ed.changed(); }} />
+            <Btn icon="keep-circles" title="Keep circles round when stretching with the selection box" active={ed.keepCircles}
+                testid="xf-keepcircles" onClick={() => { ed.keepCircles = !ed.keepCircles; ed.changed(); }} />
             <BarInput ed={ed} field="angle" label="Angle" value={none ? '' : '0'}
                 title="Rotate by this angle (degrees, counterclockwise) about the anchor" />
             <span class="tb-sep" />

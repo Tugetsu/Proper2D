@@ -6,7 +6,7 @@ import { fmtNumber, fmtString, writeP2d } from '../../src/io/p2d/writer';
 import { P2dError, parseP2d } from '../../src/io/p2d/reader';
 import { migrate } from '../../src/io/p2d/migrations';
 
-const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v5.schema.json', 'utf8')) as object;
+const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v6.schema.json', 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true });
 const validateSchema = ajv.compile(schema);
 
@@ -27,7 +27,7 @@ function sample(): Drawing {
 
 const EXPECTED = `{
 "format": "proper2d",
-"version": 5,
+"version": 6,
 "units": "mm",
 "settings": {"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1},
 "layers": [
@@ -119,20 +119,20 @@ describe('.p2d reader', () => {
     });
 
     it('refuses newer versions with a clear message', () => {
-        const t = EXPECTED.replace('"version": 5', '"version": 6');
+        const t = EXPECTED.replace('"version": 6', '"version": 7');
         expect(() => parseP2d(t)).toThrow(P2dError);
         expect(() => parseP2d(t)).toThrow('newer than this program supports');
     });
 
     // Files before version 5 have no anglePrecision / unit settings.
-    const older = (v: number): string => EXPECTED.replace('"version": 5', '"version": ' + v)
+    const older = (v: number): string => EXPECTED.replace('"version": 6', '"version": ' + v)
         .replace('"anglePrecision": 3, "unit": "mm", ', '');
 
     it('opens a version 1 file through the 1 -> 2 -> 3 -> 4 -> 5 migrations (Phase 8, 10, 12, 13)', () => {
         const d = parseP2d(older(1));
         expect(d.entityCount).toBe(4);
         expect(d.parts()).toEqual([]);
-        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 5
+        expect(writeP2d(d)).toBe(EXPECTED); // Saved again as version 6
     });
 
     it('opens a version 2 file through the 2 -> ... -> 5 migrations (Phase 10, 12, 13)', () => {
@@ -154,7 +154,11 @@ describe('.p2d reader', () => {
         expect(d.settings.anglePrecision).toBe(2);
         expect(d.settings.unit).toBe('mm');
         expect(writeP2d(d)).toContain('"settings": {"precision": 2, "anglePrecision": 2, "unit": "mm", ');
-        expect(writeP2d(d)).toContain('"version": 5,');
+        expect(writeP2d(d)).toContain('"version": 6,');
+    });
+
+    it('opens a version 5 file through the 5 -> 6 migration (Phase 15)', () => {
+        expect(writeP2d(parseP2d(EXPECTED.replace('"version": 6', '"version": 5')))).toBe(EXPECTED);
     });
 
     it('rejects broken files with readable errors', () => {

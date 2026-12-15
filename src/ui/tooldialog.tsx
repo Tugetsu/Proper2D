@@ -132,7 +132,10 @@ export function ToolOptionsDialog({ ed }: { ed: Editor }) {
                 } else if (e.key === 'Escape') {
                     e.preventDefault();
                     e.stopPropagation();
-                    cancel();
+                    // One step back, as Esc on the canvas (owner 2026-12-15: one meaning per key).
+                    (e.target as HTMLInputElement).blur();
+                    ed.escape();
+                    ed.changed();
                 }
             }}>
             <div class="td-title">{tool.label} options</div>

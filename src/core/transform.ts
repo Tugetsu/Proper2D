@@ -6,7 +6,7 @@ import {
 } from './constraints';
 import { closedInfo, innerGroupOf } from './closedGroups';
 import type { Drawing, Tx } from './drawing';
-import { affineEll, curveAt, type Ell } from './curve';
+import { affineEll, curveAt, type Cubic, type Ell } from './curve';
 import { arcGeom, ellShape, P } from './entities';
 import { normAngle, type Shape } from './geom';
 import { TRANSFORM_EPS } from './tolerance';
@@ -159,7 +159,7 @@ export interface TransformPlan {
 }
 
 export interface PlanOptions {
-    keepCircles?: boolean; // Stretch / skew keeps circles and arcs round (Shift+Alt, owner 2026-12-13)
+    keepCircles?: boolean; // Stretch / skew keeps circles and arcs round
     scaleExprs?: boolean; // Dimensions holding an expression scale to "(expr)*k" instead of being refused
 }
 
@@ -355,6 +355,11 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
     const d = tx.drawing;
     // Curve geometry before the points move (ellipses, converted and round circles / arcs).
     const before = new Map<Id, Ell>();
+    const angles = new Map<Id, number>(); // Part instances: direction before the move
+    for (const id of plan.entities) {
+        const e = d.entity(id);
+        if (e?.type === 'partRef') angles.set(id, Math.atan2(P(d, e.d).y - P(d, e.b).y, P(d, e.d).x - P(d, e.b).x));
+    }
     for (const id of [...plan.entities]) {
         const e = d.entity(id);
         if (e) {
@@ -422,14 +427,26 @@ export function applyTransform(tx: Tx, m: Readonly<Affine>, plan: TransformPlan,
         // An image takes the whole map (its frame vectors), so it may stretch, mirror or skew.
         if (e?.type === 'image') tx.updateEntity(id, { ax: applyVec(m, e.ax), ay: applyVec(m, e.ay) });
         if (e?.type === 'partRef') {
-            // An instance stays rigid: its direction point goes back to 1 mm from the base,
-            // the scale takes the (mean) factor, a mirror flips it (SPEC 11.2).
+            // The direction point goes back to 1 mm from the base, the scale takes the factor,
+            // a mirror flips it (SPEC 11.2); a stretch or skew changes its proportions.
             const b = d.point(e.b), q = d.point(e.d);
             if (b && q) {
                 const l = Math.hypot(q.x - b.x, q.y - b.y) || 1;
                 tx.movePoint(e.d, b.x + (q.x - b.x) / l, b.y + (q.y - b.y) / l);
             }
-            tx.updateEntity(id, { scale: e.scale * plan.k, mirror: plan.flipArcs ? !e.mirror : e.mirror });
+            if (plan.similarity) tx.updateEntity(id, { scale: e.scale * plan.k, mirror: plan.flipArcs ? !e.mirror : e.mirror });
+            else {
+                const a0 = angles.get(id) ?? 0, [sh, hf] = e.distort ?? [0, 1];
+                const cs = Math.cos(a0), sn = Math.sin(a0), my = e.mirror ? -1 : 1, s = e.scale;
+                // Columns of the old placement (rotation x scale x mirror x distortion), mapped.
+                const cx = applyVec(m, { x: s * cs, y: s * sn });
+                const lx = sh, ly = my * hf;
+                const cy = applyVec(m, { x: s * (cs * lx - sn * ly), y: s * (sn * lx + cs * ly) });
+                const k = Math.hypot(cx.x, cx.y);
+                const ux = cx.x / k, uy = cx.y / k;
+                const shear = (cy.x * ux + cy.y * uy) / k, height = (cy.y * ux - cy.x * uy) / k;
+                tx.updateEntity(id, { scale: k, mirror: height < 0, distort: [shear, Math.abs(height)] });
+            }
         }
         if (e?.type === 'ellipseArc' && plan.flipArcs) tx.updateEntity(id, { s: e.e, e: e.s });
         if (e?.type === 'circle' && Math.abs(plan.k - 1) > TRANSFORM_EPS) tx.updateEntity(id, { r: e.r * plan.k });
@@ -471,7 +488,39 @@ function ellOf(d: Drawing, e: Readonly<Entity>): Ell | null {
 }
 
 // Shape under a transform (previews). Circles and arcs use the uniform factor sqrt(|det|).
-export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>): Shape {
+const isSimilar = (m: Readonly<Affine>): boolean => {
+    const k = Math.sqrt(Math.abs(det(m))), tol = TRANSFORM_EPS * Math.max(k, 1);
+    const sg = det(m) < 0 ? -1 : 1;
+    return Math.abs(m.a - sg * m.d) <= tol && Math.abs(m.b + sg * m.c) <= tol;
+};
+
+// An arc of a path as cubic pieces of at most 45 degrees, in path order (the error is
+// below 1e-6 of the radius).
+export function arcCubics(g: { c: Pt; r: number; a0: number; sweep: number; rev: boolean }): Cubic[] {
+    const n = Math.max(1, Math.ceil(g.sweep / (Math.PI / 4) - 1e-9));
+    const st = (g.rev ? -1 : 1) * g.sweep / n, from = g.rev ? g.a0 + g.sweep : g.a0;
+    const h = 4 / 3 * Math.tan(st / 4) * g.r;
+    const at = (a: number): Pt => ({ x: g.c.x + g.r * Math.cos(a), y: g.c.y + g.r * Math.sin(a) });
+    return Array.from({ length: n }, (_, i) => {
+        const a = from + i * st, b = a + st, p0 = at(a), p3 = at(b);
+        return { k: 'cubic', p0, p1: { x: p0.x - h * Math.sin(a), y: p0.y + h * Math.cos(a) },
+            p2: { x: p3.x + h * Math.sin(b), y: p3.y - h * Math.cos(b) }, p3 };
+    });
+}
+
+// Image of a shape. A stretch or skew turns circles and arcs into ellipses (keepRound: they
+// stay round with the mean scale, as the "keep circles round" switch does).
+export function transformShape(s: Readonly<Shape>, m: Readonly<Affine>, keepRound = false): Shape {
+    const round = keepRound || isSimilar(m);
+    if (!round && s.k === 'circle') {
+        return affineEll({ k: 'ell', c: s.c, a: s.r, b: s.r, rot: 0, t0: 0, sweep: 2 * Math.PI }, (p) => apply(m, p));
+    }
+    if (!round && s.k === 'arc') {
+        return affineEll({ k: 'ell', c: s.c, a: s.r, b: s.r, rot: 0, t0: s.a0, sweep: s.sweep }, (p) => apply(m, p));
+    }
+    if (!round && s.k === 'path' && s.parts.some((q) => q.k === 'arc')) {
+        return transformShape({ ...s, parts: s.parts.flatMap((q) => (q.k === 'arc' ? arcCubics(q) : [q])) }, m);
+    }
     switch (s.k) {
         case 'point': return { k: 'point', p: apply(m, s.p) };
         case 'seg': return { k: 'seg', a: apply(m, s.a), b: apply(m, s.b) };

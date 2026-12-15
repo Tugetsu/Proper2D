@@ -16,7 +16,7 @@ import { arcGeom, ellShape, P, splineNurbs } from '../../core/entities';
 import { distToShape } from '../../core/geom';
 import { LINEWEIGHTS, linetypeDef } from '../../core/linetypes';
 import { isRational, toCubics } from '../../core/nurbs';
-import { explodedCopy, instanceAngle, instanceEval, overrideValues } from '../../core/parts';
+import { explodedCopy, instanceAngle, instanceEval, isSkewed, overrideValues } from '../../core/parts';
 import { partBulge, polyParts } from '../../core/poly';
 import { textLayout } from '../../core/text';
 import type { Entity, Id, Layer, PartRefEnt, PolylineEnt, Pt, TextEnt } from '../../core/types';
@@ -130,7 +130,7 @@ export function writeDxf(src: Drawing, opts: DxfExportOptions = {}): DxfExportRe
     const r2000 = (opts.version ?? 'R2000') === 'R2000';
     const tol = opts.curveTol ?? (r2000 ? null : FLATTEN_TOL); // R12 has no curves: always flattened
     const base = opts.selection ? selectionCopy(src, opts.selection) : src;
-    const d = opts.blocks ? base : explodedCopy(base);
+    const d = opts.blocks ? explodedCopy(base, isSkewed) : explodedCopy(base);
     const out: string[] = [];
     const g = (code: number, v: string | number): void => {
         out.push(String(code).padStart(3, ' '), typeof v === 'number' ? dxfNum(v) : v);
@@ -559,7 +559,7 @@ export function writeDxf(src: Drawing, opts: DxfExportOptions = {}): DxfExportRe
                     g(2, blockName(holder, e));
                     g(10, b.x); g(20, b.y); g(30, 0);
                     g(41, e.scale);
-                    g(42, e.mirror ? -e.scale : e.scale);
+                    g(42, (e.mirror ? -e.scale : e.scale) * (e.distort?.[1] ?? 1));
                     g(43, e.scale);
                     const a = normDeg(deg(instanceAngle(holder, e)));
                     if (a !== 0) g(50, a);

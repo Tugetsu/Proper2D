@@ -94,7 +94,7 @@ const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
     ellipse: ['c', 'm', 'ratio'], ellipseArc: ['c', 'm', 'ratio', 's', 'e'], spline: ['degree', 'poles', 'knots', 'weights', 'fit'],
     text: ['p', 'text', 'font', 'fontKind', 'height', 'angle', 'spacing', 'lineSpacing', 'halign', 'valign'],
-    partRef: ['b', 'd', 'part', 'scale', 'mirror', 'overrides'],
+    partRef: ['b', 'd', 'part', 'scale', 'mirror', 'distort', 'overrides'],
     image: ['p', 'image', 'ax', 'ay', 'opacity', 'brightness', 'contrast', 'invert'],
 };
 
@@ -212,7 +212,11 @@ function readEntity(o: Obj, where: string): Entity {
             if (!isObj(ov) || !Object.values(ov).every((x) => typeof x === 'string' && x.trim() !== '')) {
                 fail(where, '"overrides" must be an object of non-empty expression strings');
             }
+            const ds = o['distort'];
+            if (ds !== undefined && !(Array.isArray(ds) && ds.length === 2 && ds.every((x) => typeof x === 'number' && Number.isFinite(x))
+                && (ds[1] as number) > 0)) fail(where, '"distort" must be [shear, height factor > 0]');
             return {
+                ...(ds !== undefined ? { distort: ds as [number, number] } : {}),
                 ...attrs, type, b: id(o, 'b', where), d: id(o, 'd', where), part: id(o, 'part', where),
                 scale: positive(o, 'scale', where), mirror: bool(o, 'mirror', where), overrides: { ...ov as Record<string, string> },
             };

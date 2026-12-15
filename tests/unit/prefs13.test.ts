@@ -94,7 +94,6 @@ describe('preferences form', () => {
         f.precision = 2;
         f.anglePrecision = 1;
         f.grid = 5;
-        f.nudge = 0.5;
         f.auto = { ...f.auto, hv: false };
         f.prefs = { ...f.prefs, snapRadius: 15, theme: { ...f.prefs.theme, background: '#ffffff' } };
         f.keys.set('Alt+L', 'li');
@@ -102,7 +101,6 @@ describe('preferences form', () => {
         const s = ed.drawing.settings;
         expect([s.precision, s.anglePrecision, s.grid]).toEqual([2, 1, 5]);
         expect(ed.snapRadiusPx).toBe(15);
-        expect(ed.nudgeSetting).toBe(0.5);
         expect(ed.solve.auto.hv).toBe(false);
         expect(ed.keys.get('Alt+L')).toBe('li');
         expect(COLORS.background).toBe('#ffffff');

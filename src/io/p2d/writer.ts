@@ -10,7 +10,8 @@ import { DEFAULT_ATTRS, ENTITY_POINT_KEYS, type Entity, type Layer } from '../..
 export const P2D_FORMAT = 'proper2d';
 // Version 2 (Phase 8): part definitions and part instances (partRef).
 // Version 3 (Phase 10): bitmaps (images table and image entities).
-export const P2D_VERSION = 5;
+// Version 6 (Phase 15): partRef "distort" (optional).
+export const P2D_VERSION = 6;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -72,6 +73,7 @@ function entityRec(e: Readonly<Entity>): Val {
         r['part'] = e.part;
         r['scale'] = e.scale;
         r['mirror'] = e.mirror;
+        if (e.distort && (fmtNumber(e.distort[0]) !== '0' || fmtNumber(e.distort[1]) !== '1')) r['distort'] = [...e.distort];
         r['overrides'] = Object.fromEntries(Object.keys(e.overrides).sort().map((k) => [k, e.overrides[k] ?? '']));
     }
     if (e.type === 'image') {

@@ -57,7 +57,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 - T Transform: M move / copy (mv), R rotate (ro), S scale (sz), F scale by factors
   (scaleby), I mirror (mi), H flip horizontal (fh), V flip vertical (fv),
   L rotate 90 counterclockwise (rot+), K rotate 90 clockwise (rot-),
-  O move and rotate (mr), 2 rotate two (r2), N nudge step (nudgestep)
+  O move and rotate (mr), 2 rotate two (r2)
 - A Align: L left (align-left), C horizontal centers (align-hcenter), R right
   (align-right), T top (align-top), M vertical centers (align-vcenter), B bottom
   (align-bottom), S to last selected on / off (alignlast), H distribute horizontally

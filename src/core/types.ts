@@ -147,6 +147,9 @@ export interface PartRefEnt extends Attrs {
     d: Id;
     scale: number;
     mirror: boolean;
+    // Proportions changed (Phase 15): [shear, height factor] applied to the part's own
+    // coordinates before mirror, scale and rotation: x' = x + shear * y, y' = height * y.
+    distort?: [number, number];
     overrides: Record<string, string>;
 }
 
@@ -339,7 +342,8 @@ export function remapEntityPoints<E extends Entity>(e: E, map: ReadonlyMap<Id, I
         case 'ellipseArc': return { ...e, c: m(e.c), m: m(e.m), s: m(e.s), e: m(e.e) };
         case 'spline': return { ...e, poles: e.poles.map(m) };
         case 'text': return { ...e, p: m(e.p) };
-        case 'partRef': return { ...e, b: m(e.b), d: m(e.d), overrides: { ...e.overrides } };
+        case 'partRef': return { ...e, b: m(e.b), d: m(e.d), overrides: { ...e.overrides },
+            ...(e.distort ? { distort: [...e.distort] as [number, number] } : {}) };
         case 'image': return { ...e, p: m(e.p), ax: { ...e.ax }, ay: { ...e.ay } };
     }
 }

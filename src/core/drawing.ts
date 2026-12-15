@@ -37,7 +37,7 @@ export type EntityPatch = Partial<Attrs> & Partial<Record<'p' | 'p1' | 'p2' | 'c
     & { degree?: number; poles?: Id[]; knots?: number[]; weights?: number[]; fit?: Pt[] | null } // Spline
     & Partial<Pick<TextEnt, 'text' | 'font' | 'fontKind' | 'height' | 'angle' | 'spacing' | 'lineSpacing' | 'halign'
         | 'valign'>> // Text
-    & Partial<Pick<PartRefEnt, 'part' | 'b' | 'd' | 'scale' | 'mirror' | 'overrides'>> // Part instance
+    & Partial<Pick<PartRefEnt, 'part' | 'b' | 'd' | 'scale' | 'mirror' | 'overrides' | 'distort'>> // Part instance
     & Partial<Pick<ImageEnt, 'image' | 'ax' | 'ay' | 'opacity' | 'brightness' | 'contrast' | 'invert'>>; // Image
 
 type Rec =

@@ -14,7 +14,6 @@ import { answerDialog, currentDialog } from '../../src/ui/dialog';
 
 const NO: Mods = { shift: false, ctrl: false, alt: false };
 const SHIFT: Mods = { shift: true, ctrl: false, alt: false };
-const CTRL: Mods = { shift: false, ctrl: true, alt: false };
 const ALT: Mods = { shift: false, ctrl: false, alt: true };
 
 let solver: Solver;
@@ -90,7 +89,7 @@ describe('groups in the selection (SPEC 5)', () => {
         expect([...ed.selection].sort()).toEqual([...sq].sort());
         click(110, 0, SHIFT);
         expect(ed.selection.size).toBe(5);
-        click(20, 10, CTRL); // Ctrl toggles the whole group off
+        click(20, 10, SHIFT); // Shift takes the whole group off again
         expect([...ed.selection]).toEqual([other]);
         click(0, 10);
         ed.runCommand('ungroup');
@@ -157,33 +156,27 @@ describe('groups in the selection (SPEC 5)', () => {
 });
 
 describe('quick modify (SPEC 6)', () => {
-    it('arrow nudge moves by the step, Shift by 10 steps; the step is a setting', async () => {
+    it('arrow nudge moves by one grid step, Shift by 10 steps (Phase 15: no nudge setting)', async () => {
         const l = line(0, 0, 10, 0);
         sel(l);
-        expect(ed.setNudgeStep(1)).toBe(true);
+        ed.drawing.transact('grid', (tx) => { tx.setSettings({ grid: 1 }); });
+        ed.view.scale = 20;
+        expect(ed.nudgeStep).toBe(1);
         ed.nudge(1, 0, false);
         await settle();
         near(ends(l)[0], { x: 1, y: 0 });
         ed.nudge(0, -1, true);
         await settle();
         near(ends(l)[0], { x: 1, y: -10 });
-        expect(ed.setNudgeStep(0.5)).toBe(true);
-        ed.nudge(-1, 0, false);
-        await settle();
-        near(ends(l)[0], { x: 0.5, y: -10 });
-        expect(ed.setNudgeStep(-1)).toBe(false);
         expect(ed.drawing.undoLabel).toBe('Nudge');
     });
 
-    it('nudge step 0 (default) follows the grid spacing, which grows with the zoom out', () => {
-        expect(ed.nudgeSetting).toBe(0);
+    it('the nudge step follows the grid spacing, which grows with the zoom out', () => {
         ed.view.scale = 5; // 5 px/mm: minor grid 2 mm
         expect(ed.nudgeStep).toBe(ed.gridSpacing());
         const near = ed.nudgeStep;
         ed.view.scale = 0.05; // House scale
         expect(ed.nudgeStep).toBeGreaterThan(near * 50);
-        ed.setNudgeStep(2);
-        expect(ed.nudgeStep).toBe(2);
     });
 
     it('F5 turns +90 (counterclockwise) and F6 -90 about the selection center; FH / FV mirror', async () => {

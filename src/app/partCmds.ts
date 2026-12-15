@@ -7,7 +7,7 @@ import { Drawing, type Tx } from '../core/drawing';
 import { evalExpr } from '../core/expr';
 import { evalParams } from '../core/params';
 import {
-    addInstance, contentData, contentFromSelection, contentOfDrawing, copyParts, ensurePartLayers, explodeInstance, instanceMatrix,
+    addInstance, contentData, contentFromSelection, contentOfDrawing, copyParts, ensurePartLayers, explodeInstance, instancePlacement,
     instancesOf, partNameProblem, partPreview, placementMatrix, uniquePartName, usedParts,
 } from '../core/parts';
 import { invert, type Affine } from '../core/transform';
@@ -210,7 +210,7 @@ export class PartCommands {
         const p = root.part(part);
         if (!p || this.edit) return false;
         const ie = inst !== null ? root.entity(inst) : undefined;
-        const m = ie?.type === 'partRef' ? instanceMatrix(root, ie) : null;
+        const m = ie?.type === 'partRef' ? instancePlacement(root, ie) : null; // Edited in its own proportions
         const v = this.ed.view;
         const data = { ...contentData(p.content), parts: root.parts().map((q) => structuredClone(q) as Part) };
         const work = new Drawing(data, { editingPart: part });

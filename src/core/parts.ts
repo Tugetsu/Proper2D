@@ -7,15 +7,16 @@ import {
     type Constraint,
     type NewConstraint,
 } from './constraints';
-import { Drawing, entityTemplate, LAYER0_NAME, type DrawingData, type Tx } from './drawing';
+import { Drawing, entityTemplate, LAYER0_NAME, type DrawingData, type Tx, type NewSeg } from './drawing';
 import { entityShape, P } from './entities';
 import { evalExpr, varsOf } from './expr';
 import { boxUnion, distToShape, shapeBox, type Box, type Shape } from './geom';
 import { insideTextBox, textLayout } from './text';
 import { evalParams, renameInExpr } from './params';
-import {
+import { arcCubics,
     apply, applyTransform, compose, invert, planTransform, rotate, scale, transformShape, translate, type Affine,
 } from './transform';
+import { TRANSFORM_EPS } from './tolerance';
 import {
     entityPointIds, type Entity, type Group, type Id, type Layer, type Param, type Part, type PartContent,
     type PartRefEnt, type Pt,
@@ -26,9 +27,15 @@ export const MAX_NESTING = 16;
 
 // ---- instance placement ----
 
-// Part coordinates -> holder coordinates: mirror (part Y axis flipped), uniform scale,
-// rotation to the direction point, translation to the base point.
+// Part coordinates -> holder coordinates: distortion (if any), mirror (part Y axis
+// flipped), uniform scale, rotation to the direction point, translation to the base point.
 export function instanceMatrix(holder: Drawing, e: Readonly<PartRefEnt>): Affine {
+    const m = instancePlacement(holder, e);
+    return e.distort ? compose(m, { a: 1, b: 0, c: e.distort[0], d: e.distort[1], e: 0, f: 0 }) : m;
+}
+
+// The same without the distortion: the part keeps its proportions.
+export function instancePlacement(holder: Drawing, e: Readonly<PartRefEnt>): Affine {
     const b = P(holder, e.b), dp = P(holder, e.d);
     const ang = Math.atan2(dp.y - b.y, dp.x - b.x);
     let m = scale(e.scale, e.mirror ? -e.scale : e.scale);
@@ -434,6 +441,7 @@ export function explodeInstance(tx: Tx, id: Id): ExplodeResult {
     }
     // Place like the instance; dimensions scale with it (an expression x k).
     const m = instanceMatrix(d, e);
+    if (e.distort) prepareDistort(tx, added);
     const plan = planTransform(d, added, m, { scaleExprs: true });
     plan.linking = [];
     const off = applyTransform(tx, m, plan, { scaleDims: true, drop: true, dropLinking: false });
@@ -441,6 +449,29 @@ export function explodeInstance(tx: Tx, id: Id): ExplodeResult {
     tx.removeEntities([id]);
     const removed = before - d.constraintCount;
     return { entities: added, params: newParams.map((p) => p.name), dropped: off.length + plan.removed.length + removed };
+}
+
+// A distorted copy: closed groups open (they are rigid) and polyline arcs become cubic
+// curves, so every shape can take the map.
+function prepareDistort(tx: Tx, ids: readonly Id[]): void {
+    const d = tx.drawing;
+    const set = new Set(ids);
+    for (const g of d.groups()) if (g.closed && d.groupEntities(g.id).some((id) => set.has(id))) tx.updateGroup(g.id, { closed: false });
+    for (const id of ids) {
+        const e = d.entity(id);
+        if (e?.type !== 'polyline' || !e.segs.some((g) => g.k === 'arc')) continue;
+        const s = entityShape(d, e);
+        if (s.k !== 'path') continue;
+        const v: Id[] = [e.v[0] ?? 0];
+        const segs: NewSeg[] = [];
+        const parts = s.parts.flatMap((p) => (p.k === 'arc' ? arcCubics(p) : [p]));
+        parts.forEach((p, i) => {
+            const end = p.k === 'seg' ? p.b : p.p3;
+            if (!(e.closed && i === parts.length - 1)) v.push(tx.addPoint(end.x, end.y));
+            segs.push(p.k === 'cubic' ? { k: 'cubic', h1: tx.addPoint(p.p1.x, p.p1.y), h2: tx.addPoint(p.p2.x, p.p2.y) } : { k: 'line' });
+        });
+        tx.updateEntity(id, { v, segs });
+    }
 }
 
 function remapPts(e: Entity, map: ReadonlyMap<Id, Id>): Entity {
@@ -561,13 +592,22 @@ export function partPreview(d: Drawing, part: Id, m: Affine, values: ReadonlyMap
     return out.map((it) => it.shape);
 }
 
+// An instance whose placement a DXF INSERT cannot hold: skewed, or with such a one inside.
+export function isSkewed(holder: Drawing, e: Readonly<Entity>, depth = 0): boolean {
+    if (e.type !== 'partRef') return false;
+    if (e.distort && Math.abs(e.distort[0]) > TRANSFORM_EPS) return true;
+    if (depth > MAX_NESTING || !holder.part(e.part)) return false;
+    const src = instanceEval(holder, e).drawing;
+    return [...src.entities()].some((x) => isSkewed(src, x, depth + 1));
+}
+
 // A copy of the drawing with every instance exploded, nested ones too (export to formats
-// without parts). The drawing itself is not changed.
-export function explodedCopy(d: Drawing): Drawing {
-    if (![...d.entities()].some((e) => e.type === 'partRef')) return d;
+// without parts), or only those `which` picks. The drawing itself is not changed.
+export function explodedCopy(d: Drawing, which: (d: Drawing, e: Readonly<Entity>) => boolean = () => true): Drawing {
+    if (![...d.entities()].some((e) => e.type === 'partRef' && which(d, e))) return d;
     const c = new Drawing(structuredClone(d.toData()));
     for (let depth = 0; depth <= MAX_NESTING; depth++) {
-        const ids = [...c.entities()].filter((e) => e.type === 'partRef').map((e) => e.id);
+        const ids = [...c.entities()].filter((e) => e.type === 'partRef' && which(c, e)).map((e) => e.id);
         if (!ids.length) break;
         c.transact('Explode for export', (tx) => { for (const id of ids) explodeInstance(tx, id); });
     }

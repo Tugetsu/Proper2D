@@ -203,8 +203,8 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     await page.locator('input[data-prop=color]').press('Enter');
     expect(await page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].map((x) => x.color)))
         .toEqual([1, 1]);
-    // Ctrl toggles off; click on empty space clears.
-    await clickWorld(page, 30, 0, { modifiers: ['Control'] });
+    // Shift on a selected object removes it; click on empty space clears.
+    await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
     await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected,/);
     await clickWorld(page, -150, -150);
     await expect(page.locator('[data-status=sel]')).toHaveText('No selection');

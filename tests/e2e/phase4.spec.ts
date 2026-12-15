@@ -118,8 +118,13 @@ test('transform bar: W with lock and an expression, X of the anchor, rotate and 
 test('keys: arrows nudge (Shift 10x), F5 / F6 turn, Ctrl+G groups, double-click edits inside, Ctrl+Shift+G', async ({ page }) => {
     const errors = await boot(page);
     await rect(page);
-    // Nudge step follows the grid by default (owner decision 2026-12-12); 1 mm here.
-    await page.evaluate(() => window.__proper2d?.editor.setNudgeStep(1));
+    // The step follows the grid (Phase 15): 1 mm here.
+    await page.evaluate(() => {
+        const ed = window.__proper2d?.editor;
+        if (!ed) return;
+        ed.view.scale = 12;
+        ed.drawing.transact('grid', (tx) => { tx.setSettings({ grid: 1 }); });
+    });
     await page.keyboard.press('ArrowRight');
     expect((await selBox(page))?.minX).toBeCloseTo(1, 9);
     await page.keyboard.press('Shift+ArrowUp');

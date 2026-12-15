@@ -23,6 +23,9 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
         const so = s as Record<string, unknown>;
         return { ...f, settings: { ...so, anglePrecision: so['precision'], unit: 'mm' } };
     },
+    // 5 -> 6 (Phase 15): part instances may have "distort" (changed proportions). Version 5
+    // files have none, so the content stays as it is.
+    5: (f) => ({ ...f }),
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.

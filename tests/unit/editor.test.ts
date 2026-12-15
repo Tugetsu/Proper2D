@@ -285,14 +285,16 @@ describe('selection', () => {
     });
     const ids = (): number[] => [...ed.drawing.entityIds()];
 
-    it('click replaces, Shift adds, Ctrl toggles, empty click clears', () => {
+    it('click replaces, Shift adds or removes, Ctrl is a plain click (Phase 15), empty click clears', () => {
         const [a, b] = ids();
         click(50, 2);
         expect([...ed.selection]).toEqual([a]);
         click(50, 48, { ...NO, shift: true });
         expect([...ed.selection]).toEqual([a, b]);
-        click(50, 1, { ...NO, ctrl: true });
+        click(50, 1, { ...NO, shift: true });
         expect([...ed.selection]).toEqual([b]);
+        click(50, 1, { ...NO, ctrl: true });
+        expect([...ed.selection]).toEqual([a]);
         click(50, 25);
         expect(ed.selection.size).toBe(0);
     });

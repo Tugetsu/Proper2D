@@ -117,7 +117,7 @@ test('insert image from a file: size from its dpi, layer "Images", drawn on the 
     // The black square (pixels 220..300 x 40..120) is dark on screen, the white paper light.
     const sq = { x: 10 + 260 / 400 * 50.8, y: 10 + (1 - 80 / 200) * 25.4 };
     await expect.poll(async () => (await pixel(page, sq.x, sq.y))[0] ?? 255).toBeLessThan(60);
-    expect((await pixel(page, 10 + 200 / 400 * 50.8, 10 + (1 - 20 / 200) * 25.4))[0]).toBeGreaterThan(200);
+    await expect.poll(async () => (await pixel(page, 10 + 200 / 400 * 50.8, 10 + (1 - 20 / 200) * 25.4))[0] ?? 0).toBeGreaterThan(200);
     await page.evaluate(() => { window.__proper2d?.editor.setSelection([]); });
     await page.screenshot({ path: SHOTS + 'phase10-image-inserted.png' });
     expect(errors).toEqual([]);

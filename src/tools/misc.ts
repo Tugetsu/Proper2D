@@ -4,6 +4,7 @@
 import { entityTemplate, type Drawing, type Tx } from '../core/drawing';
 import { dist, type Shape } from '../core/geom';
 import { entityShape } from '../core/entities';
+import { instanceItems } from '../core/parts';
 import { instanceShape } from '../core/parts';
 import { pasteDrawing } from '../core/paste';
 import { transformShape, translate } from '../core/transform';
@@ -222,12 +223,18 @@ export class PickPointTool extends Tool {
     }
 }
 
+const MAX_PREVIEW_ITEMS = 2000; // Of one part instance
+
 // Shapes of entities by id (selection highlight in previews).
 export function shapesOf(d: Drawing, ids: Iterable<Id>): Shape[] {
     const out: Shape[] = [];
     for (const id of ids) {
         const e = d.entity(id);
-        if (e) out.push(entityShape(d, e));
+        if (e?.type === 'partRef') { // Its real geometry (its box when that is a lot)
+            const items = instanceItems(d, e);
+            if (items.length > 0 && items.length <= MAX_PREVIEW_ITEMS) out.push(...items.map((it) => it.shape));
+            else out.push(entityShape(d, e));
+        } else if (e) out.push(entityShape(d, e));
     }
     return out;
 }

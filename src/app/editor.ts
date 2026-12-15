@@ -6,7 +6,7 @@ import { isGroup, nodeAt, pathLabel } from './keytree';
 import { effectiveLayer } from '../core/layers';
 import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
-import { instanceDist, instanceItems, setPartSolver } from '../core/parts';
+import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../core/parts';
 import { PartCommands, type ScreenXf } from './partCmds';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
@@ -35,15 +35,15 @@ import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
-import { IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
+import { apply, IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
 import {
     AlignRefTool, CircularArrayTool, GridArrayTool, MirrorTool, MoveRotateTool, MoveTool, RotateTool, RotateTwoTool,
     ScaleTool, type ModifyHost,
 } from '../tools/modify';
 import { ALIGN_LABEL, Transformer, type AlignMode } from './transformer';
 import {
-    anchorPoint, barTransform, dragTransform, HANDLE_HIT_PX, handleOffset, handlePos, handles, isCorner, type BarField, type BoxMode, type Handle,
-    type HandleId,
+    anchorPoint, barTransform, dragTransform, HANDLE_HIT_PX, handleOffset, handlePos, handles, isCorner, ROTATE_SNAP, type BarField,
+    type BoxMode, type Handle, type HandleId,
 } from './transformBox';
 import { ask } from '../ui/dialog';
 import {
@@ -137,6 +137,7 @@ interface BoxDrag {
 }
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
+const SHIFT_STEPS = { angle: ROTATE_SNAP, length: 0 }; // Shift while drawing or moving
 
 export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
@@ -144,7 +145,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     selection = new Set<Id>();
     editGroup: Id | null = null; // Group being edited inside (double-click); others are dimmed
     arcLineCount = 8; // Arc segments to lines: line segments per arc (session)
-    nudgeSetting = 0; // Arrow-key nudge in mm (Shift: 10x); 0 = follow the minor grid spacing (app preference)
     alignToLast = false; // Align to the last selected object instead of the selection box
     readonly xf: Transformer = new Transformer(this);
     boxMode: BoxMode = 'scale'; // Selection box handles: scale, or rotate/skew (second click)
@@ -159,6 +159,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     tool: Tool | null = null; // null = select mode
     snapMode: SnapMode = 'auto';
     restriction: Restriction = 'none';
+    keepCircles = false; // Stretching with the box keeps circles and arcs round (transform bar switch)
     snapRadiusPx = DEFAULT_SNAP_RADIUS_PX;
     prefs: AppPrefs = defaultPrefs(); // Application preferences (Phase 13)
     keys: Map<string, string> = defaultKeyMap(); // Keyboard shortcuts
@@ -715,10 +716,21 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return gridSpacing(this.view.scale, undefined, this.drawing.settings.grid, unitScale(this.drawing.settings.unit)).minor;
     }
 
-    // Effective nudge step in mm: the setting, or the minor grid spacing when it is 0 (auto),
-    // so the step grows with the zoom like the grid (owner, 2026-12-12).
-    get nudgeStep(): number {
-        return this.nudgeSetting > 0 ? this.nudgeSetting : this.gridSpacing();
+    // Arrow-key step in mm: the minor grid spacing, so it grows with the zoom like the
+    // grid (owner 2026-12-12; no setting of its own since 2026-12-15).
+    get nudgeStep(): number { return this.gridSpacing(); }
+
+    // Modifier keys held now. One meaning everywhere (owner 2026-12-15): Ctrl = no snapping,
+    // Shift = constrain (15 degree steps, proportions) or add to the selection.
+    private mods: Mods = NO_MODS;
+
+    // A modifier pressed or released without moving the mouse: the step in progress follows.
+    setMods(m: Mods): void {
+        if (m.shift === this.mods.shift && m.ctrl === this.mods.ctrl && m.alt === this.mods.alt) return;
+        this.mods = m;
+        if (!this.cursorScreen || !(this.tool || this.drag || this.xdrag)) return;
+        const r = this.toReal(this.cursorScreen);
+        this.pointerMove(r.x, r.y, m);
     }
 
     private updateSnap(): void {
@@ -728,14 +740,16 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         const base = this.tool.base() ?? this.relZero;
         const s = snap({
-            drawing: this.drawing, cursor: this.cursorWorld, mode: this.snapMode,
+            drawing: this.drawing, cursor: this.cursorWorld, mode: this.mods.ctrl ? 'free' : this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
             // Images never snap (SPEC 12); their selection box reference points do.
             snappable: (id) => this.isVisible(id) && this.drawing.entity(id)?.type !== 'image', exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
             distance: this.snapDistance,
         });
         const hasBase = this.tool.base() !== null;
-        this.snapped = { ...s, p: hasBase ? restrict(s.p, base, this.restriction, this.restrictSteps) : s.p };
+        const held = this.mods.shift; // Shift: 15 degree steps from the last point
+        this.snapped = { ...s, p: !hasBase ? s.p : held ? restrict(s.p, base, 'steps', SHIFT_STEPS)
+            : restrict(s.p, base, this.restriction, this.restrictSteps) };
         // Values typed in the on-canvas boxes override the cursor for what they lock.
         if (this.inputLocked.size && this.tool.inputs(this.snapped.p, this.relAngle()).length) {
             this.snapped = { ...this.snapped, p: this.tool.inputPoint(this.inputLocked, this.snapped.p, this.relAngle()) };
@@ -872,6 +886,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // ---- pointer input (screen coordinates, CSS px) ----
 
     pointerMove(rx: number, ry: number, mods?: Mods): void {
+        if (mods) this.mods = mods;
         const s = this.toVirtual(rx, ry);
         const sx = s.x, sy = s.y;
         if (this.panLast) {
@@ -892,6 +907,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             const bv = h ? this.boxView() : null;
             if (h && bv) {
                 this.xdrag = { h, from: this.view.toWorld(this.downAt.s), box: bv.box, center: bv.center, m: null };
+                if (this.boxMode === 'rotate' && !isCorner(h) && h !== 'center' && this.partSelected()) {
+                    this.message('Hold Alt to skew a part');
+                }
                 this.moveHandle(this.cursorWorld, mods ?? this.downAt.mods);
                 this.changed();
                 return;
@@ -901,6 +919,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 const start = this.view.toWorld(this.downAt.s);
                 this.drag = new Drag(this.drawing, this.solve, what, start);
                 this.dragSnap = this.dragSnapFor(what, start);
+                const bc = what.kind === 'entities' && this.rotCenter ? this.xf.selectionCenter() : null;
+                this.dragCenter = bc && this.rotCenter ? { rot: this.rotCenter, box: bc } : null;
             }
             else this.boxDrag = { startWorld: this.view.toWorld(this.downAt.s), endScreen: s, add: this.downAt.mods.shift };
         }
@@ -913,6 +933,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.cursorScreen = s;
             this.cursorWorld = this.view.toWorld(s);
             this.drag.move(this.dragTarget(this.cursorWorld, mods ?? this.downAt?.mods ?? NO_MODS));
+            this.followCenter();
             this.changed();
             return;
         }
@@ -934,6 +955,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     pointerDown(rx: number, ry: number, button: number, mods: Mods): void {
+        this.mods = mods;
         const s = this.toVirtual(rx, ry);
         if (this.contextMenu) {
             this.closeContextMenu(); // A press on the canvas closes the menu and does nothing else
@@ -957,6 +979,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     pickRadius(): number { return this.view.px(PICK_RADIUS_PX); }
 
     pointerUp(rx: number, ry: number, button: number, mods: Mods): void {
+        this.mods = mods;
         const s = this.toVirtual(rx, ry);
         if (this.panLast) {
             this.panLast = null;
@@ -981,8 +1004,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.xdrag = null;
             if (xd.h !== 'center' && xd.m) {
                 const label = this.boxMode === 'scale' ? 'Scale' : isCorner(xd.h) ? 'Rotate' : 'Skew';
-                // Shift+Alt keeps circles round in a stretch (owner 2026-12-13).
-                this.runTransform(xd.m, label, 0, undefined, { keepCircles: mods.shift && mods.alt });
+                this.runTransform(xd.m, label, 0, undefined, { keepCircles: this.keepCircles });
             }
             this.changed();
             return;
@@ -1047,20 +1069,20 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         // Constraint glyph or dimension label: select the constraint.
         const an = annotAt(this.annots(), s);
         if (an) {
-            if (!mods.shift && !mods.ctrl) {
+            if (!mods.shift) {
                 this.selection.clear();
                 this.selectedConstraints.clear();
             }
-            if (mods.ctrl && this.selectedConstraints.has(an.id)) this.selectedConstraints.delete(an.id);
+            if (mods.shift && this.selectedConstraints.has(an.id)) this.selectedConstraints.delete(an.id);
             else this.selectedConstraints.add(an.id);
             this.changed();
             return;
         }
-        // A node of a selected entity: select the point (Shift/Ctrl add / toggle).
+        // A node of a selected entity: select the point (Shift adds or removes).
         const node = this.nodeAt(this.cursorWorld);
         if (node) {
-            if (mods.ctrl && this.selectedPoints.has(node.id)) this.selectedPoints.delete(node.id);
-            else if (mods.shift || mods.ctrl) this.selectedPoints.add(node.id);
+            if (mods.shift && this.selectedPoints.has(node.id)) this.selectedPoints.delete(node.id);
+            else if (mods.shift) this.selectedPoints.add(node.id);
             else this.selectedPoints = new Set([node.id]);
             this.setRelZero(node.p);
             this.changed();
@@ -1068,7 +1090,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         // Select mode: the click also moves the relative zero (owner decision), snapped.
         this.setRelZero(this.snapPoint(this.cursorWorld, 'auto'));
-        if (!mods.shift && !mods.ctrl) this.selectedConstraints.clear();
+        if (!mods.shift) this.selectedConstraints.clear();
         this.clickSelect(this.cursorWorld, mods);
     }
 
@@ -1102,16 +1124,25 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         try {
             if (cancel) dr.cancel();
             else dr.finish();
+            this.followCenter();
         } catch (e) {
             this.message(e instanceof Error ? e.message : String(e), 'error');
         } finally {
             this.drag = null;
             this.dragSnap = null;
+            this.dragCenter = null;
             this.snapped = null;
         }
         this.pruneSelection();
         this.solve.refresh(this.drawing);
         this.changed();
+    }
+
+    // A moved rotation center goes with the selection (owner 2026-12-15).
+    private dragCenter: { rot: Pt; box: Pt } | null = null;
+    private followCenter(): void {
+        const dc = this.dragCenter, c = dc ? this.xf.selectionCenter() : null;
+        if (dc && c) this.rotCenter = { x: dc.rot.x + c.x - dc.box.x, y: dc.rot.y + c.y - dc.box.y };
     }
 
     // Snap a point with the current snap mode, these entities excluded (null: free mode).
@@ -1157,17 +1188,20 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     // Cursor position for the drag after snapping its anchor (Ctrl: no snapping).
+    // Shift: along 15 degree steps from the start.
     private dragTarget(w: Pt, mods: Mods): Pt {
         const ds = this.dragSnap;
+        const held = (p: Pt): Pt => (ds && mods.shift && this.drag?.what.kind !== 'radius'
+            ? restrict(p, ds.start, 'steps', SHIFT_STEPS) : p);
         if (!ds || mods.ctrl) {
             this.snapped = null;
-            return w;
+            return held(w);
         }
         const a = { x: ds.anchor.x + w.x - ds.start.x, y: ds.anchor.y + w.y - ds.start.y };
         const sn = this.snapWith(a, ds.exclude);
         this.snapped = sn;
-        if (!sn) return w;
-        return { x: ds.start.x + sn.p.x - ds.anchor.x, y: ds.start.y + sn.p.y - ds.anchor.y };
+        if (!sn) return held(w);
+        return held({ x: ds.start.x + sn.p.x - ds.anchor.x, y: ds.start.y + sn.p.y - ds.anchor.y });
     }
 
     // Snap a world point with the given mode (no tool base, no restriction).
@@ -1393,7 +1427,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const bv = id === null ? this.boxView() : null;
         const inBox = bv !== null && world.x >= bv.box.minX && world.x <= bv.box.maxX && world.y >= bv.box.minY
             && world.y <= bv.box.maxY;
-        if ((onSelection || inBox) && !mods.shift && !mods.ctrl) {
+        if ((onSelection || inBox) && !mods.shift) {
             // A second click on the selection toggles scale / rotate-skew handles (SPEC 6).
             this.syncBox();
             this.boxMode = this.boxMode === 'scale' ? 'rotate' : 'scale';
@@ -1401,13 +1435,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return;
         }
         if (id === null) {
-            if (!mods.shift && !mods.ctrl) this.selection.clear();
-        } else if (mods.ctrl) {
-            if (this.selection.has(id)) for (const u of unit) this.selection.delete(u);
+            if (!mods.shift) this.selection.clear();
+        } else if (mods.shift) { // Adds, or removes what is already selected
+            if (onSelection) for (const u of unit) this.selection.delete(u);
             else for (const u of unit) this.selection.add(u);
-        } else if (mods.shift) {
-            for (const u of unit) this.selection.delete(u); // Re-add: becomes the last selected object
-            for (const u of unit) this.selection.add(u);
         } else {
             this.selection = new Set(unit);
         }
@@ -1415,7 +1446,17 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.changed();
     }
 
-    wheel(rx: number, ry: number, deltaY: number): void {
+    // The wheel zooms at the cursor. Shift+wheel and sideways scrolling (touchpad) pan
+    // sideways; browsers report Shift+wheel as deltaX on some systems.
+    wheel(rx: number, ry: number, deltaY: number, deltaX = 0, mods: Mods = NO_MODS): void {
+        const side = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : mods.shift ? deltaY : 0;
+        if (side !== 0) {
+            this.view.panBy(-side, 0);
+            if (this.cursorScreen) this.cursorWorld = this.view.toWorld(this.cursorScreen);
+            this.updateSnap();
+            this.changed();
+            return;
+        }
         if (deltaY === 0) return;
         // A press not yet dragged keeps its drawing point too (the box starts there).
         const downWorld = this.downAt ? this.view.toWorld(this.downAt.s) : null;
@@ -1959,6 +2000,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return best;
     }
 
+    private partSelected(): boolean {
+        for (const id of this.selection) if (this.drawing.entity(id)?.type === 'partRef') return true;
+        return false;
+    }
+
     private moveHandle(w: Pt, mods: Mods): void {
         const xd = this.xdrag;
         if (!xd) return;
@@ -1973,13 +2019,20 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.rotCenter = sn ? sn.p : w;
             return;
         }
+        // Parts keep their proportions unless Alt is held (owner 2026-12-15).
+        if (this.partSelected()) {
+            xd.m = this.boxMode === 'rotate' && !isCorner(xd.h) && !mods.alt ? null
+                : dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to,
+                    this.boxMode === 'scale' ? { shift: mods.shift || !mods.alt, alt: false } : { shift: mods.shift, alt: false });
+            return;
+        }
         xd.m = dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to, mods);
     }
 
     // Preview of a handle drag.
     xdragShapes(): Shape[] {
         const m = this.xdrag?.m;
-        return m ? this.selectionShapes().map((s) => transformShape(s, m)) : [];
+        return m ? this.selectionShapes().map((s) => transformShape(s, m, this.keepCircles)) : [];
     }
 
     // Transform bar values for the anchor point (null: nothing selected).
@@ -2089,7 +2142,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message('Nothing selected', 'error');
             return;
         }
+        // The moved rotation center takes the same transform (a rotation about it keeps it).
+        const rc = this.rotCenter;
         this.pendingTransform = (list ? this.xf.copiesWith(ids, list, label) : this.xf.transform(ids, m, label, copies, opts))
+            .then((ok) => {
+                if (ok && rc && !list && copies === 0 && this.rotCenter === rc) this.rotCenter = apply(m, rc);
+                return ok;
+            })
             .finally(() => { this.solve.refresh(this.drawing); this.changed(); });
     }
 
@@ -2103,24 +2162,21 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     private quick(p: Promise<boolean>): void {
-        this.pendingTransform = p.finally(() => { this.solve.refresh(this.drawing); this.changed(); });
+        const bc = this.rotCenter ? this.xf.selectionCenter() : null;
+        const dc = this.rotCenter && bc ? { rot: this.rotCenter, box: bc } : null;
+        this.pendingTransform = p.finally(() => {
+            this.dragCenter = dc;
+            this.followCenter();
+            this.dragCenter = null;
+            this.solve.refresh(this.drawing);
+            this.changed();
+        });
     }
 
     nudge(dx: number, dy: number, big: boolean): void { this.quick(this.xf.nudge(dx, dy, big)); }
     rotateQuarter(dir: 1 | -1): void { this.quick(this.xf.quarter(dir)); }
     align(mode: AlignMode): void { this.quick(this.xf.align(mode)); }
     distribute(horizontal: boolean): void { this.quick(this.xf.distribute(horizontal)); }
-
-    setNudgeStep(v: number): boolean {
-        if (!Number.isFinite(v) || v < 0) {
-            this.message('Nudge step must be zero (follow the grid) or greater', 'error');
-            return false;
-        }
-        this.nudgeSetting = v;
-        this.message(v === 0 ? 'Nudge step follows the grid (Shift: 10x)'
-            : 'Nudge step ' + fmtNum(v, this.drawing.settings.precision) + ' mm (Shift: 10x)');
-        return true;
-    }
 
     // Drawing linetype scale (owner decision 2026-12-13). Undoable drawing setting.
     setLtscale(k: number): boolean {
@@ -2581,8 +2637,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message('One-shot snaps ' + (this.snapLock ? 'stay on until Esc' : 'give one point'));
         });
         for (const k of Object.keys(SHOT_LABEL) as ShotKind[]) add(k, 'Snap ' + SHOT_LABEL[k], () => { this.startShot(k); });
-        add('oo', 'Undo', () => { if (!this.drawing.undo()) this.message('Nothing to undo', 'error'); });
-        add('uu', 'Redo', () => { if (!this.drawing.redo()) this.message('Nothing to redo', 'error'); });
+        add('oo', 'Undo', () => {
+            if (this.drawing.undo()) this.rotCenter = null; else this.message('Nothing to undo', 'error');
+        });
+        add('uu', 'Redo', () => {
+            if (this.drawing.redo()) this.rotCenter = null; else this.message('Nothing to redo', 'error');
+        });
         add('er', 'Delete', () => { this.deleteSelection(); });
         add('cp', 'Copy', () => { this.copy(false); });
         add('ps', 'Paste', () => { this.paste(); });
@@ -2701,19 +2761,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 if (r.button === 'ok') this.align(r.value as AlignMode);
             });
         });
-        add('nudgestep', 'Nudge step', () => {
-            const steps = ['0', '0.01', '0.1', '0.5', '1', '2', '5', '10', '100', '1000'];
-            const cur = String(this.nudgeSetting);
-            if (!steps.includes(cur)) steps.push(cur);
-            void ask({ title: 'Nudge step', text: 'Arrow keys move the selection by this step; Shift+arrow by 10 steps.'
-                + ' Auto follows the grid spacing, which changes with the zoom.',
-                field: { label: 'Step (mm)', value: cur,
-                    options: steps.map((v) => ({ id: v, label: v === '0' ? 'Auto (grid)' : v + ' mm' })) },
-                buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' }).then((r) => {
-                if (r.button === 'ok') this.setNudgeStep(Number(r.value));
-                this.changed();
-            });
-        });
         add('ltscale', 'Linetype scale', () => {
             const vals = ['0.1', '0.25', '0.5', '1', '2', '5', '10', '25', '100'];
             const cur = String(this.drawing.settings.ltscale);
@@ -2760,8 +2807,29 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- cursor readout (SPEC 3.1) ----
 
+    // While a box handle is dragged: the angle, size or skew as it will be.
+    private boxReadout(): string[] {
+        const xd = this.xdrag, s = this.drawing.settings;
+        if (!xd || xd.h === 'center' || !xd.m) return [];
+        const m = xd.m, deg = (a: number): string => fmtNum(a * 180 / Math.PI, s.anglePrecision) + '\u00B0';
+        const L = (v: number): string => fmtNum(v / unitScale(s.unit), s.precision);
+        if (this.boxMode === 'scale') {
+            const w = xd.box.maxX - xd.box.minX, h = xd.box.maxY - xd.box.minY;
+            return ['W: ' + L(Math.abs(w * m.a)), 'H: ' + L(Math.abs(h * m.d)),
+                'Scale: ' + fmtNum(m.a, 3) + (Math.abs(m.a - m.d) > 1e-9 ? ' x ' + fmtNum(m.d, 3) : '')];
+        }
+        if (!isCorner(xd.h)) return ['Skew: ' + deg(Math.atan(m.c !== 0 ? m.c : m.b))];
+        const turn = Math.atan2(m.b, m.a);
+        const id = this.selection.size === 1 ? [...this.selection][0] : undefined;
+        const e = id !== undefined ? this.drawing.entity(id) : undefined;
+        if (e?.type !== 'partRef') return ['Angle: ' + deg(turn)];
+        const a = instanceAngle(this.drawing, e) + turn;
+        return ['Angle: ' + deg(Math.atan2(Math.sin(a), Math.cos(a))), 'Turned: ' + deg(turn)];
+    }
+
     readoutLines(): string[] {
         if (!this.readoutOn) return [];
+        if (this.xdrag) return this.boxReadout();
         const prec = this.drawing.settings.precision;
         if (this.tool) {
             // The value boxes show length / angle etc. themselves (Phase 11): no repeat here.

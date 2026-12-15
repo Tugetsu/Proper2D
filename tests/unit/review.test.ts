@@ -147,12 +147,6 @@ describe('decimals and dock panels', () => {
         loadLayout(ed2b, store);
         expect(ed2b.solve.auto.hv).toBe(false);
         expect(ed2b.showGlyphs).toBe(false);
-        expect(ed2b.nudgeSetting).toBe(0);
-        ed.setNudgeStep(100); // Application preference (owner, 2026-12-12)
-        ed.changed();
-        const ed2c = new Editor();
-        loadLayout(ed2c, store);
-        expect(ed2c.nudgeSetting).toBe(100);
         mem.set(LAYOUT_KEY, '{broken');
         const ed3 = new Editor();
         loadLayout(ed3, store);

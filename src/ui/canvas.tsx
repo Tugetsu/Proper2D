@@ -292,7 +292,15 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         const wheel = (e: WheelEvent): void => {
             e.preventDefault();
             const p = local(e);
-            ed.wheel(p.x, p.y, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY);
+            const k = e.deltaMode === 1 ? 33 : 1;
+            ed.wheel(p.x, p.y, e.deltaY * k, e.deltaX * k, mods(e));
+        };
+        // Middle double-click: zoom extents (there is no dblclick event for that button).
+        const mouse = (e: MouseEvent): void => {
+            if (e.button === 1 && e.detail === 2) {
+                ed.runCommand('za');
+                ed.changed();
+            }
         };
         const ctxmenu = (e: Event): void => { e.preventDefault(); };
         const dbl = (e: MouseEvent): void => {
@@ -300,6 +308,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             ed.doubleClick(p.x, p.y, mods(e));
         };
         cv.addEventListener('dblclick', dbl);
+        cv.addEventListener('mousedown', mouse);
         cv.addEventListener('pointerdown', down);
         cv.addEventListener('pointermove', move);
         cv.addEventListener('pointerup', up);
@@ -318,6 +327,7 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             cv.removeEventListener('wheel', wheel);
             cv.removeEventListener('contextmenu', ctxmenu);
             cv.removeEventListener('dblclick', dbl);
+            cv.removeEventListener('mousedown', mouse);
         };
     }, [ed]);
 

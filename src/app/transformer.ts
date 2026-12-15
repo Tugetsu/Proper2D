@@ -118,7 +118,7 @@ export class Transformer {
             const r = await ask({ title: 'Constraints', text: q.drop + ' ' + what + (q.drop > 1 ? 's' : '')
                 + ' cannot follow this transform (' + [...off, ...plan.removed].map((id) => this.name(id)).join(', ')
                 + ').' + (off.length ? ' Disabled ones stay in the Constraints panel, where you can enable or delete them.' : '')
-                + removed + ' Hold Shift+Alt while stretching to keep circles round.',
+                + removed + ' "Keep circles round" in the transform bar keeps circles round when stretching.',
             buttons: [{ id: 'ok', label: 'Drop ' + q.drop + ' ' + what + (q.drop > 1 ? 's' : '') },
                 { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
             if (r.button !== 'ok') return this.cancelled();

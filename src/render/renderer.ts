@@ -17,7 +17,7 @@ import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
 import { View as ViewCls, type View } from './view';
 import type { Drawing } from '../core/drawing';
-import { instanceBox, instanceItems, instanceMatrix, type InstItem } from '../core/parts';
+import { instanceBox, instanceItems, instancePlacement, type InstItem } from '../core/parts';
 import { compose, invert, type Affine } from '../core/transform';
 import type { Entity, ImageEnt, Layer, PartRefEnt } from '../core/types';
 import { imageCorners } from '../core/image';
@@ -422,7 +422,8 @@ const groupCache = new WeakMap<readonly InstItem[], InstGroup[]>();
 function instGroups(d: Drawing, e: Readonly<PartRefEnt>, items: readonly InstItem[]): InstGroup[] {
     const hit = groupCache.get(items);
     if (hit) return hit;
-    const inv = invert(instanceMatrix(d, e));
+    // Distortion stays in the paths, so line widths are even.
+    const inv = invert(instancePlacement(d, e));
     const map = new Map<string, InstGroup>();
     for (const it of items) {
         const lp = localPath(it.src, it.ent);
@@ -453,7 +454,7 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
     const a = v.toWorld({ x: 0, y: 0 }), b = v.toWorld({ x: v.width, y: v.height });
     if (box.minX > Math.max(a.x, b.x) || box.maxX < Math.min(a.x, b.x) || box.minY > Math.max(a.y, b.y)
         || box.maxY < Math.min(a.y, b.y)) return;
-    const m0 = instanceMatrix(d, e);
+    const m0 = instancePlacement(d, e);
     const im = itemMatrix(v, m0, 1);
     ctx.setTransform(base);
     ctx.transform(im.a ?? 1, im.b ?? 0, im.c ?? 0, im.d ?? 1, im.e ?? 0, im.f ?? 0);

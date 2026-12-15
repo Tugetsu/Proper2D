@@ -102,7 +102,7 @@ the Bezier pen; text with outline or single-line (engraving) fonts.
   again for rotate (corners) and skew (sides) handles. Shift keeps the aspect ratio or
   snaps the angle to 15 degrees; Alt works about the center; Ctrl turns snapping off.
 - Type values in the transform bar (expressions allowed).
-- Arrow keys nudge by the nudge step (Shift: 10 times).
+- Arrow keys move the selection by one grid step (Shift: 10 steps).
 - F5 / F6 rotate by 90 degrees; the Modify menu has move / copy, rotate, scale, mirror,
   flip, align and more.
 - Arrange: align, distribute, grid array and circular array.
@@ -203,8 +203,8 @@ shortcuts open one dialog with three tabs. OK applies, Cancel or Esc closes with
 changes.
 
 **Application** (kept by the program, for every drawing): snap radius, join tolerance,
-nudge step, auto-constraints, autosave interval (or off), where inserted images go,
-icon size, the canvas colors (background, grid, selection, highlight, preview, snap
+auto-constraints, autosave interval (or off), where inserted images go,
+interface size (text, buttons and icons), icon size, the canvas colors (background, grid, selection, highlight, preview, snap
 marker; Default colors goes back), and the default DXF, SVG, PDF and PNG export options.
 On a light background, white entities are drawn black.
 
@@ -235,11 +235,17 @@ keys and Ctrl+V are fixed and listed at the bottom.
 | Ctrl+G, Ctrl+Shift+G | Group, ungroup |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, open, save, save as |
 | Ctrl+W, Ctrl+Q | Close the drawing, quit (desktop app) |
+| Alt+N, Alt+W | New, close; also in a browser tab, which keeps Ctrl+N and Ctrl+W for itself |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Zoom in, zoom out, zoom extents |
 | F5, F6 | Rotate the selection 90 degrees counterclockwise, clockwise |
 | F8 | Cursor readout on / off |
-| Arrows (Shift) | Nudge (10 times the step) |
+| Arrows (Shift) | Move the selection by one grid step (10 steps) |
 | Space + drag, middle drag | Pan |
-| Wheel | Zoom at the cursor |
+| Middle double-click | Zoom extents |
+| Wheel | Zoom at the cursor (Shift, or sideways on a touchpad: pan sideways) |
+| Ctrl held | No snapping, whatever you draw, drag, scale or rotate |
+| Shift held | Click or box: add to the selection (a click on a selected object removes it). Drawing, moving, rotating: steps of 15 degrees. Scaling: keep the proportions |
+| Alt held | Selection box: about the center. Parts: change the proportions or skew |
 
 All of these except Esc, Enter, the arrows, Space and Ctrl+V can be changed in Edit >
 Keyboard shortcuts. The key tree letters (see 1a) are fixed; in the key panel Backspace

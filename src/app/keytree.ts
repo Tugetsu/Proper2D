@@ -121,7 +121,6 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'K', label: 'Rotate 90 clockwise', cmd: 'rot-' },
             { key: 'O', label: 'Move and rotate', cmd: 'mr' },
             { key: '2', label: 'Rotate two', cmd: 'r2' },
-            { key: 'N', label: 'Nudge step', cmd: 'nudgestep' },
         ] },
         { key: 'A', label: 'Align', items: [
             { key: 'L', label: 'Left', cmd: 'align-left' },

@@ -77,7 +77,9 @@ export function App({ ed, actions, solver }: Props) {
     // Icon size (application preferences, Phase 13).
     useEffect(() => {
         document.documentElement.style.setProperty('--icon-size', String(ed.prefs.iconSize) + 'px');
-    }, [ed.prefs.iconSize]);
+        // Interface size (owner 2026-12-15): every size in style.css is multiplied by --ui.
+        document.documentElement.style.setProperty('--ui', String(ed.prefs.uiScale / 100));
+    }, [ed.prefs.iconSize, ed.prefs.uiScale]);
 
     const run = useCallback((id: string) => {
         if (!ed.runCommand(id)) ed.message('Unknown command "' + id + '"', 'error');
@@ -85,7 +87,14 @@ export function App({ ed, actions, solver }: Props) {
     }, [ed]);
 
     useEffect(() => {
+        const modKeys = (e: KeyboardEvent): void => {
+            ed.setMods({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
+        };
+        const noMods = (): void => { ed.setMods({ shift: false, ctrl: false, alt: false }); };
         const down = (e: KeyboardEvent): void => {
+            modKeys(e);
+            // Alt is a modifier here: on its own it must not move the focus to the browser menu.
+            if (e.key === 'Alt') e.preventDefault();
             if (dialogOpen() || ed.prefsTab !== null) return;
             const ctrl = e.ctrlKey || e.metaKey;
             const k = e.key.toLowerCase();
@@ -106,6 +115,13 @@ export function App({ ed, actions, solver }: Props) {
                     run(id);
                     return;
                 }
+            }
+            // F5 / F6 never reload the page or leave the drawing, also with nothing selected.
+            if (combo === 'F5' || combo === 'F6') {
+                e.preventDefault();
+                if (!ed.tool && ed.selection.size === 0) ed.message('Select something to rotate first');
+                ed.changed();
+                return;
             }
             // Desktop: the webview's reload, print, find and zoom keys are off.
             if (isDesktop() && blockedDesktopKey(e)) {
@@ -170,6 +186,8 @@ export function App({ ed, actions, solver }: Props) {
             }
         };
         const up = (e: KeyboardEvent): void => {
+            modKeys(e);
+            if (e.key === 'Alt') e.preventDefault();
             if (e.key === ' ') ed.setSpace(false);
         };
         const paste = (e: ClipboardEvent): void => {
@@ -188,11 +206,13 @@ export function App({ ed, actions, solver }: Props) {
         };
         window.addEventListener('keydown', down);
         window.addEventListener('keyup', up);
+        window.addEventListener('blur', noMods);
         window.addEventListener('beforeunload', unload);
         window.addEventListener('paste', paste);
         return () => {
             window.removeEventListener('paste', paste);
             window.removeEventListener('keydown', down);
+            window.removeEventListener('blur', noMods);
             window.removeEventListener('keyup', up);
             window.removeEventListener('beforeunload', unload);
         };

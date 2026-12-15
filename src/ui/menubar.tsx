@@ -61,7 +61,7 @@ export function MenuBar({ ed, onCommand }: { ed: Editor; onCommand: (id: string)
 // else the command code.
 const BINDABLE = new Set(DEFAULT_KEYS.map(([, c]) => c));
 function menuKey(ed: Editor, it: MenuItem): string {
-    const bound = it.cmd ? comboFor(ed.keys, it.cmd) : null;
+    const bound = it.cmd ? comboFor(ed.keys, it.cmd, document.body.dataset['desktop'] !== '1') : null;
     if (bound) return bound;
     if (it.key && !(it.cmd && BINDABLE.has(it.cmd))) return it.key;
     // Otherwise the canvas keys of the key tree (Phase 14), e.g. "M T R".

@@ -205,7 +205,6 @@ export const MENUS: Menu[] = [
         { label: 'Rotate 90 clockwise', cmd: 'rot-', key: 'F6', phase: 4 },
         { label: 'Move and rotate', cmd: 'mr', phase: 4 }, { label: 'Rotate two', cmd: 'r2', phase: 4 },
         { label: 'Align reference points', cmd: 'ae', phase: 4 }, { label: 'Align...', cmd: 'ma', phase: 4 },
-        { label: 'Nudge step...', cmd: 'nudgestep', phase: 4 },
         'sep',
         { label: 'Trim', cmd: 'rm', phase: 6 }, { label: 'Trim both', cmd: 'tm', phase: 6 },
         { label: 'Lengthen / shorten', cmd: 'le', phase: 6 }, { label: 'Auto trim (fence)', cmd: 'ax', phase: 6 },

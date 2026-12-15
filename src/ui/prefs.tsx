@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
-import { comboOf, defaultKeyMap, FIXED_KEYS, reservedCombo } from '../app/keymap';
+import { BROWSER_KEPT, comboOf, defaultKeyMap, FIXED_KEYS, reservedCombo } from '../app/keymap';
 import { applyPrefsForm, formProblem, prefsForm, unitPlan, type PrefsForm, type PrefsTab } from '../app/prefsCmds';
 import {
-    AUTOSAVE_CHOICES, DEFAULT_THEME, ICON_SIZES, PNG_RES, THEME_KEYS, THEME_LABELS, type AppPrefs, type ExportDefaults,
+    AUTOSAVE_CHOICES, DEFAULT_THEME, ICON_SIZES, UI_SCALES, PNG_RES, THEME_KEYS, THEME_LABELS, type AppPrefs, type ExportDefaults,
 } from '../app/prefs';
 import { PRECISION_MAX, PRECISION_MIN, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX } from '../core/tolerance';
 import type { DisplayUnit } from '../core/types';
@@ -66,7 +66,6 @@ function AppTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => void
             <Choice label="Snap radius" testid="snapRadius" value={p.snapRadius}
                 options={opts(range(SNAP_RADIUS_MIN_PX, SNAP_RADIUS_MAX_PX), (v) => v + ' px')} onSet={(v) => { setP({ snapRadius: v }); }} />
             <Num label="Join tolerance (mm)" testid="joinTol" value={p.joinTol} onSet={(v) => { setP({ joinTol: v }); }} />
-            <Num label="Nudge step (mm, 0 = grid)" testid="nudge" value={f.nudge} onSet={(v) => { set({ nudge: v }); }} />
             <div class="pref-head">Auto-constraints while drawing</div>
             {(Object.keys(AUTO_LABELS) as (keyof typeof AUTO_LABELS)[]).map((k) => (
                 <label key={k} class="dlg-field pref-check">
@@ -82,6 +81,8 @@ function AppTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => void
                 options={[{ id: 'current', label: 'Current layer' }, { id: 'images', label: 'Layer "Images"' }]}
                 onSet={(v) => { setP({ imageLayer: v }); }} />
             <div class="pref-head">Appearance</div>
+            <Choice label="Interface size" testid="uiScale" value={p.uiScale} options={opts(UI_SCALES, (v) => v + ' %')}
+                onSet={(v) => { setP({ uiScale: v }); }} />
             <Choice label="Icon size" testid="iconSize" value={p.iconSize} options={opts(ICON_SIZES, (v) => v + ' px')}
                 onSet={(v) => { setP({ iconSize: v }); }} />
             {THEME_KEYS.map((k) => (
@@ -139,6 +140,8 @@ function DrawingTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => 
         </div>
     );
 }
+
+const isDesktop = (): boolean => document.body.dataset['desktop'] === '1';
 
 function KeysTab({ ed, f, set }: { ed: Editor; f: PrefsForm; set: (p: Partial<PrefsForm>) => void }) {
     const [filter, setFilter] = useState('');
@@ -212,6 +215,8 @@ function KeysTab({ ed, f, set }: { ed: Editor; f: PrefsForm; set: (p: Partial<Pr
                 </tbody>
             </table>
             <div class="pref-head">Fixed keys</div>
+            {!isDesktop() && <div class="pref-note">In a browser tab the browser itself keeps {BROWSER_KEPT.join(', ')}: use Alt+N (new)
+                and Alt+W (close) there.</div>}
             {FIXED_KEYS.map(([k, what]) => <div key={k} class="pref-note">{k}: {what}</div>)}
         </div>
     );
