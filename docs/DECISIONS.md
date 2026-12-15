@@ -757,6 +757,23 @@ Append-only. Format: date - question - decision - reason.
   unsigned installers as before. Unsaved changes are asked about before the restart -
   Claude, Phase 14.
 
+### Phase 15 (owner test notes on 0.1.0, answers 2026-12-15)
+
+- 2026-12-15 - Aim: the user interface is logical, one meaning per key, modifier and
+  gesture everywhere - owner.
+- 2026-12-15 - Ctrl = snapping off everywhere; Ctrl+click no longer toggles the selection
+  (Shift does the same job) - owner.
+- 2026-12-15 - Part selection box: a plain drag scales evenly; Alt held changes the
+  proportions (non-uniform scale / skew) - owner.
+- 2026-12-15 - Double-click edits. Lines, arcs and circles: select the connected chain
+  and show its vertices to drag. Polylines, curves, shapes: vertices to drag. Part: part
+  editing. Text: a text dialog (text, font, height, alignment) - owner.
+- 2026-12-15 - Trim, extend and intersect (as Alibre) are the trim tools. Trim both,
+  lengthen / shorten, auto trim (fence), split at intersections and break out are hidden
+  (code kept) until the owner decides whether they are needed - owner.
+- 2026-12-15 - Offset: dialog with ghost preview, other side, gap type and "pick distance
+  from the drawing"; offset through point dropped for now - owner.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

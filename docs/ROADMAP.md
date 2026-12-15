@@ -316,22 +316,100 @@ Grouping: `docs/KEYTREE.md` (approved by the owner 2026-12-14).
 ## Phase 15 - Owner test notes on 0.1.0 (collecting, 2026-12-14)
 
 The owner is still testing 0.1.0 and adds notes here; the phase is planned (tests,
-order) when the owner says the list is complete. Open choices are in QUESTIONS.md.
+order) when the owner says the list is complete. The owner's choices are in
+DECISIONS.md (Phase 15).
+Aim (owner 2026-12-15): the user interface is logical - one meaning per key, modifier
+and gesture everywhere, in the browser and the desktop app alike.
+
+### Modifiers, keys and zoom
+
+- [ ] Ctrl = snapping off, everywhere: while drawing (now ignored by the drawing tools),
+      dragging nodes, moving, scaling or rotating with the selection box. Ctrl+click no
+      longer toggles the selection (Shift does the same job; owner 2026-12-15)
+- [ ] Ctrl+drag on empty space no longer has its own meaning (now a box selection that
+      replaces the selection, unlike Ctrl+click)
+- [ ] Shift: add to the selection on clicks, double-clicks and box selection; constrain
+      while dragging or drawing (keep proportions, 15 degree steps, horizontal /
+      vertical). Now Shift does nothing while drawing
+- [ ] Alt: about the center, or distort (parts: see below); replace the Shift+Alt "keep
+      circles round" combination with something discoverable
+- [ ] Zoom keys in both versions: Ctrl+plus, Ctrl+minus, Ctrl+0 zoom the drawing (in, out,
+      extents). Now the desktop app blocks them and the browser zooms the whole page
+- [ ] Middle-button double-click = zoom extents (middle drag already pans)
+- [ ] Wheel: decide Shift+wheel and touchpad sideways scrolling (now both zoom / are ignored)
+- [ ] F5 / F6: the same key must not rotate with a selection and reload the page without
+      one (browser); pick keys that work the same in both versions
+- [ ] Ctrl+W / Ctrl+N (close, new) cannot work in a browser tab (the browser keeps them):
+      give the web version keys that work, or say so in the shortcut list
+- [ ] Esc in the tool options dialog steps back like Esc on the canvas (now it leaves
+      the whole tool at once)
+- [ ] Edit > Keyboard shortcuts: fixed-key list up to date (Space no longer does pending
+      keys; Backspace goes up in the key tree)
+
+### Selection box
+
+- [ ] Bug: in rotate mode, moving the selection box leaves the rotation center behind;
+      the center moves with the box
+- [ ] Selection box of an inserted part: a plain drag scales evenly; with Alt held the
+      handles change the proportions (non-uniform scale / skew). Now the part only
+      scales evenly although skew handles are shown. Needs a .p2d format change if an
+      instance stores only one scale (version bump and migration)
+- [ ] Rotating a part (or any selection) with the box: the angle in the value box next
+      to the cursor follows the rotation live
+
+### Click, double-click and editing
+
+- [ ] One rule for all objects: a click selects (not editable), a second click switches
+      the box to rotate mode, a double-click edits: polylines, curves and shapes show
+      their vertices to drag; lines, arcs and circles select the connected chain and show
+      its vertices to drag; a part opens part editing; text opens the text dialog
+- [ ] Text dialog: text, font, height and alignment, live preview, OK / Cancel
+- [ ] Editing inside a closed group or a part is obvious: a different background (for
+      example very dark blue instead of black) and a clear way out
+- [ ] Editing a part: an "Exit part editing" button in the Library pane
+- [ ] Deleting a part from the library is obvious (the owner could not find how)
+
+### Right-click menu and key panel
+
+- [ ] Right-click menu like Altium: submenus (Draw > Arc > Center) with the key tree
+      letter underlined in each entry, so the menu teaches the letters; a letter picks
+      the entry
+- [ ] The key panel opens next to the cursor (now in the lower left corner), and each
+      level opens next to the cursor in the same way
+
+### Drawing feedback
 
 - [ ] Line by values: a length and angle typed in the value boxes add their
       constraints (distance, angle) also when the value is confirmed with Enter; now
       they are added only when the box is left with Tab
-- [ ] Ctrl held turns snapping off (free point) while drawing and while moving,
-      scaling or rotating with the selection box; now Ctrl did not free the line's
-      points
-- [ ] Selection box of an inserted part: the side handles can also change the
-      proportions (non-uniform scale / skew); now the part only scales evenly. Which is
-      the default and which modifier (Alt or Shift) switches: see QUESTIONS.md
-- [ ] Rotating a part (or any selection) with the box: the angle in the value box next
-      to the cursor follows the rotation live
-- [ ] Editing a part: an "Exit part editing" button in the Library pane, so leaving the
-      part is obvious
-- [ ] Deleting a part from the library is obvious (the owner could not find how)
+- [ ] Line and polyline drawing shows the length and the angle next to the segment (as
+      Alibre); when the angle is measured from the X axis, an arc from the X axis shows
+      it
+
+### Trim, extend, intersect (as Alibre)
+
+- [ ] Three tools are enough: trim, extend and intersect. Trim both, lengthen / shorten,
+      auto trim (fence), split at intersections and break out are hidden from the menus,
+      palette and key tree (code kept) until the owner decides whether they are needed
+- [ ] Trim: the piece of the entity under the cursor between its crossings is
+      highlighted; a click deletes that piece
+- [ ] Extend: the entity under the cursor shows, dashed, where it would extend to the next
+      entity; the end nearer the cursor extends (it switches when the cursor passes the
+      midpoint). Lines, arcs and circles; curves (polylines, splines) too if not too hard
+- [ ] Intersect: pick two entities; both are extended (or trimmed) to their
+      intersection
+
+### Offset (as Alibre)
+
+- [ ] Offset dialog: list of the picked entities, distance, "Other side", gap type (how
+      corners where offset pieces meet are joined, e.g. round); the result shows as a
+      ghost until OK
+- [ ] "Pick distance from the drawing" in the dialog: pick a point, its distance becomes
+      the offset (instead of a separate through-point tool)
+- [ ] Offset through point is dropped for now (owner 2026-12-15)
+
+### Library and files
+
 - [ ] File menu lists the last four files directly (now only File > Recent files...
       opens a dialog)
 
