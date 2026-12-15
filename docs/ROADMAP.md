@@ -502,17 +502,52 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 
 ### Images and locking
 
-- [ ] Double-click an image: a dialog with its transparency. Now a double-click does
+- [ ] Double-click an image, locked or not: it is selected and a dialog opens with its
+      properties: transparency and a Locked switch. Now a double-click does
       nothing for an image; Opacity % is only in the Properties panel, and a locked image
       cannot be selected to get there
 - [ ] Any object can be locked and unlocked, and a small lock symbol marks a locked one.
       Now only Image > Set up manual tracing locks (it fades the image to 50 % and locks
       it), and Unlock images leaves it faded. The file format already has the lock for
       every object
-- [ ] A double-click on a locked object unlocks it. With objects on top of each other a
+- [ ] A double-click on any other locked object unlocks it at once. With objects on top of each other a
       double-click always edits the one that is not locked
 
+### Moving connected objects
+
+- [ ] Moving an object never changes its shape: circles, arcs and ellipses keep their size
+      (ellipses also both radii and the angle), for the moved object and for the ones
+      connected to it. A line between them follows by turning and changing its length.
+      Now the solver may change sizes to keep the constraints. Tried 2026-12-15 with the
+      owner's drawing (a line tangent to two circles or ellipses, one of them moved by
+      about 13 units): circles went from r 11.03 to 8.39 and from 20.03 to 19.60; with
+      ellipses the other one shrank from 20.0 x 15.0 to 19.5 x 14.7. The arrow keys do the
+      same (r 11.03 to 9.01, ellipse b 9.0 to 9.9), and dragging both ellipses and the
+      line together changes them a little (20.005 to 20.020). With radius dimensions on
+      both circles the same drag keeps both sizes, so the solver can do this
+- [ ] The same for every way of moving: drag, arrow keys, the Move tool and the X, Y boxes
+- [ ] When the move is not possible without changing a size, the object stops at the last
+      possible place and the message line tells why
+
+### Tab expands the selection
+
+- [ ] With objects selected and the focus not in a field, Tab goes round three steps, as in
+      Altium: (1) also everything connected to the selection, (2) also what crosses it,
+      (3) back to the original selection. A step that adds nothing is skipped. The
+      message line tells the step and the number of objects. Now Tab on the canvas moves
+      the focus to the first button or panel of the window
+- [ ] Connected: ends that meet, an end that lies on another object (the tangent line of
+      the owner's circles). All object types. Now Select connected (TC) and the double-click
+      know only lines, arcs and points: in the owner's circle drawing it finds nothing,
+      and polylines are never included
+- [ ] Nothing selected and no focus: Tab does nothing. In a field of a panel, the value
+      boxes or a dialog Tab moves to the next field, as now. A click on the canvas already
+      takes the focus out of a panel
+
 ### Tracing with the polyline
+
+- [ ] Drawing that starts at the open end of a polyline continues that polyline (one
+      object). Now it makes a new one that is joined to it
 
 - [ ] Round line ends and corners on the canvas. Now they are cut straight there, but round
       in the PNG and SVG exports

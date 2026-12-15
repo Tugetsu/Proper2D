@@ -4,9 +4,9 @@ Answers move to DECISIONS.md.
 
 ## Phase 16 (owner test notes 2026-12-15)
 
-1. Double-click on a locked image: unlock it at once, or open the image dialog, where
-   "Locked" is a switch beside the transparency? Suggestion: the dialog, so that a
-   double-click beside the traced lines does not unlock the image by accident. Other
-   locked objects unlock at once.
-2. Drawing that starts at the open end of a polyline: continue that polyline (one object)
-   or make a new one that is joined to it (as now)? Suggestion: continue it.
+1. Second Tab (objects that cross the selection): only the ones that cross it, or also
+   everything connected to those? Suggestion: also the connected ones, so a crossing
+   outline is never half selected.
+2. A double-click on a line or circle now selects everything connected to it and shows the
+   vertices of all. When Tab does the expanding, should a double-click edit only the
+   object under the cursor? Suggestion: yes, one meaning for each.

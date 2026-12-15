@@ -825,6 +825,14 @@ Append-only. Format: date - question - decision - reason.
   orthogonal lines are hidden (code kept); the bisector stays - owner.
 - 2026-12-15 - Tool options move from the top bar next to the cursor or to a dialog. The
   X, Y, W, H, Angle bar of the selection stays for now - owner.
+- 2026-12-15 - A double-click on an image, also a locked one, selects it and opens its
+  properties dialog, where it is locked and unlocked - owner.
+- 2026-12-15 - Drawing that starts at the open end of a polyline continues it - owner.
+- 2026-12-15 - Moving an object does not change the shape of any object - owner. Read as:
+  sizes of circles, arcs and ellipses hold; connecting lines turn and change length.
+- 2026-12-15 - Tab with a selection: connected objects, then crossing ones, then back to
+  the original selection. No selection and no focus: nothing. In a field Tab moves to the
+  next field - owner.
 
 ## To verify before use
 
