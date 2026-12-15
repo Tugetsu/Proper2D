@@ -93,7 +93,7 @@ jobs:
             - name: latest.json for the updater (signed builds only)
               shell: bash
               run: |
-                  if ls installers/*.sig >/dev/null 2>&1; then
+                  if [ -n "$(find installers -name "*.sig")" ]; then # They are in subfolders (nsis, appimage)
                       node scripts/updater-json.mjs installers "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > latest.json
                       mv latest.json installers/
                   fi
