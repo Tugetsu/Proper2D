@@ -2,8 +2,6 @@
 
 Answers move to DECISIONS.md.
 
-(none open)
-
 ## Phase 16 (owner test notes 2026-12-15, to go through when the list is complete)
 
 1. Input bar: where do messages and the step instruction go? Suggestion: one line in the
