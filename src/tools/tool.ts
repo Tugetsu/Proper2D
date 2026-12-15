@@ -2,6 +2,7 @@
 // values and option changes from the editor, show a preview and change the drawing only
 // through transactions. No DOM.
 
+import type { Typed } from './typed';
 import type { Drawing } from '../core/drawing';
 import { angleTo, dist, polar, type Shape } from '../core/geom';
 import type { Id, Pt } from '../core/types';
@@ -13,6 +14,8 @@ export interface ToolHost {
     message(text: string, level?: 'info' | 'error'): void;
     // Leave the tool (back to the select tool).
     exitTool(): void;
+    // Values typed in the value boxes for the point being given (tools/typed.ts).
+    typed?(): Typed | null;
     readonly selection: ReadonlySet<Id>;
     setSelection(ids: Iterable<Id>): void;
     evalExpr(src: string): number;

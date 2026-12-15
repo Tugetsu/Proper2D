@@ -829,6 +829,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.beginPath();
         for (const s of tool.preview()) tracePath(ctx, v, s);
         ctx.stroke();
+        drawSegmentGuide(ctx, ed);
         const z = v.toScreen(ed.relZero);
         ctx.strokeStyle = COLORS.relZero;
         ctx.beginPath();
@@ -856,6 +857,42 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.fill();
         ctx.stroke();
     }
+}
+
+// Radius of the angle arc next to the segment being drawn (the value boxes use it too).
+export const guideRadius = (len: number): number => Math.max(24, Math.min(GUIDE_R_PX, len * 0.6));
+const GUIDE_R_PX = 56;
+
+// Length and angle of the segment being drawn: a dimension line beside it, and an arc
+// from the X axis (or from the previous segment going on) to it.
+function drawSegmentGuide(ctx: CanvasRenderingContext2D, ed: Editor): void {
+    const g = ed.drawGuide();
+    if (!g) return;
+    const v = ed.view, a = v.toScreen(g.a), b = v.toScreen(g.b);
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 8) return;
+    const r = guideRadius(L), from = -g.from, to = -(g.from + g.sweep); // Screen Y is flipped
+    const nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L, s = ny > 0 || (ny === 0 && nx > 0) ? -1 : 1, o = 10 * s;
+    ctx.strokeStyle = COLORS.overlay;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(a.x + (r + 16) * Math.cos(from), a.y + (r + 16) * Math.sin(from));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, r, from, to, true);
+    ctx.stroke();
+    ctx.beginPath(); // Dimension line of the length
+    ctx.moveTo(a.x + nx * (o + 4 * s), a.y + ny * (o + 4 * s));
+    ctx.lineTo(a.x, a.y);
+    ctx.moveTo(b.x + nx * (o + 4 * s), b.y + ny * (o + 4 * s));
+    ctx.lineTo(b.x, b.y);
+    ctx.moveTo(a.x + nx * o, a.y + ny * o);
+    ctx.lineTo(b.x + nx * o, b.y + ny * o);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.preview;
 }
 
 // Auto-constrain preview (Phase 12): a ring for merged points, a letter for the others.

@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fmtNum } from '../app/format';
 import type { CursorKind, Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
-import { unitScale } from '../core/units';
-import { render } from '../render/renderer';
+import type { Pt } from '../core/types';
+import { unitName, unitScale } from '../core/units';
+import { guideRadius, render } from '../render/renderer';
 import { onImageReady } from '../render/imageCache';
 import { PART_MIME } from './library';
 
@@ -90,6 +91,25 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     );
 }
 
+// Places of the length and angle boxes beside the segment being drawn: the length at its
+// middle, the angle at its arc (centers; the boxes do not cover each other).
+function guidePlaces(ed: Editor, g: { a: Pt; b: Pt; from: number; sweep: number }): Pt[] {
+    const a = ed.toReal(ed.view.toScreen(g.a)), b = ed.toReal(ed.view.toScreen(g.b));
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    let nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L;
+    if (ny > 0 || (ny === 0 && nx > 0)) {
+        nx = -nx;
+        ny = -ny;
+    }
+    const k = ed.prefs.uiScale / 100, W = 170 * k, H = 26 * k;
+    const len = { x: (a.x + b.x) / 2 + nx * (14 + W / 2 * Math.abs(nx)), y: (a.y + b.y) / 2 + ny * (14 + H / 2) };
+    const m = -(g.from + g.sweep / 2), r = guideRadius(L) + 8, c = Math.cos(m), s = Math.sin(m);
+    const ang = { x: a.x + r * c + W / 2 * c, y: a.y + r * s + H / 2 * s };
+    if (Math.abs(ang.x - len.x) < W && Math.abs(ang.y - len.y) < H) ang.y = len.y + (b.y > a.y ? -H : H);
+    const inside = (p: Pt): Pt => ({ x: Math.max(W / 2, Math.min(p.x, ed.view.width - W / 2)), y: Math.max(H / 2, Math.min(p.y, ed.view.height - H / 2)) });
+    return [inside(len), inside(ang)];
+}
+
 // On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
 // style): length / angle, radius / diameter, width / height of the current tool step.
 // They show the cursor's values; a typed value locks that box (the preview follows it),
@@ -98,7 +118,7 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
 export function DrawInputs({ ed }: { ed: Editor }) {
     const fields = ed.drawInputs();
     const box = useRef<HTMLDivElement>(null);
-    const frozen = useRef<{ x: number; y: number } | null>(null);
+    const frozen = useRef<Pt[] | null>(null);
     const prec = ed.drawing.settings.precision;
     const focused = box.current?.contains(document.activeElement) ?? false;
     useEffect(() => {
@@ -121,13 +141,15 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     const at = ed.snapped?.p ?? ed.cursorWorld;
     const base = t?.base() ?? null;
     let pos = frozen.current;
+    const guide = ed.drawGuide();
     if (!focused || !pos) {
         const w = at && base ? { x: (at.x + base.x) / 2, y: (at.y + base.y) / 2 } : at ?? { x: 0, y: 0 };
         const s = ed.toReal(ed.view.toScreen(w));
-        pos = { x: s.x + 18, y: s.y + 18 };
+        pos = guide ? guidePlaces(ed, guide) : [{ x: s.x + 18, y: s.y + 18 }];
         if (focused) frozen.current = pos;
     }
     if (!focused) frozen.current = null;
+    const places = pos;
     const inputs = (): HTMLInputElement[] =>
         [...(box.current?.querySelectorAll<HTMLInputElement>('input[data-draw-input]') ?? [])];
     const keys = (e: KeyboardEvent): void => {
@@ -159,9 +181,11 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     };
     const rel = t?.hasPrevDir() ?? false;
     return (
-        <div ref={box} class="draw-inputs" data-testid="draw-inputs" style={{ left: pos.x + 'px', top: pos.y + 'px' }}>
-            {fields.map((f) => (
-                <label key={f.key} class={'draw-input' + (ed.inputLocked.has(f.key) ? ' locked' : '')
+        <div ref={box} class={'draw-inputs' + (places.length > 1 ? ' apart' : '')} data-testid="draw-inputs"
+            style={places.length > 1 ? {} : { left: (places[0]?.x ?? 0) + 'px', top: (places[0]?.y ?? 0) + 'px' }}>
+            {fields.map((f, i) => (
+                <label key={f.key} style={places.length > 1 ? { left: (places[i]?.x ?? 0) + 'px', top: (places[i]?.y ?? 0) + 'px' } : {}}
+                    class={'draw-input' + (ed.inputLocked.has(f.key) ? ' locked' : '')
                     + (ed.inputTexts.has(f.key) && !ed.inputLocked.has(f.key) ? ' bad' : '')}>
                     <span>{f.label}</span>
                     <input data-draw-input={f.key} data-testid={'draw-input-' + f.key} aria-label={f.label}
@@ -169,7 +193,7 @@ export function DrawInputs({ ed }: { ed: Editor }) {
                         onFocus={(e) => { (e.target as HTMLInputElement).select(); }}
                         onInput={(e) => { ed.setInput(f.key, (e.target as HTMLInputElement).value); }}
                         onKeyDown={keys} />
-                    <span class="unit">{f.kind === 'angle' ? '\u00B0' : 'mm'}</span>
+                    <span class="unit">{f.kind === 'angle' ? '\u00B0' : unitName(ed.drawing.settings.unit)}</span>
                     {f.kind === 'angle' && rel && (
                         <button type="button" class="small ghost" data-testid="draw-angle-ref"
                             title="Angle from the X axis or relative to the previous segment"

@@ -466,6 +466,11 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
         }
         case 'ang':
             return [{ id, type: 'l2l_angle_ll', l1_id: EID(c.l1), l2_id: EID(c.l2), angle: c.sgn * value(d, c, values) * DEG }];
+        case 'angx': {
+            const e = ent(d, c.l);
+            if (e.type !== 'line') break;
+            return [{ id, type: 'p2p_angle', p1_id: PID(e.p1), p2_id: PID(e.p2), angle: value(d, c, values) * DEG }];
+        }
         case 'area': {
             const e = ent(d, c.e);
             const v = value(d, c, values);

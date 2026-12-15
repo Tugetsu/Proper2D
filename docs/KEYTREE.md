@@ -88,7 +88,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
   F fix point (kf), X fix entity (kx)
 - D Dimension: S smart (d), D distance (da), H horizontal (dh), V vertical (dv),
   P point-line (dp), L line-line (dl), R radius (dr), I diameter (dd), A angle (dn),
-  C arc length (dc), Q area (dq), M measure only on / off (kd), Z reset label (dz)
+  X angle from x axis (dx), C arc length (dc), Q area (dq), M measure only on / off (kd), Z reset label (dz)
 - A Auto-constrain... (ka)
 - W While drawing: C coincident (xac), O point on object (xao), M midpoint (xam),
   H horizontal / vertical (xah)

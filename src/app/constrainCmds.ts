@@ -2,7 +2,8 @@
 // once when the selection fits; otherwise it starts a pick tool. Codes: K* geometric
 // constraints, D* dimensions (QCAD dimension codes where they exist). No DOM.
 
-import {
+import { angxLabel } from '../tools/typed';
+import { isAngleDim,
     CONSTRAINT_LABEL, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
 } from '../core/constraints';
 import type { Tx } from '../core/drawing';
@@ -47,6 +48,7 @@ export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
     { code: 'dr', label: 'Radius', dim: true },
     { code: 'dd', label: 'Diameter', dim: true },
     { code: 'dn', label: 'Angle', dim: true },
+    { code: 'dx', label: 'Angle from X axis', dim: true },
     { code: 'dq', label: 'Area', dim: true },
     { code: 'dc', label: 'Arc length', dim: true },
 ];
@@ -314,6 +316,16 @@ export class ConstraintCommands {
                     (p) => this.addDim(L, this.dimRec({ type: 'arclen', e: p[0]?.id ?? 0 })), false));
                 return;
             }
+            case 'dx': {
+                const l = lines[0];
+                if (n === 1 && l) {
+                    this.addDim(L, this.dimRec({ type: 'angx', l: l.id }));
+                    return;
+                }
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a line', wants: ['line'] } : null),
+                    (p) => this.addDim(L, this.dimRec({ type: 'angx', l: p[0]?.id ?? 0 })), false));
+                return;
+            }
             case 'dn': {
                 const [l1, l2] = lines;
                 if (n === 2 && l1 && l2) {
@@ -412,6 +424,10 @@ export class ConstraintCommands {
             else if (geo.type === 'vdist') label = [off, 0];
             else if (L > MIN_LENGTH) label = [-(b.y - a.y) / L * off, (b.x - a.x) / L * off];
         }
+        if (geo.type === 'angx') {
+            const e = this.ed.drawing.geo(geo.l);
+            if (e?.type === 'line') label = angxLabel(angleTo(this.P(e.p1), this.P(e.p2)), off * 3);
+        }
         return { ...geo, expr: '0', driving: true, label };
     }
 
@@ -426,11 +442,11 @@ export class ConstraintCommands {
             this.ed.message(e instanceof Error ? e.message : String(e), 'error');
             return false;
         }
-        if (rec.type !== 'hdist' && rec.type !== 'vdist' && rec.type !== 'ang' && v < MIN_LENGTH) {
+        if (rec.type !== 'hdist' && rec.type !== 'vdist' && !isAngleDim(rec) && v < MIN_LENGTH) {
             this.ed.message(label + ': the measured value is zero', 'error');
             return false;
         }
-        const expr = fmtNum(v / dimFactor(rec, d.settings.unit), rec.type === 'ang' ? d.settings.anglePrecision : d.settings.precision);
+        const expr = fmtNum(v / dimFactor(rec, d.settings.unit), isAngleDim(rec) ? d.settings.anglePrecision : d.settings.precision);
         let id: Id;
         try {
             id = d.transact(label, (tx) => tx.addConstraint({ ...rec, expr } as NewConstraint));

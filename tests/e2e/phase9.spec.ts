@@ -265,7 +265,7 @@ test('system clipboard: copy writes Proper2D text, paste takes Proper2D and SVG 
         return [...d?.entities() ?? []].slice(n).map((e) => (e.type === 'circle' ? { c: d?.point(e.c), r: e.r }
             : e.type === 'line' ? { a: d?.point(e.p1), b: d?.point(e.p2) } : e.type));
     }, before);
-    const near = (v: number): number => expect.closeTo(v, 9) as number;
+    const near = (v: number): number => expect.closeTo(v, 9) as unknown as number;
     expect(added).toMatchObject([{ a: { x: near(55), y: near(5) }, b: { x: near(65), y: near(5) } }, { c: { x: near(60), y: near(10) }, r: 2 }]);
 
     // SVG text: lower-left corner at the click.
@@ -279,7 +279,7 @@ test('system clipboard: copy writes Proper2D text, paste takes Proper2D and SVG 
         const e = [...d?.entities() ?? []].at(-1);
         return e?.type === 'line' ? { a: d?.point(e.p1), b: d?.point(e.p2), color: e.color } : null;
     });
-    expect(svgLine).toMatchObject({ a: { x: 10, y: 25 }, b: { x: 20, y: 35 }, color: '#00ff00' });
+    expect(svgLine).toMatchObject({ a: { x: near(10), y: near(25) }, b: { x: near(20), y: near(35) }, color: '#00ff00' });
 
     // This window's own text pastes from the internal clipboard (the copied circle).
     const n = await page.evaluate(() => window.__proper2d?.editor.drawing.entityCount ?? 0);

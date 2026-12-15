@@ -198,3 +198,31 @@ test('right-click submenus with underlined letters; key panel at the cursor; rec
     await page.screenshot({ path: SHOTS + 'phase15-recent-files.png' });
     expect(errors).toEqual([]);
 });
+
+test('line by values: length and angle beside the segment, typed values stay as dimensions after Enter', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => { const ed = window.__proper2d?.editor; if (ed) { ed.view.scale = 8; ed.view.cx = 25; ed.view.cy = 15; ed.changed(); } });
+    await cmd(page, 'li');
+    const a = await at(page, 0, 0), b = await at(page, 45, 25);
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.move(b.x, b.y);
+    const len = page.getByTestId('draw-input-length'), ang = page.getByTestId('draw-input-angle');
+    await expect(len).toBeVisible();
+    const l = await len.boundingBox(), g = await ang.boundingBox();
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    expect(Math.hypot((l?.x ?? 0) - mid.x, (l?.y ?? 0) - mid.y)).toBeLessThan(160); // At the middle of the segment
+    expect(Math.hypot((g?.x ?? 0) - a.x, (g?.y ?? 0) - a.y)).toBeLessThan(200); // At the angle
+    await page.screenshot({ path: SHOTS + 'phase15-draw-guide.png' });
+    await page.keyboard.type('50');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('35');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => [...(window.__proper2d?.editor.drawing.constraints() ?? [])].map((c) => c.type).sort().join()))
+        .toBe('angx,dist');
+    await page.mouse.move(b.x + 100, b.y + 150);
+    await page.screenshot({ path: SHOTS + 'phase15-typed-dimensions.png' });
+    expect(errors).toEqual([]);
+});

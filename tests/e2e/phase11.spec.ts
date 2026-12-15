@@ -82,7 +82,7 @@ test('Line button starts Line from 2 points; numbers typed on the canvas go to t
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('li');
     await click(page, 10, 10);
     await moveTo(page, 40, 30);
-    await expect(page.getByTestId('draw-inputs')).toBeVisible();
+    await expect(page.getByTestId('draw-input-length')).toBeVisible();
     await expect(page.getByTestId('draw-input-length')).toHaveValue('36.056'); // sqrt(30^2 + 20^2)
     // Typing on the canvas: 5 0, Tab to the angle, 3 0, Enter.
     await page.keyboard.type('50');

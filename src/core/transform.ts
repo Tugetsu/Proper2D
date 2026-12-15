@@ -133,9 +133,9 @@ export function classify(m: Readonly<Affine>): TransformKind {
 
 // Constraints kept by any similarity transform (values of distance dimensions scale).
 const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'fix',
-    'fixent', 'ang', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen']);
+    'fixent', 'ang', 'angx', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen']);
 // Constraints kept by any affine transform (an area scales by the determinant).
-const AFFINE_OK: ReadonlySet<string> = new Set(['par', 'mid', 'symp', 'fix', 'fixent', 'area']);
+const AFFINE_OK: ReadonlySet<string> = new Set(['angx', 'par', 'mid', 'symp', 'fix', 'fixent', 'area']);
 const ORIENT: ReadonlySet<string> = new Set(['hor', 'ver', 'horp', 'verp', 'hdist', 'vdist']);
 const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia', 'arclen']);
 
@@ -251,6 +251,13 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         }
         const ref = isDim(c) && !c.driving;
         const ig = innerGroupOf(info, c);
+        if (ig !== null && moved.has(ig) && c.type === 'angx') { // In the group's frame: only a mirror turns it
+            if (kind.mirrored && !ref) {
+                const expr = PLAIN.test(c.expr) ? fmt((360 - Number(c.expr) % 360) % 360) : '-(' + c.expr + ')';
+                plan.replace.push({ id: c.id, c: { ...withoutId(c), expr } });
+            }
+            continue;
+        }
         if (ig !== null && moved.has(ig) && ORIENT.has(c.type)) {
             // In the group's frame: only sizes change, and a mirror turns the local y axis.
             if (c.type === 'vdist' && kind.mirrored) scaleDim(c, kind.k, { ...withoutId(c), a: c.b, b: c.a });
@@ -272,6 +279,17 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         if (kind.similarity ? !SIMILAR_OK.has(c.type) : !AFFINE_OK.has(c.type)) {
             if (!kind.similarity && affineKeeps(c)) continue;
             if (!ref) plan.dropOther.push(c.id);
+            continue;
+        }
+        if (c.type === 'angx') { // Turns with the line; a formula or a distortion cannot
+            const e = d.geo(c.l);
+            if (ref || e?.type !== 'line') continue;
+            const a = P(d, e.p1), b = P(d, e.p2), u = applyVec(m, { x: b.x - a.x, y: b.y - a.y });
+            const turn = normAngle(Math.atan2(u.y, u.x) - Math.atan2(b.y - a.y, b.x - a.x)) * 180 / Math.PI;
+            if (Math.min(turn, 360 - turn) < TRANSFORM_EPS) continue;
+            if (kind.similarity && PLAIN.test(c.expr)) {
+                plan.replace.push({ id: c.id, c: { ...withoutId(c), expr: fmt((((Number(c.expr) + turn) % 360) + 360) % 360) } });
+            } else plan.dropOrient.push(c.id);
             continue;
         }
         if (c.type === 'ang' && kind.mirrored) {

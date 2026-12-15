@@ -149,6 +149,21 @@ export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen
             ctx.fill();
             return;
         }
+        case 'angx': {
+            // The X axis (dashed) from the line's start and the arc up to the line, through
+            // the label.
+            const [a, b] = lineEnds(d, c.l);
+            const i = S(a), e = S(b), r = Math.max(8, Math.hypot(sl.x - i.x, sl.y - i.y));
+            const to = Math.atan2(e.y - i.y, e.x - i.x);
+            ctx.setLineDash([2, 3]);
+            seg(ctx, i, { x: i.x + r + 12, y: i.y });
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(i.x, i.y, r, to, 0); // Screen Y is flipped: CCW in the drawing
+            ctx.stroke();
+            arrow(ctx, i.x + r * Math.cos(to), i.y + r * Math.sin(to), Math.sin(to), -Math.cos(to));
+            return;
+        }
         case 'ang': {
             const i = S(dimAnchor(d, c));
             ctx.setLineDash([2, 3]);

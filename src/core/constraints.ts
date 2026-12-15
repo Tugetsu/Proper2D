@@ -3,7 +3,7 @@
 // label offset. Coincident is not a record: it merges points (Tx.mergePoints).
 
 import { arcGeom } from './entities';
-import { angleTo, dist, pathArea, projectOnLine, type PathPart } from './geom';
+import { angleTo, dist, normAngle, pathArea, projectOnLine, type PathPart } from './geom';
 import { entityPointIds, segEnds, type DisplayUnit, type Entity, type Id, type PolylineEnt, type Pt } from './types';
 import { isPlainNumber } from './expr';
 import { unitScale } from './units';
@@ -34,6 +34,7 @@ export type DimConstraint = DimFields & (
     | { id: Id; disabled?: boolean; type: 'lldist'; l1: Id; l2: Id } // Implies parallel
     | { id: Id; disabled?: boolean; type: 'rad' | 'dia'; e: Id }
     | { id: Id; disabled?: boolean; type: 'ang'; l1: Id; l2: Id; sgn: 1 | -1 } // CCW (sgn 1) angle from l1 to l2, degrees
+    | { id: Id; disabled?: boolean; type: 'angx'; l: Id } // CCW angle of a line from the X axis, degrees (Phase 15)
     | { id: Id; disabled?: boolean; type: 'area'; e: Id } // Enclosed area of a circle, ellipse or closed polyline (Phase 12)
     | { id: Id; disabled?: boolean; type: 'arclen'; e: Id } // Length of an arc (Phase 12)
 );
@@ -50,7 +51,10 @@ export type NewConstraint = Constraint extends infer C ? C extends Constraint ? 
 export type DimGeo = DimConstraint extends infer C ? C extends DimConstraint ? Omit<C, 'id' | keyof DimFields> : never : never;
 
 export const DIM_TYPES: ReadonlySet<ConstraintType> = new Set(['dist', 'hdist', 'vdist', 'pldist', 'lldist', 'rad', 'dia', 'ang',
-    'area', 'arclen']);
+    'angx', 'area', 'arclen']);
+
+// Dimensions whose value is an angle in degrees (no length unit).
+export const isAngleDim = (c: { readonly type: string }): boolean => c.type === 'ang' || c.type === 'angx';
 
 export const isDim = (c: Readonly<Constraint>): c is DimConstraint => DIM_TYPES.has(c.type);
 
@@ -58,7 +62,7 @@ export const CONSTRAINT_LABEL: Readonly<Record<ConstraintType, string>> = {
     hor: 'Horizontal', ver: 'Vertical', horp: 'Horizontal', verp: 'Vertical', par: 'Parallel', perp: 'Perpendicular',
     tan: 'Tangent', smooth: 'Smooth joint', eq: 'Equal', on: 'Point on object', mid: 'Midpoint', sym: 'Symmetric', symp: 'Symmetric',
     fix: 'Fix', fixent: 'Fix entity', dist: 'Distance', hdist: 'Horizontal distance', vdist: 'Vertical distance',
-    pldist: 'Point-line distance', lldist: 'Line-line distance', rad: 'Radius', dia: 'Diameter', ang: 'Angle',
+    pldist: 'Point-line distance', lldist: 'Line-line distance', rad: 'Radius', dia: 'Diameter', ang: 'Angle', angx: 'Angle from X axis',
     area: 'Area', arclen: 'Arc length',
 };
 
@@ -66,13 +70,14 @@ export const CONSTRAINT_LABEL: Readonly<Record<ConstraintType, string>> = {
 export const CONSTRAINT_POINT_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: [], ver: [], horp: ['a', 'b'], verp: ['a', 'b'], par: [], perp: [], tan: [], smooth: [], eq: [], on: ['p'], mid: ['p'],
     sym: ['a', 'b'], symp: ['a', 'b', 'p'], fix: ['p'], fixent: [], dist: ['a', 'b'], hdist: ['a', 'b'],
-    vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [], area: [], arclen: [],
+    vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [], angx: [], area: [], arclen: [],
 };
 
 export const CONSTRAINT_ENTITY_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: ['l'], ver: ['l'], horp: [], verp: [], par: ['l1', 'l2'], perp: ['l1', 'l2'], tan: ['e1', 'e2'],
     smooth: ['e1', 'e2'], eq: ['e1', 'e2'], on: ['e'], mid: ['l'], sym: ['l'], symp: [], fix: [], fixent: ['e'], dist: [], hdist: [],
-    vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'], area: ['e'], arclen: ['e'],
+    vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'], angx: ['l'],
+    area: ['e'], arclen: ['e'],
 };
 
 const field = (c: Readonly<Constraint>, k: string): Id => (c as unknown as Record<string, Id>)[k] ?? 0;
@@ -135,7 +140,7 @@ const ENTITY_KINDS: Readonly<Record<ConstraintType, readonly Kind[]>> = {
     hor: ['line'], ver: ['line'], horp: [], verp: [], par: ['line', 'line'], perp: ['line', 'line'],
     tan: ['tan', 'tan'], smooth: ['joint', 'joint'], eq: ['lcc', 'lcc'], on: ['on'], mid: ['line'], sym: ['line'], symp: [], fix: [],
     fixent: ['any'], dist: [], hdist: [], vdist: [], pldist: ['line'], lldist: ['line', 'line'], rad: ['curve'],
-    dia: ['curve'], ang: ['line', 'line'], area: ['area'], arclen: ['arc'],
+    dia: ['curve'], ang: ['line', 'line'], angx: ['line'], area: ['area'], arclen: ['arc'],
 };
 
 // Readable problem with a constraint record against the geometry, or null when valid.
@@ -207,7 +212,7 @@ export function signedAngle(a: number, b: number): number {
 // unit `u` (DECISIONS 2026-12-14: values of length dimensions are in the display unit);
 // 1 for an angle.
 export function dimFactor(c: { readonly type: string }, u: DisplayUnit): number {
-    if (c.type === 'ang') return 1;
+    if (isAngleDim(c)) return 1;
     const k = unitScale(u);
     return c.type === 'area' ? k * k : k;
 }
@@ -255,6 +260,10 @@ export function measureDim(d: GeoSource, c: Readonly<DimConstraint>): number {
             const [a1, a2] = lineEnds(d, c.l1);
             const [b1, b2] = lineEnds(d, c.l2);
             return c.sgn * signedAngle(angleTo(a1, a2), angleTo(b1, b2)) * 180 / Math.PI;
+        }
+        case 'angx': {
+            const [a, b] = lineEnds(d, c.l);
+            return normAngle(angleTo(a, b)) * 180 / Math.PI; // 0 .. 360
         }
         case 'area': return enclosedArea(d, c.e);
         case 'arclen': {
@@ -334,6 +343,7 @@ export function dimAnchor(d: GeoSource, c: Readonly<DimConstraint>): Pt {
             const t = ((b1.x - a1.x) * (b2.y - b1.y) - (b1.y - a1.y) * (b2.x - b1.x)) / den;
             return { x: a1.x + t * (a2.x - a1.x), y: a1.y + t * (a2.y - a1.y) };
         }
+        case 'angx': return lineEnds(d, c.l)[0];
         case 'area': {
             const e = d.geo(c.e);
             if (e?.type === 'circle' || e?.type === 'ellipse') return P(d, e.c);

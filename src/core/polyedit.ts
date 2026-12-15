@@ -7,6 +7,7 @@
 //   segments) gets its equal-length and midpoint constraints disabled.
 // No DOM.
 
+import { isDim } from './constraints';
 import { closestParam, splitCubic, type Cubic } from './curve';
 import { arcGeom, P } from './entities';
 import type { NewSeg, Tx } from './drawing';
@@ -81,7 +82,8 @@ export function reversePoly(tx: Tx, id: Id): void {
     rebuild(tx, e, v, segs, e.closed);
     const own = new Set(e.segs.map((g) => g.id));
     for (const c of tx.drawing.constraints()) {
-        if (c.type !== 'ang' || own.has(c.l1) === own.has(c.l2)) continue;
+        if (c.type === 'angx' ? !own.has(c.l) : c.type !== 'ang' || own.has(c.l1) === own.has(c.l2)) continue;
+        if (!isDim(c)) continue;
         const plain = /^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/.test(c.expr);
         let expr: string;
         if (plain) {

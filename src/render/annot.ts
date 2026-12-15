@@ -5,7 +5,7 @@
 
 import { arcGeom, entityShape } from '../core/entities';
 import { curveAt, type Cubic } from '../core/curve';
-import {
+import { isAngleDim,
     constraintEntityRefs, constraintPointRefs, dimAnchor, isDim, measureDimShown, type Constraint, type DimConstraint,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
@@ -46,7 +46,7 @@ function fmt(v: number, prec: number): string {
 // 10 / 3 shows 3.333; the editor shows the formula); a reference dimension is shown in
 // parentheses (it only measures).
 export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamValues, prec: number): string {
-    const unit = c.type === 'ang' ? '\u00b0' : '';
+    const unit = isAngleDim(c) ? '\u00b0' : '';
     // Area: "A" and the value in mm^2; arc length: the arc sign (ISO 129).
     const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : c.type === 'area' ? 'A ' : c.type === 'arclen' ? '\u2322' : '';
     if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDimShown(d, c)), prec) + unit + ')';

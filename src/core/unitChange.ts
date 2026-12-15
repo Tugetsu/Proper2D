@@ -2,7 +2,7 @@
 // plain-number dimension values are converted to the new unit. Dimensions whose value uses
 // parameters keep their text, so they change size; they are listed first. No DOM.
 
-import { convertDimExpr, isDim } from './constraints';
+import { isAngleDim, convertDimExpr, isDim } from './constraints';
 import type { Drawing, Tx } from './drawing';
 import { isPlainNumber } from './expr';
 import type { DisplayUnit, Id } from './types';
@@ -18,7 +18,7 @@ export function planUnitChange(d: Drawing, to: DisplayUnit): UnitChangePlan {
     const plan: UnitChangePlan = { to, exprs: [], withParams: [] };
     if (from === to) return plan;
     for (const c of d.constraints()) {
-        if (!isDim(c) || c.type === 'ang') continue;
+        if (!isDim(c) || isAngleDim(c)) continue;
         if (isPlainNumber(c.expr)) plan.exprs.push({ id: c.id, expr: convertDimExpr(c, c.expr, from, to) });
         else if (c.driving) plan.withParams.push(c.id);
     }

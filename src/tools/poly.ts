@@ -2,6 +2,8 @@
 // points; close; undo last segment), shapes RE RS R3 PG1-PG4 PT, and the polyline editing
 // click tools OA OP OD OB OT OR OX. No DOM.
 
+import type { Tx } from '../core/drawing';
+import { commitTyped, typedLine, typedRect, type Typed } from './typed';
 import { lineAngle } from '../core/entities';
 import { angleTo, arcFrom3, dist, polar, type PathPart, type Shape } from '../core/geom';
 import { signedAngle } from '../core/constraints';
@@ -63,6 +65,7 @@ export class PolylineTool extends Tool {
     private pts: Pt[] = [];
     private bulges: number[] = [];
     private tangent: boolean[] = []; // Segment i was drawn as a tangent arc
+    private typed: (Typed | null)[] = []; // Values typed for segment i
     private through: Pt | null = null; // Arc 3 points: the point on the arc
 
     get prompt(): string {
@@ -130,6 +133,7 @@ export class PolylineTool extends Tool {
             return;
         }
         this.tangent.push(PL.mode === 'tangent' && b !== 0 && this.pts.length >= 2);
+        this.typed.push(PL.mode === 'line' ? this.host.typed?.() ?? null : null);
         this.bulges.push(b);
         this.pts.push(p);
         this.through = null;
@@ -182,6 +186,7 @@ export class PolylineTool extends Tool {
         this.pts.pop();
         this.bulges.pop();
         this.tangent.pop();
+        this.typed.pop();
         const last = this.base();
         if (last) this.host.setRelZero(last);
     }
@@ -195,8 +200,8 @@ export class PolylineTool extends Tool {
     }
 
     private make(closed: boolean): void {
-        const pts = [...this.pts], bulges = [...this.bulges, 0], tangent = [...this.tangent];
-        const ok = commit(this.host, 'Polyline', (tx) => {
+        const pts = [...this.pts], bulges = [...this.bulges, 0], tangent = [...this.tangent], typed = [...this.typed];
+        const build = (tx: Tx, withTyped: boolean): void => {
             const id = addPolyline(tx, pts, bulges, closed);
             const e = tx.drawing.entity(id);
             if (!PL.cons || e?.type !== 'polyline') return;
@@ -204,7 +209,23 @@ export class PolylineTool extends Tool {
                 const a = e.segs[i - 1], b = e.segs[i];
                 if (t && a && b) tx.addConstraint({ type: 'tan', e1: a.id, e2: b.id });
             });
-        });
+            if (withTyped) {
+                typed.forEach((t, i) => {
+                    const seg = e.segs[i], before = e.segs[i - 1];
+                    if (t && seg) typedLine(tx, t, seg.id, before?.k === 'line' ? before.id : null);
+                });
+            }
+        };
+        let ok = false;
+        if (typed.some((t) => t !== null) && PL.cons) {
+            try {
+                this.host.drawing.transact('Polyline', (tx) => { build(tx, true); }, { auto: true });
+                ok = true;
+            } catch {
+                this.host.message('The typed values could not be kept as constraints');
+            }
+        }
+        ok ||= commit(this.host, 'Polyline', (tx) => { build(tx, false); });
         if (ok) this.reset();
     }
 
@@ -212,6 +233,7 @@ export class PolylineTool extends Tool {
         this.pts = [];
         this.bulges = [];
         this.tangent = [];
+        this.typed = [];
         this.through = null;
     }
 
@@ -385,8 +407,10 @@ export class ShapeTool extends Tool {
         }
         const center = this.def.center?.(pts);
         const kind = this.def.kind;
-        const ok = commit(this.host, this.label, (tx) => {
-            addShape(tx, kind, verts, { round: kind === 'rect' ? SHAPE.round : 0, constrain: SHAPE.cons }, center);
+        const ok = commitTyped(this.host, this.label, (tx, t) => {
+            const s = addShape(tx, kind, verts, { round: kind === 'rect' ? SHAPE.round : 0, constrain: SHAPE.cons }, center);
+            const e = tx.drawing.entity(s.id);
+            if (t && this.id === 're' && SHAPE.cons && SHAPE.round === 0 && e?.type === 'polyline') typedRect(tx, t, e.segs.map((g) => g.id));
         });
         if (ok) {
             this.pts = [];

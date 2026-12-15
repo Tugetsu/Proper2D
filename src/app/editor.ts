@@ -70,6 +70,7 @@ import { CONSTRUCT_SPECS, ConstructTool } from '../tools/construct';
 import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteDrawingTool, PasteTool, PickPointTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
+import type { Typed } from '../tools/typed';
 import { Tool, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
 import { CONSTRAINT_LABEL, isDim, measureDimShown } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
@@ -139,6 +140,8 @@ interface BoxDrag {
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
 const SHIFT_STEPS = { angle: ROTATE_SNAP, length: 0 }; // Shift while drawing or moving
+
+const TYPED_LABEL_PX = 28; // Labels of typed dimensions from the geometry
 
 export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
@@ -515,6 +518,19 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return at ? t.inputs(at, this.angleRelative && t.hasPrevDir()) : [];
     }
 
+    // The segment being drawn with its length and angle (Alibre style, owner 2026-12-15):
+    // where the angle is measured from (the X axis, or the previous segment going on) and
+    // how far it turns. Null when the step has no length and angle boxes.
+    drawGuide(): { a: Pt; b: Pt; from: number; sweep: number } | null {
+        const f = this.drawInputs(), ang = f.find((x) => x.key === 'angle'), a = this.tool?.base();
+        const b = this.snapped?.p ?? this.cursorWorld;
+        if (!a || !b || !ang || !f.some((x) => x.key === 'length') || dist(a, b) === 0) return null;
+        return { a, b, from: Math.atan2(b.y - a.y, b.x - a.x) - ang.value, sweep: ang.value };
+    }
+
+    private typedNow: Typed | null = null;
+    typed(): Typed | null { return this.typedNow; }
+
     private relAngle(): boolean { return this.angleRelative && (this.tool?.hasPrevDir() ?? false); }
 
     clearInputs(): void {
@@ -558,7 +574,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const at = this.snapped?.p ?? this.cursorWorld ?? t?.base();
         if (!t || !at) return;
         const p = this.inputLocked.size ? t.inputPoint(this.inputLocked, this.cursorWorld ?? at, this.relAngle()) : at;
-        this.givePoint(p);
+        this.givePoint(p, true);
     }
 
     toggleAngleRef(): void {
@@ -1066,7 +1082,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         if (this.tool) {
             this.updateSnap();
-            if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p);
+            if (this.tool.wantsPoint && this.snapped) this.givePoint(this.snapped.p, true);
             else if (!this.tool.wantsPoint) {
                 // Entity picks (trim, lengthen ...) take the raw cursor position.
                 this.tool.point(this.cursorWorld);
@@ -1511,10 +1527,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     setSpace(held: boolean): void { this.spaceHeld = held; }
 
-    private givePoint(p: Pt): void {
+    // `typed`: the point comes from the value boxes (Enter or a click); what was typed
+    // becomes constraints (tools/typed.ts).
+    private givePoint(p: Pt, typed = false): void {
         if (!this.tool) return;
+        const text = new Map([...this.inputTexts].filter(([k]) => this.inputLocked.has(k)));
+        this.typedNow = typed && text.size ? { text, rel: this.relAngle(), off: this.view.px(TYPED_LABEL_PX) } : null;
         this.clearInputs(); // The next step starts with empty boxes
-        this.tool.point(p);
+        try {
+            this.tool.point(p);
+        } finally {
+            this.typedNow = null;
+        }
         this.activeTool()?.move(p); // point() may have left the tool
         this.updateSnap();
         this.changed();

@@ -2,9 +2,10 @@
 // shape since Phase 5, tools/poly.ts).
 
 import { angleTo, arcFrom3, circleFrom3, dist, mid, polar, type Shape } from '../core/geom';
-import type { Pt } from '../core/types';
+import type { Id, Pt } from '../core/types';
 import { lineAngle } from '../core/entities';
 import { addArc, addCircle, addLine, addPointEntity } from './create';
+import { commitTyped, typedCircle, typedLine } from './typed';
 import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
@@ -44,18 +45,25 @@ export class LineTool extends Tool {
     readonly label = 'Line from 2 points';
     private start: Pt | null = null;
     private prevDir: number | null = null; // Direction of the line drawn last (relative angle box)
+    private prev: Id | null = null; // That line
     get prompt(): string { return this.start ? 'Specify next point, Enter to finish' : 'Specify first point'; }
     override base(): Pt | null { return this.start; }
     point(p: Pt): void {
         if (!this.start) {
             this.start = p;
             this.prevDir = null;
+            this.prev = null;
             this.host.setRelZero(p);
             return;
         }
         const a = this.start;
         if (dist(a, p) === 0) return;
-        if (commit(this.host, 'Line', (tx) => { addLine(tx, a, p); })) {
+        let id: Id = 0;
+        if (commitTyped(this.host, 'Line', (tx, t) => {
+            id = addLine(tx, a, p);
+            if (t) typedLine(tx, t, id, this.prev !== null && tx.drawing.entity(this.prev) ? this.prev : null);
+        })) {
+            this.prev = id;
             this.prevDir = angleTo(a, p);
             this.start = p;
             this.host.setRelZero(p);
@@ -202,7 +210,10 @@ export class CircleCPTool extends Tool {
     private make(r: number): void {
         const c = this.c;
         if (!c) return;
-        if (commit(this.host, 'Circle', (tx) => { addCircle(tx, c, r); })) this.c = null;
+        if (commitTyped(this.host, 'Circle', (tx, t) => {
+            const id = addCircle(tx, c, r);
+            if (t) typedCircle(tx, t, id, r);
+        })) this.c = null;
     }
     override value(v: number): boolean {
         if (!this.c) return false;

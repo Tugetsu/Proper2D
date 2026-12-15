@@ -192,6 +192,7 @@ export const MENUS: Menu[] = [
         { label: 'Vertical', cmd: 'dv', phase: 2 }, { label: 'Point-line', cmd: 'dp', phase: 2 },
         { label: 'Line-line', cmd: 'dl', phase: 2 }, { label: 'Radius', cmd: 'dr', phase: 2 },
         { label: 'Diameter', cmd: 'dd', phase: 2 }, { label: 'Angle', cmd: 'dn', phase: 2 },
+        { label: 'Angle from X axis', cmd: 'dx', phase: 15 },
         'sep',
         { label: 'Measure only on / off', cmd: 'kd', phase: 2 }, { label: 'Reset label position', cmd: 'dz', phase: 2 },
         { label: 'Arc length', cmd: 'dc', phase: 12 }, { label: 'Area', cmd: 'dq', phase: 12 },

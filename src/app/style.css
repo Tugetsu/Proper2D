@@ -462,6 +462,9 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     z-index: 5;
     pointer-events: auto;
 }
+.draw-inputs.apart { left: 0; top: 0; }
+.draw-inputs.apart .draw-input { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.draw-inputs.apart .draw-input span:first-child { min-width: 0; }
 .draw-input {
     display: flex;
     align-items: center;

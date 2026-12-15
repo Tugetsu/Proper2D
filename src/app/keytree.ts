@@ -216,6 +216,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'R', label: 'Radius', cmd: 'dr' },
             { key: 'I', label: 'Diameter', cmd: 'dd' },
             { key: 'A', label: 'Angle', cmd: 'dn' },
+            { key: 'X', label: 'Angle from X axis', cmd: 'dx' },
             { key: 'C', label: 'Arc length', cmd: 'dc' },
             { key: 'Q', label: 'Area', cmd: 'dq' },
             { key: 'M', label: 'Measure only on / off', cmd: 'kd' },

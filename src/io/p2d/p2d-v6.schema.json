@@ -1508,6 +1508,49 @@
                     "required": [
                         "id",
                         "type",
+                        "l",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "angx"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
                         "l1",
                         "l2",
                         "sgn",
