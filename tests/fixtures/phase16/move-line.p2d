@@ -1,0 +1,32 @@
+{
+"format": "proper2d",
+"version": 6,
+"units": "mm",
+"settings": {"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1},
+"layers": [
+{"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}
+],
+"params": [],
+"points": [
+{"id": 23, "x": 377.391727121, "y": 412.208833189},
+{"id": 24, "x": 503.218572735, "y": 330.782655469},
+{"id": 25, "x": 833.864385832, "y": 602.070460795},
+{"id": 26, "x": 809.978800773, "y": 559.965106788},
+{"id": 27, "x": 809.978800773, "y": 132.269272068}
+],
+"entities": [
+{"id": 58, "type": "line", "layer": 1, "p1": 27, "p2": 23},
+{"id": 59, "type": "line", "layer": 1, "p1": 24, "p2": 25},
+{"id": 60, "type": "line", "layer": 1, "p1": 26, "p2": 27}
+],
+"constraints": [
+{"id": 92, "type": "ver", "l": 60},
+{"id": 93, "type": "on", "p": 24, "e": 58},
+{"id": 94, "type": "fix", "p": 23},
+{"id": 95, "type": "fix", "p": 27},
+{"id": 96, "type": "eq", "e1": 59, "e2": 60}
+],
+"groups": [],
+"parts": [],
+"images": []
+}

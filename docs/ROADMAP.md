@@ -525,6 +525,12 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       same (r 11.03 to 9.01, ellipse b 9.0 to 9.9), and dragging both ellipses and the
       line together changes them a little (20.005 to 20.020). With radius dimensions on
       both circles the same drag keeps both sizes, so the solver can do this
+- [ ] A moved line keeps its length and direction too (it is only moved). Now it does not:
+      in the owner's file (tests/fixtures/phase16/move-line.p2d, tried 2026-12-15; line 59
+      starts on line 58 and is equal to the vertical line 60) a drag of line 59 by 60 to
+      the right makes it 458.85 long instead of 427.70, turns it by 1.2 deg and stretches
+      line 60 as well. With its length and angle held the same drags work: the line slides
+      along line 58 and line 60 stays as it is
 - [ ] The same for every way of moving: drag, arrow keys, the Move tool and the X, Y boxes
 - [ ] When the move is not possible without changing a size, the object stops at the last
       possible place and the message line tells why
@@ -552,6 +558,85 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 - [ ] Nothing selected and no focus: Tab does nothing. In a field of a panel, the value
       boxes or a dialog Tab moves to the next field, as now. A click on the canvas already
       takes the focus out of a panel
+
+### Tools pane
+
+- [ ] The symbol of a category never changes: Line always shows the plain line. A click on it
+      starts the basic tool of the category. Now the symbol and the click take the tool
+      that was used last
+- [ ] A category with several groups (Modify: Transform, Align, Copy, Cut, ...) shows one
+      symbol per group; a click on a group shows only its tools. Same groups as the key tree
+- [ ] No scroll bars in the pane, horizontal never: the pane is wider, and the groups keep it
+      short enough. Now the pane is just as wide as four symbols, so the vertical bar of
+      Modify (927 px of content in a 619 px pane at 1400 x 900) takes the room of the symbols
+      and a horizontal bar appears. Test: every category and group, at every interface size
+      and at a small window
+
+### Axes and origin
+
+- [ ] The X and Y axes are infinite construction lines and the origin is a point: dimensions
+      and constraints can use them, and the origin can be snapped to. They are not objects:
+      not exported, not deleted, not in Select all. Now they are only two 20 px marks, and a
+      dimension needs a real object. Constraints refer to objects by number, so the file
+      needs reserved ones (.p2d version bump, together with the bisector constraint)
+- [ ] On / off in the application preferences (new drawings) and the drawing preferences
+
+### Dimensions and constraints
+
+- [ ] Smart dimension stays on after a value is entered with Enter: the next dimension can be
+      picked at once, Esc ends it. The same for every dimension tool. Now they end after
+      one, while the constraint tools go on
+- [ ] Symmetric: pick the symmetry axis first (a line, or the X or Y axis), then the object
+      that stays, then the object that becomes its mirror image. Both of the same type:
+      points, lines, arcs, circles, ellipses, polylines (same number of segments), splines.
+      The second one takes the size and shape of the first. Now only two points and then a
+      line or a center point can be picked. The center point goes from the tool; old files
+      with it keep working
+- [ ] Smooth joint and Tangent: see QUESTIONS.md
+
+### Area
+
+- [ ] Area of a circle and an ellipse in the Properties panel and in the text at the cursor.
+      Now only with Info > Circle / arc area (circle) or an Area dimension
+- [ ] Area of an outline made of connected pieces that closes, when all of it is selected.
+      Now only one closed polyline has an area (tried: 600 for a 40 x 30 triangle, right);
+      for an open one Properties shows "-". The outline in the owner's test.p2d is open:
+      its ends are at (-32, 114) and (-102, 110)
+
+### Layers
+
+- [ ] A row shows only: color, name, a mark on the current layer, show / hide, lock / unlock.
+      A click on the row makes the layer current
+- [ ] Double-click on a layer: a dialog with name, parent layer, color, line weight, line
+      type, exportable, snappable, frozen and construction. Now a double-click renames, and
+      the rest is in the row. Snappable is new (the layer is seen but not snapped to)
+- [ ] Delete layer is a button beside Add layer and deletes the selected layer; the question
+      about its objects stays. Now every row has its own x
+
+### Copy and paste
+
+- [ ] Copy and Cut: a yellow crosshair at the cursor while the reference point is asked for,
+      from the first moment. Now the cursor is the same thin crosshair as with no tool, so
+      nothing tells that a point is wanted. The same cursor in every tool that asks for a
+      reference point
+
+### Several files
+
+- [ ] Several .p2d files open in one window, each in its own tab with its own undo, view,
+      selection, autosave and unsaved mark. Copy and paste between tabs, with constraints,
+      parameters and layers as now between two windows. Open and New make a new tab; closing
+      a tab or the program asks about unsaved changes. The largest piece of this phase: the
+      editor now holds one drawing
+
+### Object numbers
+
+- [ ] Every object shows its number: Properties ("Line 59"), the text at the cursor, the
+      Constraints panel and messages. Typing the number selects the object and zooms to it.
+      Now every object, point, layer and constraint already has a number that is unique in
+      the file and saved in it, and pasted objects get new ones; it is only not shown
+- [ ] A number is never used again in the same file. Now the highest number can be given again
+      when its object was deleted and the file opened again: the file must save the next
+      number (with the same .p2d version bump)
 
 ### Tracing with the polyline
 

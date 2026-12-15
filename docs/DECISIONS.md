@@ -836,6 +836,21 @@ Append-only. Format: date - question - decision - reason.
   next field - owner.
 - 2026-12-15 - Double-click on a line or curve of any type selects everything connected to
   it and shows the vertices; connected pieces are treated as one polyline - owner.
+- 2026-12-15 - Category symbols of the tools pane do not change; groups have symbols that
+  open their tools; no horizontal scroll bar anywhere in the pane - owner.
+- 2026-12-15 - X and Y axes as infinite construction lines and a selectable origin, with
+  switches in the application and drawing preferences - owner.
+- 2026-12-15 - Smart dimension stays on until it is ended. Read as: all dimension tools -
+  owner.
+- 2026-12-15 - Symmetric: the axis, then the object that stays, then the one that becomes
+  its mirror image, both of the same type; no symmetry about a point - owner.
+- 2026-12-15 - Layer rows show only the current mark, show / hide and lock; everything else
+  is in a dialog (double-click), Delete is beside Add - owner, after QCAD.
+- 2026-12-15 - A moved line keeps its length - owner. Read as: and its direction.
+- 2026-12-15 - Several files in tabs, with copy and paste between them - owner.
+- 2026-12-15 - Object numbers: the present ones are shown (short, unique in the file) instead
+  of random codes as in Altium; a number is never used twice - Claude's proposal, asked for
+  by the owner.
 
 ## To verify before use
 
