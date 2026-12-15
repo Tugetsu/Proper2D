@@ -12,3 +12,8 @@ prototype/dist/
 tests/e2e/tmp/
 src-tauri/target/
 src-tauri/gen/
+# Update signing key (never commit the private key)
+*.key
+*.key.pub
+.tauri/
+/$HOME/

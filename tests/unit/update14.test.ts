@@ -141,7 +141,10 @@ describe('Tauri updater configuration', () => {
     it('reads latest.json of the latest GitHub release over HTTPS; signed versions required', () => {
         expect(conf.plugins.updater.endpoints).toEqual(['https://github.com/Tugetsu/Proper2D/releases/latest/download/latest.json']);
         expect(conf.plugins.updater.requireSignedVersion).toBe(true);
-        expect(typeof conf.plugins.updater.pubkey).toBe('string');
+        // The owner's public key (2026-12-15); the private key files can never be committed.
+        expect(Buffer.from(conf.plugins.updater.pubkey, 'base64').toString('utf8')).toMatch(/^untrusted comment: minisign public key/);
+        const ignored = readFileSync('.gitignore', 'utf8').split('\n');
+        for (const l of ['*.key', '.tauri/']) expect(ignored).toContain(l);
     });
 
     it('signing only in release builds; the window may check, install and restart', () => {
