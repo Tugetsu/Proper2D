@@ -95,6 +95,7 @@ test('Line button starts Line from 2 points; numbers typed on the canvas go to t
     await expect.poll(() => lines(page)).toEqual([[{ x: 10, y: 10 }, { x: 53.301, y: 35 }]]);
     // Next segment: relative angle to the previous one.
     await moveTo(page, 70, 40);
+    await page.getByTestId('draw-input-length').focus(); // The boxes take clicks once one is in use
     await page.getByTestId('draw-angle-ref').click();
     await expect(page.getByTestId('draw-inputs')).toContainText('Angle to previous');
     await page.getByTestId('draw-input-length').fill('20');

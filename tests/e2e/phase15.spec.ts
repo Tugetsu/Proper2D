@@ -283,3 +283,23 @@ test('offset and rotate two dialogs; fillet by two distances and chamfer dimensi
     await expect.poll(() => page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].filter((e) => e.type === 'ellipseArc').length)).toBe(1);
     expect(errors).toEqual([]);
 });
+
+test('the value boxes never cover the cursor while a line is drawn', async ({ page }) => {
+    const errors = await boot(page);
+    await cmd(page, 'sf', 'li');
+    const a = await at(page, 10, 10);
+    await page.mouse.click(a.x, a.y);
+    for (const len of [25, 70, 160, 240]) {
+        for (let deg = 0; deg < 360; deg += 15) {
+            const p = { x: a.x + len * Math.cos(deg * Math.PI / 180), y: a.y - len * Math.sin(deg * Math.PI / 180) };
+            await page.mouse.move(p.x, p.y);
+            const hit = await page.evaluate(async (q) => {
+                await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); });
+                const e = document.elementFromPoint(q.x, q.y), r = e?.closest('.draw-input')?.getBoundingClientRect();
+                return e?.tagName + (r ? ' ' + [r.left - q.x, r.top - q.y, r.width, r.height].map(Math.round).join() : '');
+            }, p);
+            expect(hit, len + ' px at ' + deg).toBe('CANVAS');
+        }
+    }
+    expect(errors).toEqual([]);
+});

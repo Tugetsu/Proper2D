@@ -8,7 +8,7 @@ import type { CursorKind, Editor, Mods } from '../app/editor';
 import { isDim } from '../core/constraints';
 import type { Pt } from '../core/types';
 import { unitName, unitScale } from '../core/units';
-import { guideRadius, render } from '../render/renderer';
+import { guideNormal, guideRadius, render } from '../render/renderer';
 import { onImageReady } from '../render/imageCache';
 import { PART_MIME } from './library';
 
@@ -91,23 +91,26 @@ function DimEditor({ ed, id }: { ed: Editor; id: number }) {
     );
 }
 
-// Places of the length and angle boxes beside the segment being drawn: the length at its
-// middle, the angle at its arc (centers; the boxes do not cover each other).
-function guidePlaces(ed: Editor, g: { a: Pt; b: Pt; from: number; sweep: number }): Pt[] {
+// Places of the length and angle boxes beside the segment being drawn (centers): the
+// length at its middle, the angle on the side of its arc. Both keep clear of the segment's
+// whole line, so they never cover the cursor and take its click.
+export function guidePlaces(ed: Editor, g: { a: Pt; b: Pt; from: number; sweep: number }): Pt[] {
     const a = ed.toReal(ed.view.toScreen(g.a)), b = ed.toReal(ed.view.toScreen(g.b));
-    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    let nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L;
-    if (ny > 0 || (ny === 0 && nx > 0)) {
-        nx = -nx;
-        ny = -ny;
-    }
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const n = guideNormal(u, g.sweep);
     const k = ed.prefs.uiScale / 100, W = 170 * k, H = 26 * k;
-    const len = { x: (a.x + b.x) / 2 + nx * (14 + W / 2 * Math.abs(nx)), y: (a.y + b.y) / 2 + ny * (14 + H / 2) };
-    const m = -(g.from + g.sweep / 2), r = guideRadius(L) + 8, c = Math.cos(m), s = Math.sin(m);
-    const ang = { x: a.x + r * c + W / 2 * c, y: a.y + r * s + H / 2 * s };
-    if (Math.abs(ang.x - len.x) < W && Math.abs(ang.y - len.y) < H) ang.y = len.y + (b.y > a.y ? -H : H);
-    const inside = (p: Pt): Pt => ({ x: Math.max(W / 2, Math.min(p.x, ed.view.width - W / 2)), y: Math.max(H / 2, Math.min(p.y, ed.view.height - H / 2)) });
-    return [inside(len), inside(ang)];
+    const off = 16 + W / 2 * Math.abs(n.x) + H / 2 * Math.abs(n.y);
+    const r = guideRadius(L);
+    const len = { x: (a.x + b.x) / 2 + n.x * off, y: (a.y + b.y) / 2 + n.y * off };
+    const ang = { x: a.x + u.x * r - n.x * off, y: a.y + u.y * r - n.y * off };
+    // At the edge of the drawing area a box slides along the segment, not onto it.
+    const slide = (p: Pt): Pt => {
+        const over = (v: number, h: number, size: number): number => (v < h ? h - v : v > size - h ? size - h - v : 0);
+        const dx = over(p.x, W / 2, ed.view.width), dy = over(p.y, H / 2, ed.view.height);
+        const t = Math.abs(u.x) >= Math.abs(u.y) ? dx / u.x : dy / u.y;
+        return { x: p.x + u.x * t, y: p.y + u.y * t };
+    };
+    return [slide(len), slide(ang)];
 }
 
 // On-canvas value boxes while drawing (owner feedback 2026-12-13, Phase 11; FreeCAD
@@ -119,6 +122,7 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     const fields = ed.drawInputs();
     const box = useRef<HTMLDivElement>(null);
     const frozen = useRef<Pt[] | null>(null);
+    const step = useRef<Pt | null>(null); // Point the segment starts at: the next one gets new places
     const prec = ed.drawing.settings.precision;
     const focused = box.current?.contains(document.activeElement) ?? false;
     useEffect(() => {
@@ -140,13 +144,15 @@ export function DrawInputs({ ed }: { ed: Editor }) {
     const t = ed.tool;
     const at = ed.snapped?.p ?? ed.cursorWorld;
     const base = t?.base() ?? null;
+    if (step.current?.x !== base?.x || step.current?.y !== base?.y) frozen.current = null;
+    step.current = base;
     let pos = frozen.current;
     const guide = ed.drawGuide();
     if (!focused || !pos) {
         const w = at && base ? { x: (at.x + base.x) / 2, y: (at.y + base.y) / 2 } : at ?? { x: 0, y: 0 };
         const s = ed.toReal(ed.view.toScreen(w));
         pos = guide ? guidePlaces(ed, guide) : [{ x: s.x + 18, y: s.y + 18 }];
-        if (focused) frozen.current = pos;
+        if (focused && (guide || !base)) frozen.current = pos;
     }
     if (!focused) frozen.current = null;
     const places = pos;

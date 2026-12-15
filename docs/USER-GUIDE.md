@@ -88,8 +88,8 @@ Points can be clicked (with snapping) or typed:
 Every number can be an expression with parameters: `@w/2,0`, `@len<30+ang`.
 
 While you draw a line or a polyline its length and angle show beside the segment, with an
-arc from the X axis (or from the previous segment: click the angle's name). Type in the
-boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
+arc from the X axis (or from the previous segment: press Tab, then click X
+beside the angle). Type in the boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
 typed stays as a dimension**: length, angle, radius or diameter of a circle, width and
 height of a rectangle. An angle along an axis becomes a horizontal or vertical constraint.
 

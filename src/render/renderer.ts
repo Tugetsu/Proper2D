@@ -874,6 +874,8 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
 // Radius of the angle arc next to the segment being drawn (the value boxes use it too).
 export const guideRadius = (len: number): number => Math.max(24, Math.min(GUIDE_R_PX, len * 0.6));
 const GUIDE_R_PX = 56;
+// Side of the segment for its length (screen, unit normal): away from the angle's arc.
+export const guideNormal = (u: Pt, sweep: number): Pt => (sweep >= 0 ? { x: u.y, y: -u.x } : { x: -u.y, y: u.x });
 
 // Length and angle of the segment being drawn: a dimension line beside it, and an arc
 // from the X axis (or from the previous segment going on) to it.
@@ -884,7 +886,7 @@ function drawSegmentGuide(ctx: CanvasRenderingContext2D, ed: Editor): void {
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 8) return;
     const r = guideRadius(L), from = -g.from, to = -(g.from + g.sweep); // Screen Y is flipped
-    const nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L, s = ny > 0 || (ny === 0 && nx > 0) ? -1 : 1, o = 10 * s;
+    const { x: nx, y: ny } = guideNormal({ x: (b.x - a.x) / L, y: (b.y - a.y) / L }, g.sweep), o = 10;
     ctx.strokeStyle = COLORS.overlay;
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
@@ -897,9 +899,9 @@ function drawSegmentGuide(ctx: CanvasRenderingContext2D, ed: Editor): void {
     ctx.arc(a.x, a.y, r, from, to, true);
     ctx.stroke();
     ctx.beginPath(); // Dimension line of the length
-    ctx.moveTo(a.x + nx * (o + 4 * s), a.y + ny * (o + 4 * s));
+    ctx.moveTo(a.x + nx * (o + 4), a.y + ny * (o + 4));
     ctx.lineTo(a.x, a.y);
-    ctx.moveTo(b.x + nx * (o + 4 * s), b.y + ny * (o + 4 * s));
+    ctx.moveTo(b.x + nx * (o + 4), b.y + ny * (o + 4));
     ctx.lineTo(b.x, b.y);
     ctx.moveTo(a.x + nx * o, a.y + ny * o);
     ctx.lineTo(b.x + nx * o, b.y + ny * o);
