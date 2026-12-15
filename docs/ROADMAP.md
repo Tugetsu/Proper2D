@@ -616,7 +616,18 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 - [ ] The status bar names what is selected: "Line 59", "3 lines, 1 circle", and for a
       constraint its type and objects: "Parallel: line 59, line 60". Now it shows only the
       number of objects, and "No selection" when only a constraint is selected
-- [ ] Info tools: see QUESTIONS.md
+
+### Measure
+
+- [ ] One tool, Measure, in place of the 12 Info tools. It picks as Smart dimension does: one
+      object (length; circle and arc also radius and area; closed outline also area), two
+      points, a point and an object, or two objects (distance; two lines that are not
+      parallel: angle). The result is shown at the cursor and on the message line, and
+      nothing is added to the drawing. It stays on until Esc
+- [ ] The Info tools go from the menus, palette and key tree (code kept). Positions are in the
+      status bar, the length of the whole selection too: it must count every type of curve
+      (now only lines, arcs and circles). The area of freely clicked points has no
+      replacement
 
 ### Area
 

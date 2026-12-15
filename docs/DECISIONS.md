@@ -853,6 +853,7 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-15 - Several files in tabs, with copy and paste between them: a phase of its own
   (17), after Phase 16 - owner.
 - 2026-12-15 - The status bar names the selected objects and constraints - owner.
+- 2026-12-15 - One Measure tool replaces the 12 Info tools (hidden, code kept) - owner.
 - 2026-12-15 - Object numbers: the present ones are shown (short, unique in the file) instead
   of random codes as in Altium; a number is never used twice - Claude's proposal, asked for
   by the owner.
