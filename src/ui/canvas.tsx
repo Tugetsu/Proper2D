@@ -273,7 +273,6 @@ export function DrawingArea({ ed }: { ed: Editor }) {
             (document.activeElement as HTMLElement | null)?.blur();
             cv.setPointerCapture(e.pointerId);
             const p = local(e);
-            if (e.button === 1) e.preventDefault();
             ed.pointerDown(p.x, p.y, e.button, mods(e));
         };
         const move = (e: PointerEvent): void => {
@@ -297,6 +296,8 @@ export function DrawingArea({ ed }: { ed: Editor }) {
         };
         // Middle double-click: zoom extents (there is no dblclick event for that button).
         const mouse = (e: MouseEvent): void => {
+            // Here, not on pointerdown: that would suppress this event. No browser autoscroll.
+            if (e.button === 1) e.preventDefault();
             if (e.button === 1 && e.detail === 2) {
                 ed.runCommand('za');
                 ed.changed();

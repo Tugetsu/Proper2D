@@ -180,6 +180,16 @@ fn lib_write(root: String, path: String, text: String) -> Result<(), String> {
     write_atomic(&p, &text)
 }
 
+// Delete a part file from the library folder (the window asks first).
+#[tauri::command]
+fn lib_remove(root: String, path: String) -> Result<(), String> {
+    let p = lib_join(&root, &path)?;
+    if !path.to_lowercase().ends_with(".p2d") {
+        return Err(format!("{}: not a part file", path));
+    }
+    fs::remove_file(&p).map_err(|e| format!("{}: {}", p.display(), e))
+}
+
 #[tauri::command]
 fn write_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
     fs::write(&path, bytes).map_err(|e| format!("{}: {}", path, e))
@@ -255,6 +265,7 @@ pub fn run() {
             lib_list,
             lib_read,
             lib_write,
+            lib_remove,
             system_fonts,
             write_text,
             recent_get,
@@ -329,10 +340,16 @@ mod tests {
         let list = lib_list(root.clone()).unwrap();
         let text = lib_read(root.clone(), "Holes/Round/M3.p2d".into()).unwrap();
         let bad = lib_write(root.clone(), "../escape.p2d".into(), "c".into());
+        lib_remove(root.clone(), "Top.P2D".into()).unwrap();
+        let after = lib_list(root.clone()).unwrap();
+        let not_part = lib_remove(root.clone(), "notes.txt".into());
+        let outside = lib_remove(root.clone(), "../escape.p2d".into());
         let missing = lib_list(dir.join("nope").to_string_lossy().to_string());
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(list, vec!["Holes/Round/M3.p2d".to_string(), "Top.P2D".to_string()]);
         assert_eq!(text, "a");
+        assert_eq!(after, vec!["Holes/Round/M3.p2d".to_string()]);
+        assert!(not_part.is_err() && outside.is_err());
         assert!(bad.is_err());
         assert!(missing.is_err());
     }

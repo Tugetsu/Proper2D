@@ -104,6 +104,18 @@ export class LibraryCommands {
         return r.button === 'ok' ? libs.find((l) => l.id === r.value) ?? null : null;
     }
 
+    // Delete a part file from its library (the parts already in drawings stay).
+    async removeEntry(e: LibEntry): Promise<boolean> {
+        const r = await ask({ title: 'Delete from library', text: 'Delete "' + entryName(e) + '" (' + e.path + ') from the library "'
+            + e.lib.name + '"? The file is removed for good. Drawings that use the part keep their own copy.',
+        buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'delete', label: 'Delete' }], cancel: 'cancel' });
+        if (r.button !== 'delete') return false;
+        await e.lib.remove(e.path);
+        this.ed.message('Deleted "' + e.path + '" from the library "' + e.lib.name + '"');
+        await this.refresh();
+        return true;
+    }
+
     // ---- insert from a library entry ----
 
     source(e: LibEntry): InsertSource {

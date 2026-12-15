@@ -13,6 +13,7 @@ const DEG = Math.PI / 180;
 
 export interface TextHost extends ToolHost {
     entityAt(p: Pt): Id | null;
+    editText(id: Id): void;
 }
 
 export type TextStyle = Pick<TextEnt, 'font' | 'fontKind' | 'height' | 'angle' | 'spacing' | 'lineSpacing' | 'halign'
@@ -42,7 +43,7 @@ function fontChoices(current: string): { id: string; label: string }[] {
     return names.sort().map((n) => ({ id: n, label: n + (getFont(n) ? '' : ' (missing)') }));
 }
 
-function styleOptions(text: string, s: TextStyle, host: ToolHost): ToolOption[] {
+export function styleOptions(text: string, s: TextStyle, host: ToolHost): ToolOption[] {
     return [
         { key: 'text', label: 'Text', kind: 'text', value: textToField(text) },
         { key: 'font', label: 'Font', kind: 'choice', value: s.font, choices: fontChoices(s.font) },
@@ -93,6 +94,22 @@ function setStyle(s: TextStyle, key: string, value: string, host: ToolHost): str
     } catch (e) {
         return e instanceof Error ? e.message : String(e);
     }
+}
+
+// The text with the values of the text dialog (by option key; the text as typed), or
+// what is wrong with them.
+export function textWithValues(e: Readonly<TextEnt>, values: Readonly<Record<string, string>>, host: ToolHost): TextEnt | string {
+    const s: TextEnt = { ...e };
+    const text = values['text'] ?? e.text;
+    if (text.trim() === '') return 'Text must not be empty';
+    s.text = text.replace(/\r\n?/g, '\n');
+    for (const o of styleOptions(e.text, e, host)) {
+        const v = values[o.key];
+        if (o.key === 'text' || v === undefined || v === o.value) continue; // Unchanged: the exact value stays
+        const err = setStyle(s, o.key, v, host);
+        if (err) return o.label + ': ' + err;
+    }
+    return s;
 }
 
 // Glyph outlines and box of a text at an insert point (previews).
@@ -148,25 +165,13 @@ export class TextTool extends Tool {
     }
 }
 
-// MT: pick a text (or start with one selected); the options bar shows its text and style
-// and every change is applied to it at once (one undo step per change).
+// MT: pick a text; its dialog opens (with one text selected the command opens it at once).
 export class EditTextTool extends Tool {
     readonly id = 'mt';
     readonly label = 'Edit text';
-    private target: Id | null = null;
-    constructor(protected override readonly host: TextHost) {
-        super(host);
-        const sel = [...host.selection];
-        const only = sel.length === 1 ? host.drawing.entity(sel[0] ?? 0) : undefined;
-        if (only?.type === 'text') this.target = only.id;
-    }
-    private ent(): Readonly<TextEnt> | null {
-        const e = this.target !== null ? this.host.drawing.entity(this.target) : undefined;
-        return e?.type === 'text' ? e : null;
-    }
-    get prompt(): string {
-        return this.ent() ? 'Edit the text in the options bar, or pick another text' : 'Select text to edit';
-    }
+    constructor(protected override readonly host: TextHost) { super(host); }
+    get prompt(): string { return 'Select text to edit'; }
+    override get wantsPoint(): boolean { return false; } // The raw cursor position, not a snapped one
     point(p: Pt): void {
         const id = this.host.entityAt(p);
         const e = id !== null ? this.host.drawing.entity(id) : undefined;
@@ -174,29 +179,8 @@ export class EditTextTool extends Tool {
             this.host.message('Not a text', 'error');
             return;
         }
-        this.target = e.id;
+        this.host.exitTool();
         this.host.setSelection([e.id]);
-    }
-    override takesText(): boolean { return this.ent() !== null; }
-    override typedText(s: string): void {
-        const err = this.setOption('text', s);
-        if (err) this.host.message(err, 'error');
-    }
-    override options(): ToolOption[] {
-        const e = this.ent();
-        return e ? styleOptions(e.text, { ...e }, this.host) : [];
-    }
-    override setOption(key: string, value: string): string | null {
-        const e = this.ent();
-        if (!e) return 'Select a text first';
-        if (key === 'text') {
-            const t = textFromField(value);
-            if (t.trim() === '') return 'Text must not be empty';
-            return commit(this.host, 'Edit text', (tx) => { tx.updateEntity(e.id, { text: t }); }) ? null : 'Not changed';
-        }
-        const s: TextStyle = { ...e };
-        const err = setStyle(s, key, value, this.host);
-        if (err) return err;
-        return commit(this.host, 'Edit text', (tx) => { tx.updateEntity(e.id, s); }) ? null : 'Not changed';
+        this.host.editText(e.id);
     }
 }

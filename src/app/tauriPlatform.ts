@@ -14,7 +14,7 @@ import type { FileKind, FileRef, OpenResult, Platform, UpdateCheck } from './pla
 
 const LIB_KEY = 'proper2d.libraryFolders';
 
-// A library folder on disk (Rust: lib_list, lib_read, lib_write).
+// A library folder on disk (Rust: lib_list, lib_read, lib_write, lib_remove).
 export class FolderLibrary implements LibraryStore {
     readonly kind = 'folder';
     readonly id: string;
@@ -28,6 +28,7 @@ export class FolderLibrary implements LibraryStore {
     async write(path: string, text: string): Promise<void> {
         await invoke('lib_write', { root: this.root, path: libPath(path), text });
     }
+    async remove(path: string): Promise<void> { await invoke('lib_remove', { root: this.root, path: libPath(path) }); }
 }
 
 function folderList(): string[] {

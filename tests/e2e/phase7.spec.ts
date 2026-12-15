@@ -129,8 +129,8 @@ test('text: TE with outline and single-line fonts, MT, text to curves; screensho
     // MT: pick the second text and change it.
     await tool(page, 'text', 'mt');
     await click(page, 20, 13);
-    await cmd(page, 'Edited text');
-    await page.keyboard.press('Escape');
+    await page.locator('[data-field=text]').fill('Edited text');
+    await page.locator('[data-dlg=ok]').click();
     expect(await page.evaluate(() => {
         const e = [...(window.__proper2d?.editor.drawing.entities() ?? [])][1];
         return e?.type === 'text' ? e.text : null;

@@ -224,7 +224,8 @@ test('C G shows the constraint keys (key tree); nodes are selectable and feed th
     await page.keyboard.press('Escape');
     await expect(hints).toHaveCount(0);
     // Select line 2 and its start node, add line 1 and its end node, then KC.
-    await click(page, 52.5, 18);
+    const l2 = await at(page, 52.5, 18);
+    await page.mouse.dblclick(l2.x, l2.y); // Shows its vertices (Phase 15)
     await click(page, 45, 6);
     const shiftClick = async (x: number, y: number): Promise<void> => {
         const p = await at(page, x, y);

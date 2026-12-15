@@ -77,7 +77,8 @@ test('click moves relative zero; double click selects connected; context menu; s
     await expect(page.locator('[data-status=sel]')).toHaveText('4 selected, length 140');
     await page.screenshot({ path: SHOTS + 'review-connected-selection.png' });
     // Two lines: angle between them (Escape first: a click on the selection toggles the
-    // rotate handles since Phase 4).
+    // rotate handles since Phase 4). The first Escape leaves the vertices (Phase 15).
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     const l1 = await at(page, 20, 30);
     await page.mouse.click(l1.x, l1.y);
@@ -155,6 +156,9 @@ test('selected entity keeps its layer color and lineweight, shows nodes', async 
     // 2 mm at 2 px/mm = 4 px wide line in green, with the halo outside it.
     expect(px.center).toEqual([0, 255, 0]);
     expect(px.up1).toEqual([0, 255, 0]);
+    await page.mouse.dblclick(m.x, m.y); // Vertices show after a double-click (Phase 15)
+    await page.mouse.move(m.x, m.y + 200);
+    await page.waitForTimeout(100);
     const end = await at(page, 100, 0);
     const node = await page.evaluate(([x = 0, y = 0]) => {
         const ctx = document.querySelector('canvas')?.getContext('2d');

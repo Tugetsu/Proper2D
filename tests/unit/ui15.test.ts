@@ -16,8 +16,10 @@ import type { Id, LineEnt, PartRefEnt, Pt } from '../../src/core/types';
 import { writeDxf } from '../../src/io/dxf/writer';
 import { parseP2d } from '../../src/io/p2d/reader';
 import { writeP2d } from '../../src/io/p2d/writer';
+import { MemoryLibrary } from '../../src/app/library';
 import { loadPlaneGcs } from '../../src/solver/planegcs';
 import { Solver } from '../../src/solver/system';
+import { answerDialog, currentDialog } from '../../src/ui/dialog';
 
 const NO: Mods = { shift: false, ctrl: false, alt: false };
 const SHIFT: Mods = { ...NO, shift: true }, CTRL: Mods = { ...NO, ctrl: true }, ALT: Mods = { ...NO, alt: true };
@@ -292,5 +294,93 @@ describe('selection box', () => {
         const b = ed.selectionBox();
         expect(b?.maxY).toBeCloseTo(10, 4);
         expect(b?.maxX).toBeCloseTo(10, 4);
+    });
+});
+
+describe('click selects, double-click edits', () => {
+    const dbl = (x: number, y: number, m: Mods = NO): void => {
+        click(x, y, m);
+        click(x, y, m);
+        const s = scr(x, y);
+        ed.doubleClick(s.x, s.y, m);
+    };
+    const drag = (a: Pt, b: Pt): void => {
+        const p = scr(a.x, a.y), q = scr(b.x, b.y);
+        ed.pointerMove(p.x, p.y, NO);
+        ed.pointerDown(p.x, p.y, 0, NO);
+        ed.pointerMove(q.x, q.y, NO);
+        ed.pointerUp(q.x, q.y, 0, NO);
+    };
+
+    it('a line: click selects, the second click rotates, a double-click shows the vertices of its chain', () => {
+        ed.setSnapMode('free');
+        const a = line(0, 0, 40, 0), b = line(40, 0, 40, 30), c = line(0, 60, 40, 60);
+        click(20, 0);
+        expect([...ed.selection]).toEqual([a]);
+        expect(ed.nodesOn).toBe(false);
+        expect(ed.boxView()?.mode).toBe('scale');
+        drag({ x: 0, y: 0 }, { x: 5, y: 5 }); // On the end point: not editable, so the whole line moves or scales
+        expect(Math.abs(lineEnd(a, 'p1').y - lineEnd(a, 'p2').y)).toBeLessThan(1e-9);
+        ed.runCommand('oo');
+        ed.setSelection([]);
+        click(20, 0);
+        click(20, 0);
+        expect(ed.boxView()?.mode).toBe('rotate');
+        ed.setSelection([]);
+        dbl(20, 0);
+        expect([...ed.selection].sort()).toEqual([a, b].sort());
+        expect(ed.nodesOn).toBe(true);
+        expect(ed.boxView()).toBeNull();
+        drag({ x: 0, y: 0 }, { x: -10, y: 5 });
+        near(lineEnd(a, 'p1'), -10, 5);
+        near(lineEnd(a, 'p2'), 40, 0);
+        ed.setSelection([...ed.selection, c]); // Another selection: selected only
+        expect(ed.nodesOn).toBe(false);
+    });
+
+    it('a polyline shows its own vertices, not the objects connected to it; Esc goes back to the box', () => {
+        ed.setSnapMode('free');
+        const pl = ed.drawing.transact('p', (tx) => tx.addEntity({ type: 'polyline', v: [tx.addPoint(0, 0), tx.addPoint(30, 0), tx.addPoint(30, 20)],
+            segs: [{ k: 'line' }, { k: 'line' }], closed: false }));
+        line(30, 20, 60, 20);
+        dbl(15, 0);
+        expect([...ed.selection]).toEqual([pl]);
+        drag({ x: 30, y: 0 }, { x: 35, y: -5 });
+        const e = ed.drawing.entity(pl);
+        near(P(ed.drawing, e?.type === 'polyline' ? e.v[1] ?? 0 : 0), 35, -5);
+        ed.escape(); // The dragged vertex is not selected: leaves the vertices
+        expect(ed.nodesOn).toBe(false);
+        expect(ed.boxView()).not.toBeNull();
+    });
+
+    it('text opens its dialog: the canvas shows the new text, only OK changes the drawing', async () => {
+        const t = ed.drawing.transact('t', (tx) => tx.addEntity({ type: 'text', p: tx.addPoint(0, 0), text: 'Abc', font: 'Liberation Sans',
+            fontKind: 'outline', height: 5, angle: 0, spacing: 0, lineSpacing: 1, halign: 'left', valign: 'baseline' }));
+        const read = (): string => { const e = ed.drawing.entity(t); return e?.type === 'text' ? e.text + '|' + e.height + '|' + e.halign : ''; };
+        ed.setSelection([t]);
+        for (const button of ['cancel', 'ok']) {
+            ed.editText(t);
+            const spec = currentDialog();
+            expect(spec?.fields?.map((f) => f.key)).toEqual(expect.arrayContaining(['text', 'font', 'height', 'halign']));
+            const v = { ...Object.fromEntries((spec?.fields ?? []).map((f) => [f.key, f.value])), text: 'Two\nlines', height: '8', halign: 'center' };
+            expect(spec?.onChange?.({ ...v, height: 'x+' })).toMatch(/Height/);
+            spec?.onChange?.(v);
+            expect(ed.previewEnt).toMatchObject({ text: 'Two\nlines', height: 8, halign: 'center' });
+            expect(read()).toBe('Abc|5|left');
+            answerDialog(button, undefined, v);
+            expect(await ed.pendingDialog).toBe(button === 'ok');
+            expect(ed.previewEnt).toBeNull();
+        }
+        expect(read()).toBe('Two\nlines|8|center');
+        ed.runCommand('oo');
+        expect(read()).toBe('Abc|5|left'); // One undo step
+    });
+
+    it('a library part file can be deleted', async () => {
+        const lib = new MemoryLibrary('L');
+        await lib.write('Holes/A.p2d', 'x');
+        await lib.remove('Holes/A.p2d');
+        expect(await lib.list()).toEqual([]);
+        await expect(lib.remove('Holes/A.p2d')).rejects.toThrow('No file');
     });
 });

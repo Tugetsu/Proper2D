@@ -40,6 +40,8 @@ export const insertDefaults = { part: 0, angle: '0', scale: '1', mirror: 'no' };
 
 export class PartCommands {
     edit: PartEditState | null = null;
+    // Name of the part being edited.
+    get editName(): string { return this.edit ? this.edit.root.part(this.edit.part)?.name ?? '' : ''; }
 
     constructor(private readonly ed: Editor) {}
 
@@ -341,9 +343,15 @@ export class PartCommands {
         })) this.ed.message('Duplicated part "' + p.name + '" as "' + name + '"');
     }
 
-    async deleteDialog(): Promise<void> {
-        const p = await this.choosePart('Delete part', 'Delete');
+    // `id`: the part to delete (Library pane), else it is chosen in a dialog.
+    async deleteDialog(id?: Id): Promise<void> {
+        const p = id !== undefined ? this.d.part(id) : await this.choosePart('Delete part', 'Delete');
         if (!p) return;
+        if (this.edit) {
+            this.ed.message('Exit part editing first', 'error');
+            this.ed.changed();
+            return;
+        }
         const insts = instancesOf(this.d, p.id);
         let how: 'explode' | 'delete' = 'delete';
         if (insts.length) {

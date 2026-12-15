@@ -74,6 +74,10 @@ export function LibraryPanel({ ed, actions }: { ed: Editor; actions: Actions }) 
         else if (it.part) ed.partCmds.startInsertWith(it.part.id, overrides());
     };
 
+    const del = (it: Item): void => {
+        void (it.entry ? lc.removeEntry(it.entry) : ed.partCmds.deleteDialog(it.part?.id ?? 0)).catch(report(ed));
+    };
+
     const tree = (
         <div class="lib-tree" role="tree" aria-label="Library categories">
             <div role="treeitem" aria-selected={scope === 'drawing'} class={'lib-node' + (scope === 'drawing' ? ' on' : '')}
@@ -103,6 +107,11 @@ export function LibraryPanel({ ed, actions }: { ed: Editor; actions: Actions }) 
             <input class="lib-search" type="search" placeholder="Search name or tag" aria-label="Search parts" value={q}
                 onInput={(e) => { setQ((e.target as HTMLInputElement).value); }}
                 onKeyDown={(e) => { e.stopPropagation(); }} />
+            {ed.partCmds.edit && (
+                <div class="lib-editing" data-testid="library-editing">Editing part <b>{ed.partCmds.editName}</b>
+                    <button class="small" data-testid="library-exit-part" onClick={() => { ed.runCommand('partfinish'); ed.changed(); }}>Exit part editing</button>
+                </div>
+            )}
             {tree}
             {lc.loading && <div class="lib-note">Loading libraries...</div>}
             {m.stores.length === 0 && <div class="lib-note">No library yet: Add folder.</div>}
@@ -111,7 +120,14 @@ export function LibraryPanel({ ed, actions }: { ed: Editor; actions: Actions }) 
                     <div key={it.key} role="option" aria-selected={it.key === sel} data-key={it.key} title={it.error ?? it.name}
                         class={'lib-item' + (it.key === sel ? ' on' : '') + (it.error ? ' bad' : '')} draggable={!it.error}
                         onClick={() => { select(it); }}
-                        onDblClick={() => { insert(it); }}
+                        onDblClick={() => { insert(it); }} tabIndex={0}
+                        onKeyDown={(e) => {
+                            if (e.key !== 'Delete') return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            select(it);
+                            del(it);
+                        }}
                         onDragStart={(e) => {
                             // The parameter values of the preview go along with the selected item.
                             e.dataTransfer?.setData(PART_MIME, JSON.stringify({ key: it.key,
@@ -148,6 +164,8 @@ export function LibraryPanel({ ed, actions }: { ed: Editor; actions: Actions }) 
                         </>}
                         {cur.newer && cur.part && <button class="small" onClick={() => { lc.update([cur.part?.id ?? 0]); }}>
                             Update from library</button>}
+                        <button class="small danger" data-testid="library-delete" onClick={() => { del(cur); }}>
+                            {cur.entry ? 'Delete from library...' : 'Delete from drawing...'}</button>
                     </div>
                 </div>
             )}

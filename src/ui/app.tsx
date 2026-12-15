@@ -8,6 +8,7 @@ import type { Editor } from '../app/editor';
 import { comboOf } from '../app/keymap';
 import { CommandLine, StatusBar, type CmdLineApi } from './bottom';
 import { DrawingArea } from './canvas';
+import { EditBanner } from './editBanner';
 import { DialogHost, dialogOpen } from './dialog';
 import { PrefsDialog } from './prefs';
 import { ContextMenu } from './contextmenu';
@@ -241,6 +242,7 @@ export function App({ ed, actions, solver }: Props) {
                 </aside>
                 <div class="drawing-wrap">
                     <DrawingArea ed={ed} />
+                    <EditBanner ed={ed} />
                     <ContextMenu ed={ed} run={run} />
                 </div>
                 <RightDock ed={ed} deleteLayer={deleteLayer} />

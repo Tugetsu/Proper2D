@@ -14,6 +14,7 @@ import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities'
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
 import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
+import { editTextDialog } from './textCmds';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
 import { evalExpr as evalExprCore } from '../core/expr';
@@ -29,7 +30,7 @@ import {
     CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
     SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt } from '../core/types';
+import { entityPointIds, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt, type TextEnt } from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -143,6 +144,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
     readonly view = new View();
     selection = new Set<Id>();
+    previewEnt: TextEnt | null = null; // The text dialog's text, drawn in place of the entity
     editGroup: Id | null = null; // Group being edited inside (double-click); others are dimmed
     arcLineCount = 8; // Arc segments to lines: line segments per arc (session)
     alignToLast = false; // Align to the last selected object instead of the selection box
@@ -691,6 +693,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             } else this.exitTool();
         } else if (this.selectedPoints.size) {
             this.selectedPoints.clear(); // First Escape: the nodes, then the entities
+        } else if (this.nodesOn) {
+            this.nodeSig = null; // Back to the selection box
         } else if (this.partCmds.edit && this.editGroup === null && this.selection.size === 0
             && this.selectedConstraints.size === 0) {
             this.partCmds.finish(); // Esc with nothing selected leaves the part being edited
@@ -850,6 +854,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Node (solver point) of a selected entity within the pick radius.
     nodeAt(world: Pt): { id: Id; p: Pt } | null {
+        if (!this.nodesOn) return null;
         const tol = this.view.px(PICK_RADIUS_PX);
         let best: { id: Id; p: Pt } | null = null;
         let bd = Infinity;
@@ -1107,7 +1112,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (node) return { kind: 'node', point: node.id };
         const id = this.entityAt(w);
         const e = id !== null ? this.drawing.entity(id) : undefined;
-        if (id !== null && this.selection.has(id) && this.selection.size === 1 && (e?.type === 'circle' || e?.type === 'arc')) {
+        if (this.nodesOn && id !== null && this.selection.has(id) && this.selection.size === 1 && (e?.type === 'circle' || e?.type === 'arc')) {
             return { kind: 'radius', e: id };
         }
         // A press on a selected entity or anywhere inside the selection box moves the selection.
@@ -1213,8 +1218,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return { x: r.x, y: r.y };
     }
 
-    // Double click in select mode: select the clicked entity and everything connected to
-    // it through shared or coinciding end points. Shift adds to the selection.
+    // Double click edits (owner 2026-12-15): a dimension's value, a text in its dialog, a
+    // part, inside a group, the vertices of a curve; lines, arcs and circles with everything
+    // connected to them. Shift adds to the selection.
     doubleClick(rx: number, ry: number, mods: Mods): void {
         if (this.tool) return;
         const { x: sx, y: sy } = this.toVirtual(rx, ry);
@@ -1236,12 +1242,42 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.setEditGroup(u);
             return;
         }
-        const chain = this.connectedTo(id);
+        if (pe?.type === 'text') {
+            this.setSelection([id]);
+            this.editText(id);
+            return;
+        }
+        const chained = pe?.type === 'line' || pe?.type === 'arc' || pe?.type === 'circle';
+        const chain = chained ? this.connectedTo(id) : [id];
         if (!mods.shift) this.selection.clear();
         for (const c of chain) this.selection.add(c);
-        this.message('Selected ' + chain.length + ' connected entities');
+        if (pe?.type !== 'image') this.editNodes();
+        if (chain.length > 1) this.message('Selected ' + chain.length + ' connected entities: drag their vertices');
         this.changed();
     }
+
+    // ---- vertices of the selection (double-click; owner 2026-12-15) ----
+
+    private nodeSig: string | null = null; // Selection whose vertices are shown
+
+    // True while the vertices of the selected entities are shown and can be dragged. A
+    // single click only selects: then the selection box is shown instead.
+    get nodesOn(): boolean {
+        if (this.nodeSig === null) return false;
+        if (this.nodeSig !== this.selectionSig()) this.nodeSig = null; // Another selection: back to the box
+        return this.nodeSig !== null;
+    }
+
+    editNodes(): void {
+        this.nodeSig = this.selection.size ? this.selectionSig() : null;
+        this.prunePoints();
+        this.changed();
+    }
+
+    private selectionSig(): string { return [...this.selection].sort((a, b) => a - b).join(','); }
+
+    editText(id: Id): void { this.pendingDialog = editTextDialog(this, id); }
+    pendingDialog: Promise<boolean> = Promise.resolve(false); // The open text dialog (tests wait for it)
 
     // Entities reachable from `start` through shared solver points or end points within
     // CONNECT_EQ. Only selectable entities are included.
@@ -1427,6 +1463,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const bv = id === null ? this.boxView() : null;
         const inBox = bv !== null && world.x >= bv.box.minX && world.x <= bv.box.maxX && world.y >= bv.box.minY
             && world.y <= bv.box.maxY;
+        if (onSelection && this.nodesOn && !mods.shift) return; // Editing the vertices: the next click picks one
         if ((onSelection || inBox) && !mods.shift) {
             // A second click on the selection toggles scale / rotate-skew handles (SPEC 6).
             this.syncBox();
@@ -1436,9 +1473,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         if (id === null) {
             if (!mods.shift) this.selection.clear();
-        } else if (mods.shift) { // Adds, or removes what is already selected
+        } else if (mods.shift) { // Adds, or removes what is already selected (vertices stay shown)
+            const nodes = this.nodesOn;
             if (onSelection) for (const u of unit) this.selection.delete(u);
             else for (const u of unit) this.selection.add(u);
+            if (nodes) this.nodeSig = this.selectionSig();
         } else {
             this.selection = new Set(unit);
         }
@@ -1941,7 +1980,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Selection changed: back to scale handles and the default rotation center.
     private syncBox(): void {
         if (this.selection.size === 0 && this.selSig === '') return;
-        const sig = [...this.selection].sort((a, b) => a - b).join(',');
+        const sig = this.selectionSig();
         if (sig === this.selSig) return;
         this.selSig = sig;
         this.boxMode = 'scale';
@@ -1950,7 +1989,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // The selection box with its handles, when shown (select mode with a selection).
     boxView(): { box: Box; mode: BoxMode; center: Pt; handles: Handle[] } | null {
-        if (this.tool || this.selection.size === 0) return null;
+        if (this.tool || this.selection.size === 0 || this.nodesOn || this.previewEnt) return null;
         this.syncBox();
         const box = this.xf.selectionBox();
         if (!box) return null;
@@ -2607,7 +2646,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('bp', 'spline', () => new BezierPenTool(this));
         this.partCmds.register(add);
         tool('te', 'text', () => new TextTool(this));
-        tool('mt', 'text', () => new EditTextTool(this));
+        add('mt', 'Edit text', () => {
+            const one = this.selection.size === 1 ? [...this.selection][0] : undefined;
+            if (one !== undefined && this.drawing.entity(one)?.type === 'text') this.editText(one);
+            else this.startTool(new EditTextTool(this), 'text');
+        });
         // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.
         const place = (code: string, target: string): void => {
             const t = this.commands.get(target);
@@ -2745,7 +2788,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         });
         add('ungroup', 'Ungroup', () => { this.xf.ungroup(); });
         add('closegroup', 'Close / open group', () => { this.xf.toggleClosed(); });
-        add('leavegroup', 'Leave group', () => { this.setEditGroup(null); });
+        add('leavegroup', 'Leave group', () => { // One level, like Esc
+            if (this.editGroup !== null) this.setEditGroup(this.drawing.parentGroup(this.editGroup));
+        });
         for (const m of Object.keys(ALIGN_LABEL) as AlignMode[]) add('align-' + m, ALIGN_LABEL[m], () => { this.align(m); });
         add('dist-h', 'Distribute horizontally', () => { this.distribute(true); });
         add('dist-v', 'Distribute vertically', () => { this.distribute(false); });

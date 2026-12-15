@@ -1,0 +1,143 @@
+// Phase 15 in the real UI: owner test notes on 0.1.0 (modifiers and zoom keys, click and
+// double-click, text dialog, editing inside groups and parts, library deletion).
+
+import { expect, test, type Page } from '@playwright/test';
+import { TEST_URL } from '../../playwright.config';
+
+const SHOTS = 'tests/e2e/screenshots/';
+test.use({ viewport: { width: 1400, height: 900 } });
+
+async function boot(page: Page): Promise<string[]> {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(TEST_URL);
+    await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15000 });
+    await expect(page.locator('body')).toHaveAttribute('data-solver', 'ready');
+    return errors;
+}
+
+async function at(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+    const p = await page.evaluate(([wx = 0, wy = 0]) => window.__proper2d?.editor.view.toScreen({ x: wx, y: wy }), [x, y]);
+    const box = await page.getByTestId('canvas').boundingBox();
+    return { x: (p?.x ?? 0) + (box?.x ?? 0), y: (p?.y ?? 0) + (box?.y ?? 0) };
+}
+async function dbl(page: Page, x: number, y: number): Promise<void> {
+    const p = await at(page, x, y);
+    await page.mouse.dblclick(p.x, p.y);
+}
+async function cmd(page: Page, ...lines: string[]): Promise<void> {
+    await page.evaluate((ls) => { for (const l of ls) window.__proper2d?.editor.submit(l); }, lines);
+}
+// Pixel of the canvas at its top left corner area (background).
+const background = (page: Page): Promise<number[]> => page.evaluate(() => {
+    const cv = document.querySelector('canvas');
+    const d = cv?.getContext('2d')?.getImageData(cv.width - 7, cv.height - 7, 1, 1).data;
+    return [...(d ?? [])].slice(0, 3);
+});
+
+test('zoom keys, middle double-click and interface size', async ({ page }) => {
+    const errors = await boot(page);
+    const scale = (): Promise<number> => page.evaluate(() => window.__proper2d?.editor.view.scale ?? 0);
+    await cmd(page, 'li', '0,0', '40,0', '', '');
+    const s0 = await scale();
+    await page.keyboard.press('Control+=');
+    await expect.poll(scale).toBeGreaterThan(s0);
+    await page.keyboard.press('Control+-');
+    await expect.poll(scale).toBeCloseTo(s0, 6);
+    await page.keyboard.press('Control+0');
+    await expect.poll(scale).not.toBeCloseTo(s0, 3);
+    const fit = await scale();
+    await page.keyboard.press('Control+-');
+    const p = await at(page, 10, 10);
+    await page.mouse.dblclick(p.x, p.y, { button: 'middle' });
+    await expect.poll(scale).toBeCloseTo(fit, 6);
+    const width = (): Promise<number> => page.evaluate(() => document.querySelector('.dock-tabs button')?.getBoundingClientRect().height ?? 0);
+    const w0 = await width();
+    await page.evaluate(() => { const ed = window.__proper2d?.editor; if (ed) { ed.prefs.uiScale = 175; ed.changed(); } });
+    await expect.poll(width).toBeGreaterThan(w0 * 1.3);
+    await page.screenshot({ path: SHOTS + 'phase15-interface-175.png' });
+    expect(errors).toEqual([]);
+});
+
+test('double-click: vertices, text dialog, inside a group (blue canvas and the way out)', async ({ page }) => {
+    const errors = await boot(page);
+    await cmd(page, 'li', '0,0', '40,0', '40,30', '', '');
+    await page.keyboard.press('Control+0');
+    await dbl(page, 20, 0);
+    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.nodesOn)).toBe(true);
+    await page.screenshot({ path: SHOTS + 'phase15-vertices.png' });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+        const ed = window.__proper2d?.editor;
+        ed?.drawing.transact('Text', (tx) => tx.addEntity({ type: 'text', p: tx.addPoint(5, 10), text: 'Plate 1', font: 'Liberation Sans',
+            fontKind: 'outline', height: 5, angle: 0, spacing: 0, lineSpacing: 1, halign: 'left', valign: 'baseline' }));
+        ed?.changed();
+    });
+    await dbl(page, 8, 12);
+    const dlg = page.getByRole('dialog');
+    await expect(dlg).toContainText('Edit text');
+    await dlg.locator('[data-field=text]').fill('Plate 2\nsteel');
+    await dlg.locator('[data-field=height]').fill('4');
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: SHOTS + 'phase15-text-dialog.png' });
+    await dlg.locator('[data-dlg=ok]').click();
+    await expect.poll(() => page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])]
+        .map((e) => (e.type === 'text' ? e.text + e.height : '')).join(''))).toBe('Plate 2\nsteel4');
+    // Group: double-click goes inside, the canvas turns blue, the button leaves.
+    expect(await background(page)).toEqual([0, 0, 0]);
+    await cmd(page, 'ta');
+    await page.keyboard.press('Control+g');
+    await cmd(page, 'tn');
+    await dbl(page, 20, 0);
+    const banner = page.getByTestId('edit-banner');
+    await expect(banner).toContainText('Editing group');
+    await expect.poll(() => background(page)).toEqual([0, 12, 48]);
+    await page.screenshot({ path: SHOTS + 'phase15-inside-group.png' });
+    await page.getByTestId('leave-group').click();
+    await expect(banner).toHaveCount(0);
+    await expect.poll(() => background(page)).toEqual([0, 0, 0]);
+    expect(errors).toEqual([]);
+});
+
+test('Library pane: exit part editing, delete a part from the drawing and from the library', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(async () => {
+        const h = window.__proper2d;
+        if (!h) throw new Error('no hook');
+        const ed = h.editor;
+        const pid = ed.drawing.transact('Part', (tx) => {
+            const c = [[0, 0], [30, 0], [30, 20], [0, 20]].map(([x = 0, y = 0]) => tx.addPoint(x, y));
+            const ids = c.map((q, i) => tx.addEntity({ type: 'line', p1: q, p2: c[(i + 1) % 4] ?? q }));
+            const content = h.lib.contentFromSelection(tx.drawing, ids, { x: 0, y: 0 }).content;
+            const part = tx.addPart({ name: 'Plate', description: '', category: '', tags: [], exposed: [], content, source: null });
+            tx.removeEntities(ids);
+            return part;
+        });
+        const store = h.actions.library.manager.stores.find((s) => s.kind === 'browser');
+        if (!store) throw new Error('no browser library');
+        await h.actions.library.exportPart(pid, store, 'Plate.p2d');
+        ed.leftTab = 'library';
+        ed.changed();
+    });
+    const panel = page.getByTestId('library-panel');
+    await panel.locator('.lib-item').first().click();
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByTestId('edit-banner')).toContainText('Editing part Plate');
+    await page.screenshot({ path: SHOTS + 'phase15-part-editing.png' });
+    await page.getByTestId('library-exit-part').click();
+    await expect(page.getByTestId('edit-banner')).toHaveCount(0);
+    await panel.locator('.lib-item').first().click();
+    await page.screenshot({ path: SHOTS + 'phase15-library-delete.png' });
+    await page.getByTestId('library-delete').click();
+    await expect(panel).toContainText('This drawing (0)');
+    await panel.getByRole('treeitem', { name: 'Browser library' }).click();
+    await panel.locator('.lib-item').first().click();
+    await page.getByTestId('library-delete').click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg).toContainText('removed for good');
+    await dlg.locator('[data-dlg=delete]').click();
+    await expect(panel.locator('.lib-item')).toHaveCount(0);
+    expect(errors).toEqual([]);
+});

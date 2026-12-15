@@ -102,6 +102,7 @@ describe('drag', () => {
         ed.escape();
         const [c] = ents();
         ed.setSelection([c ?? 0]);
+        ed.editNodes(); // As a double-click
         drag({ x: 10, y: 0 }, { x: 25, y: 0 });
         const e = ed.drawing.entity(c ?? 0);
         expect(e?.type === 'circle' ? e.r : 0).toBeCloseTo(25, 9);
@@ -119,6 +120,7 @@ describe('drag', () => {
             a = tx.addEntity({ type: 'arc', c: tx.addPoint(0, 0), s: tx.addPoint(20, 0), e: tx.addPoint(0, 20) });
         });
         ed.setSelection([a]);
+        ed.editNodes();
         const m = { x: 20 * Math.SQRT1_2, y: 20 * Math.SQRT1_2 };
         drag(m, { x: m.x * 1.5, y: m.y * 1.5 });
         const e = ed.drawing.entity(a);

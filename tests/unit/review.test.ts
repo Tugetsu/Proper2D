@@ -171,6 +171,8 @@ describe('selected entity nodes', () => {
         cmd('li', '0,0', '100,0', '', '');
         expect(ed.nodeAt({ x: 1, y: 1 })).toBeNull(); // Not selected
         cmd('ta');
+        expect(ed.nodeAt({ x: 1, y: 1 })).toBeNull(); // Selected only: not editable
+        ed.editNodes();
         expect(ed.nodeAt({ x: 1, y: 1 })?.p).toEqual({ x: 0, y: 0 });
         expect(ed.nodeAt({ x: 50, y: 0 })).toBeNull();
     });

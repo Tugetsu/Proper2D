@@ -10,7 +10,7 @@ export interface DialogSpec {
     cancel: string; // Button id returned for Esc
     field?: { label: string; options: { id: string; label: string }[]; value: string };
     // More fields (text inputs, or choices with options), returned in `values` by key.
-    fields?: { key: string; label: string; value: string; options?: { id: string; label: string }[] }[];
+    fields?: { key: string; label: string; value: string; options?: readonly { id: string; label: string }[]; multiline?: boolean }[];
     // Called with the field values when the dialog opens and after every change (live
     // preview); the text it returns (if any) is shown under the fields.
     onChange?: (values: Record<string, string>) => string | undefined;
@@ -97,7 +97,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
     const [value, setValue] = useState(s.field?.value ?? '');
     const [values, setValues] = useState<Record<string, string>>(() => initialValues(s));
     const first = useRef<HTMLButtonElement>(null);
-    const firstInput = useRef<HTMLInputElement>(null);
+    const firstInput = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
     useEffect(() => {
         if (firstInput.current) {
             firstInput.current.focus();
@@ -109,6 +109,9 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
             e.preventDefault();
             e.stopPropagation();
             close({ button: s.cancel, value, values });
+        } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
         } else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') {
             e.preventDefault();
             close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
@@ -140,6 +143,9 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                                     onChange={(e) => { set(f.key, (e.target as HTMLSelectElement).value); }}>
                                     {f.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                                 </select>
+                                : f.multiline ? <textarea data-field={f.key} ref={isFirst ? firstInput : undefined} rows={4}
+                                    value={values[f.key] ?? ''}
+                                    onInput={(e) => { set(f.key, (e.target as HTMLTextAreaElement).value); }} />
                                 : <input type="text" data-field={f.key} ref={isFirst ? firstInput : undefined}
                                     value={values[f.key] ?? ''}
                                     onInput={(e) => { set(f.key, (e.target as HTMLInputElement).value); }} />}

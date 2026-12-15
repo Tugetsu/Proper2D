@@ -407,6 +407,7 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         const [l] = ents();
         click(20, 0);
         expect([...ed.selection]).toEqual([l]);
+        ed.editNodes(); // As a double-click
         click(40, 0);
         const e = line(l ?? 0).e;
         expect([...ed.selectedPoints]).toEqual([e.p2]);
@@ -415,6 +416,9 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         expect([...ed.selectedPoints]).toEqual([e.p2, e.p1]);
         ed.escape();
         expect(ed.selectedPoints.size).toBe(0);
+        expect(ed.nodesOn).toBe(true);
+        ed.escape(); // Then back to the selection box
+        expect(ed.nodesOn).toBe(false);
         expect(ed.selection.size).toBe(1);
         ed.escape();
         expect(ed.selection.size).toBe(0);
@@ -426,6 +430,7 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         cmd('li', '0,20', '30,25', '', '');
         const [l1, l2, l3] = ents();
         click(50, 15); // Select l2
+        ed.editNodes(); // As a double-click
         click(45, 5); // Its start node
         click(20, 0, { ...NO, shift: true }); // Add l1
         click(40, 0, { ...NO, shift: true }); // Its end node
@@ -435,7 +440,9 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         // Point (end of l3) and line l1: closest distance.
         ed.escape();
         ed.escape();
+        ed.escape();
         click(15, 22.5);
+        ed.editNodes();
         click(30, 25);
         click(10, 0, { ...NO, shift: true });
         cmd('d'); // Smart dimension

@@ -27,6 +27,7 @@ import { imageSource } from './imageCache';
 
 export const COLORS = {
     background: '#000000',
+    editing: '#000c30', // Canvas while a group or a part is edited from inside (owner 2026-12-15)
     gridMinor: '#1c1c1c',
     gridMajor: '#343434',
     axisX: '#a03030',
@@ -61,6 +62,7 @@ export function applyTheme(t: Partial<Record<keyof typeof COLORS, string>>): voi
 
 // On a light background white (ACI 7) entities are drawn black, as CAD programs do.
 let lightPaper = false;
+const EDITING_LIGHT = '#dce6ff';
 function screenColor(...a: Parameters<typeof effectiveColor>): string {
     const c = effectiveColor(...a);
     return lightPaper && c.toLowerCase() === '#ffffff' ? '#000000' : c;
@@ -664,7 +666,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     const picked = ed.tool instanceof PickTool ? ed.tool.pickedIds() : { entities: [], points: [] };
     const pickedEnts = new Set(picked.entities);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = COLORS.background;
+    ctx.fillStyle = ed.editGroup !== null || ed.partCmds.edit ? (lightPaper ? EDITING_LIGHT : COLORS.editing) : COLORS.background;
     ctx.fillRect(0, 0, v.width, v.height);
     drawBackdrop(ctx, ed, dpr);
     const base = baseMatrix(ed, dpr);
@@ -675,13 +677,14 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     // Selected entities: a halo underneath, then the entity in its own style (so layer
     // color, linetype and lineweight stay visible), then its nodes.
     const nodes: Pt[] = [];
+    const nodesOn = ed.nodesOn; // Double-clicked: vertices to drag
     const handles: [Pt, Pt][] = []; // Control polygon / Bezier handle lines of selected curves
     // Only entities in view (spatial index, SPEC 17), in draw order; the margin covers
     // halos and wide lines.
     const vb = v.visibleBox(), mg = v.px(CULL_MARGIN_PX);
     const inView = drawingIndex(d, 'entities').query({ minX: vb.minX - mg, minY: vb.minY - mg, maxX: vb.maxX + mg, maxY: vb.maxY + mg });
     for (const id of inView) {
-        const e = d.entity(id);
+        const e = ed.previewEnt?.id === id ? ed.previewEnt : d.entity(id); // Text dialog: as it will be
         if (!e || !ed.isVisible(e.id)) continue;
         const layer = d.layer(e.layer);
         const sel = ed.selection.has(e.id);
@@ -703,7 +706,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
                 halo: pickedEnts.has(e.id) ? COLORS.pick : sel ? COLORS.selectHalo : null, hover: hov,
                 color: screenColor(e, layer),
             });
-            if (sel) nodes.push(P(d, e.p));
+            if (sel && nodesOn) nodes.push(P(d, e.p));
             continue;
         }
         const s = entityShape(d, e);
@@ -726,9 +729,9 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             ctx.lineWidth = w + 5;
             ctx.setLineDash([]);
             ctx.stroke();
-            for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
-            if (e.type === 'spline') for (let i = 0; i + 1 < e.poles.length; i++) handles.push([P(d, e.poles[i] ?? 0), P(d, e.poles[i + 1] ?? 0)]);
-            if (e.type === 'polyline') {
+            if (nodesOn) for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
+            if (nodesOn && e.type === 'spline') for (let i = 0; i + 1 < e.poles.length; i++) handles.push([P(d, e.poles[i] ?? 0), P(d, e.poles[i + 1] ?? 0)]);
+            if (nodesOn && e.type === 'polyline') {
                 e.segs.forEach((g, i) => {
                     if (g.k !== 'cubic') return;
                     const a = e.v[i] ?? 0, b = e.v[(i + 1) % e.v.length] ?? 0;

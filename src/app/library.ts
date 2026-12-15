@@ -21,6 +21,7 @@ export interface LibraryStore {
     list(): Promise<string[]>; // Relative paths of the .p2d files
     read(path: string): Promise<string>;
     write(path: string, text: string): Promise<void>;
+    remove(path: string): Promise<void>; // Deletes the file for good
 }
 
 // A relative library path: '/' separated, no empty, '.' or '..' parts, no drive or
@@ -47,6 +48,9 @@ export class MemoryLibrary implements LibraryStore {
     write(path: string, text: string): Promise<void> {
         this.files.set(libPath(path), text);
         return Promise.resolve();
+    }
+    remove(path: string): Promise<void> {
+        return this.files.delete(libPath(path)) ? Promise.resolve() : Promise.reject(new Error('No file ' + path));
     }
 }
 
@@ -94,6 +98,7 @@ export class IdbLibrary implements LibraryStore {
     async write(path: string, text: string): Promise<void> {
         await idb(FILES, 'readwrite', (s) => s.put(text, libPath(path)));
     }
+    async remove(path: string): Promise<void> { await idb(FILES, 'readwrite', (s) => s.delete(libPath(path))); }
 }
 
 // ---- File System Access API folder ----
@@ -107,6 +112,7 @@ export interface FsDirHandle {
     values(): AsyncIterable<FsFileHandle | FsDirHandle>;
     getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<FsDirHandle>;
     getFileHandle(name: string, o?: { create?: boolean }): Promise<FsFileHandle>;
+    removeEntry(name: string): Promise<void>;
     queryPermission?(o: { mode: 'read' | 'readwrite' }): Promise<string>;
     requestPermission?(o: { mode: 'read' | 'readwrite' }): Promise<string>;
 }
@@ -161,6 +167,15 @@ export class FsaLibrary implements LibraryStore {
         const w = await (await this.file(path, true)).createWritable();
         await w.write(text);
         await w.close();
+    }
+
+    async remove(path: string): Promise<void> {
+        await this.allowed('readwrite');
+        const parts = libPath(path).split('/');
+        const name = parts.pop() ?? '';
+        let d = this.dir;
+        for (const p of parts) d = await d.getDirectoryHandle(p);
+        await d.removeEntry(name);
     }
 }
 

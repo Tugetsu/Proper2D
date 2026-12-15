@@ -193,6 +193,7 @@ describe('Bezier pen', () => {
         const g0 = pl.segs[0], g1 = pl.segs[1];
         if (g0?.k !== 'cubic' || g1?.k !== 'cubic') throw new Error('cubic');
         ed.setSelection([pl.id]);
+        ed.editNodes();
         dragFrom(ed, { x: 30, y: 10 }, { x: 30, y: 20 }); // Out-handle of the smooth node
         const v = ed.drawing.point(pl.v[1] ?? 0), hin = ed.drawing.point(g0.h2), hout = ed.drawing.point(g1.h1);
         if (!v || !hin || !hout) throw new Error('points');
@@ -200,6 +201,7 @@ describe('Bezier pen', () => {
         const cross = (hin.x - v.x) * (hout.y - v.y) - (hin.y - v.y) * (hout.x - v.x);
         expect(Math.abs(cross)).toBeLessThan(1e-6);
         ed.setSelection([pl.id]);
+        ed.editNodes();
         dragFrom(ed, { x: 40, y: 0 }, { x: 45, y: -5 }); // End node
         expect(ed.drawing.point(pl.v[2] ?? 0)).toMatchObject({ x: expect.closeTo(45, 6) as number, y: expect.closeTo(-5, 6) as number });
     });

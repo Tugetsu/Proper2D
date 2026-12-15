@@ -16,6 +16,7 @@ import { applyTransform, mirror, planTransform, rotate, scale } from '../../src/
 import type { Id, Pt, TextEnt } from '../../src/core/types';
 import { parseP2d } from '../../src/io/p2d/reader';
 import { writeP2d } from '../../src/io/p2d/writer';
+import { answerDialog, currentDialog } from '../../src/ui/dialog';
 
 beforeAll(async () => {
     for (const b of BUNDLED_FONTS) {
@@ -176,7 +177,7 @@ describe('text layout', () => {
 });
 
 describe('text tools and file', () => {
-    it('TE places multi-line text; MT edits it; properties edit height and alignment', () => {
+    it('TE places multi-line text; MT edits it; properties edit height and alignment', async () => {
         const ed = new Editor();
         ed.view.setSize(1000, 800);
         ed.setSnapMode('free');
@@ -196,9 +197,11 @@ describe('text tools and file', () => {
         // A click inside the text box picks it.
         const box = textLayout(ed.drawing, t).box;
         expect(ed.entityAt({ x: (box[0].x + box[2].x) / 2, y: (box[0].y + box[2].y) / 2 })).toBe(t.id);
+        ed.setSelection([t.id]);
         ed.submit('mt');
-        ed.submit('Changed');
-        ed.setToolOption('angle', '30');
+        expect(currentDialog()?.title).toBe('Edit text');
+        answerDialog('ok', undefined, { text: 'Changed', angle: '30' });
+        expect(await ed.pendingDialog).toBe(true);
         const t2 = ed.drawing.entity(t.id);
         if (t2?.type !== 'text') throw new Error('gone');
         expect(t2.text).toBe('Changed');
