@@ -771,6 +771,10 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-15 - Trim, extend and intersect (as Alibre) are the trim tools. Trim both,
   lengthen / shorten, auto trim (fence), split at intersections and break out are hidden
   (code kept) until the owner decides whether they are needed - owner.
+- 2026-12-15 - Every push to GitHub raises the version number, so progress can be
+  tracked: the patch number for each push (0.1.1, 0.1.2 ...), the minor number when a
+  phase is finished (0.2.0). A release (tag v*) is made only when the owner asks - owner
+  (version rule), Claude (numbering).
 - 2026-12-15 - Offset: dialog with ghost preview, other side, gap type and "pick distance
   from the drawing"; offset through point dropped for now - owner.
 

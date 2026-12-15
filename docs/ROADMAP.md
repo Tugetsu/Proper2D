@@ -345,6 +345,11 @@ and gesture everywhere, in the browser and the desktop app alike.
       the whole tool at once)
 - [ ] Edit > Keyboard shortcuts: fixed-key list up to date (Space no longer does pending
       keys; Backspace goes up in the key tree)
+- [ ] Arrow keys keep moving the selection (Shift: 10 times), but the separate "nudge
+      step" setting goes: the step follows the grid (owner sees no reason for its own
+      setting)
+- [ ] Interface scale in Preferences: text, buttons and icons larger or smaller (the
+      owner finds the 12 px interface text too small)
 
 ### Selection box
 
@@ -368,6 +373,14 @@ and gesture everywhere, in the browser and the desktop app alike.
       example very dark blue instead of black) and a clear way out
 - [ ] Editing a part: an "Exit part editing" button in the Library pane
 - [ ] Deleting a part from the library is obvious (the owner could not find how)
+
+### Transform tools
+
+- [ ] Rotate two: angles in an options dialog with a picture showing the two centers
+      and both rotations, live preview (now both angles are typed in the command line
+      and it is not obvious what the tool does)
+- [ ] Align reference points: while picking the points, dashed lines show which source
+      point goes to which target point
 
 ### Right-click menu and key panel
 
@@ -398,6 +411,14 @@ and gesture everywhere, in the browser and the desktop app alike.
       midpoint). Lines, arcs and circles; curves (polylines, splines) too if not too hard
 - [ ] Intersect: pick two entities; both are extended (or trimmed) to their
       intersection
+
+### Fillet and chamfer
+
+- [ ] Chamfer keeps its distances as constraints (dimensions) that can be adjusted later,
+      as the fillet radius is now (owner is not sure how usable it is: try it)
+- [ ] Variable fillet: two values (as the chamfer's two distances), e.g. a fillet whose
+      ends sit at different distances from the corner (elliptical / conic blend); meaning
+      to be settled before building
 
 ### Offset (as Alibre)
 
