@@ -830,9 +830,12 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-15 - Drawing that starts at the open end of a polyline continues it - owner.
 - 2026-12-15 - Moving an object does not change the shape of any object - owner. Read as:
   sizes of circles, arcs and ellipses hold; connecting lines turn and change length.
-- 2026-12-15 - Tab with a selection: connected objects, then crossing ones, then back to
-  the original selection. No selection and no focus: nothing. In a field Tab moves to the
+- 2026-12-15 - Tab with a selection: connected objects, then the ones crossing them, then
+  the ones connected to those, and so on until nothing new is found; then back to the
+  original selection. No selection and no focus: nothing. In a field Tab moves to the
   next field - owner.
+- 2026-12-15 - Double-click on a line or curve of any type selects everything connected to
+  it and shows the vertices; connected pieces are treated as one polyline - owner.
 
 ## To verify before use
 

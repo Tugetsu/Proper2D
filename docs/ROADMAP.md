@@ -531,15 +531,24 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 
 ### Tab expands the selection
 
-- [ ] With objects selected and the focus not in a field, Tab goes round three steps, as in
-      Altium: (1) also everything connected to the selection, (2) also what crosses it,
-      (3) back to the original selection. A step that adds nothing is skipped. The
-      message line tells the step and the number of objects. Now Tab on the canvas moves
-      the focus to the first button or panel of the window
+- [ ] With objects selected and the focus not in a field, each Tab expands the selection
+      one step: (1) everything connected to it, (2) what crosses the selected objects,
+      (3) everything connected to those, (4) what crosses those, and so on. When a Tab
+      finds nothing new, it returns to the original selection. A step of one kind that
+      adds nothing is skipped when the other kind still adds something. The message line
+      tells the step and the number of objects. Now Tab on the canvas moves the focus to
+      the first button or panel of the window
 - [ ] Connected: ends that meet, an end that lies on another object (the tangent line of
       the owner's circles). All object types. Now Select connected (TC) and the double-click
       know only lines, arcs and points: in the owner's circle drawing it finds nothing,
       and polylines are never included
+- [ ] Double-click on any curve or line selects everything connected to it and shows the
+      vertices of all, as the first Tab does for the selection: connected pieces work like
+      one polyline. Now it fails in the owner's file (tests/fixtures/phase16/connected.p2d,
+      tried 2026-12-15): a polyline that was cut into 8 pieces (they share their end
+      points) gives only the piece under the cursor, and an ellipse gives only itself.
+      Expected there: all 8 pieces; both ellipses and the line between them. Nothing
+      crosses in that file: the crossing steps need a test drawing of their own
 - [ ] Nothing selected and no focus: Tab does nothing. In a field of a panel, the value
       boxes or a dialog Tab moves to the next field, as now. A click on the canvas already
       takes the focus out of a panel

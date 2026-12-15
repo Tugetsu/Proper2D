@@ -1,0 +1,65 @@
+{
+"format": "proper2d",
+"version": 6,
+"units": "mm",
+"settings": {"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1},
+"layers": [
+{"id": 1, "name": "0", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false},
+{"id": 114, "name": "Images", "parent": null, "color": "#ffffff", "linetype": "CONTINUOUS", "lineweight": 0.25, "visible": true, "frozen": false, "locked": false, "export": true, "construction": false}
+],
+"params": [
+{"name": "L1", "expr": "30"},
+{"name": "Width", "expr": "4*L1"},
+{"name": "Height", "expr": "Width/2"}
+],
+"points": [
+{"id": 56, "x": -68.521762202, "y": 83.12105052},
+{"id": 68, "x": -13.999999931, "y": 97.999284867},
+{"id": 70, "x": 44.884850037, "y": 84.112387219},
+{"id": 77, "x": 43.999230709, "y": 104.157911822},
+{"id": 78, "x": -13.646837393, "y": 109.216128658},
+{"id": 81, "x": -32, "y": 114},
+{"id": 82, "x": -58.413672862, "y": 115.6},
+{"id": 83, "x": -102, "y": 110},
+{"id": 87, "x": -41.445108516, "y": 108.490353366},
+{"id": 90, "x": -41.716452042, "y": 108.332069642},
+{"id": 93, "x": -43.108562305, "y": 107.520005322},
+{"id": 96, "x": -59, "y": 115.523154708},
+{"id": 99, "x": -65.742040083, "y": 113.45313904},
+{"id": 105, "x": -63, "y": 131},
+{"id": 108, "x": -60.5, "y": 111},
+{"id": 4579, "x": -13.264017137, "y": 109.193623138},
+{"id": 4580, "x": 45.556939411, "y": 104.125174549},
+{"id": 4586, "x": -102, "y": 136},
+{"id": 4587, "x": -92, "y": 154},
+{"id": 4588, "x": -78, "y": 142},
+{"id": 4589, "x": -56, "y": 156},
+{"id": 4590, "x": -48, "y": 142},
+{"id": 4591, "x": -20, "y": 148},
+{"id": 4592, "x": -22, "y": 138}
+],
+"entities": [
+{"id": 57, "type": "point", "layer": 1, "p": 56},
+{"id": 69, "type": "ellipse", "layer": 1, "c": 68, "m": 78, "ratio": 0.791817829},
+{"id": 71, "type": "ellipse", "layer": 1, "c": 70, "m": 77, "ratio": 0.771488439},
+{"id": 84, "type": "polyline", "layer": 1, "v": [81, 87], "segs": [{"id": 85, "k": "line"}], "closed": false},
+{"id": 89, "type": "polyline", "layer": 1, "v": [87, 90], "segs": [{"id": 88, "k": "line"}], "closed": false},
+{"id": 92, "type": "polyline", "layer": 1, "v": [90, 93], "segs": [{"id": 91, "k": "line"}], "closed": false},
+{"id": 95, "type": "polyline", "layer": 1, "v": [93, 82, 96], "segs": [{"id": 94, "k": "line"}, {"id": 86, "k": "line"}], "closed": false},
+{"id": 101, "type": "polyline", "layer": 1, "v": [99, 105], "segs": [{"id": 100, "k": "line"}], "closed": false},
+{"id": 107, "type": "polyline", "layer": 1, "v": [105, 83], "segs": [{"id": 106, "k": "line"}], "closed": false},
+{"id": 98, "type": "polyline", "layer": 1, "v": [96, 108], "segs": [{"id": 97, "k": "line"}], "closed": false},
+{"id": 110, "type": "polyline", "layer": 1, "v": [108, 99], "segs": [{"id": 109, "k": "line"}], "closed": false},
+{"id": 4581, "type": "line", "layer": 1, "p1": 4579, "p2": 4580},
+{"id": 4593, "type": "polyline", "layer": 1, "v": [4586, 4587, 4588, 4589, 4590, 4591, 4592], "segs": [{"id": 4594, "k": "line"}, {"id": 4595, "k": "line"}, {"id": 4596, "k": "line"}, {"id": 4597, "k": "line"}, {"id": 4598, "k": "line"}, {"id": 4599, "k": "line"}], "closed": false}
+],
+"constraints": [
+{"id": 4582, "type": "on", "p": 4579, "e": 69},
+{"id": 4583, "type": "on", "p": 4580, "e": 71},
+{"id": 4584, "type": "tan", "e1": 69, "e2": 4581},
+{"id": 4585, "type": "tan", "e1": 71, "e2": 4581}
+],
+"groups": [],
+"parts": [],
+"images": []
+}
