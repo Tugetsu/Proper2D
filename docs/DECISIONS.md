@@ -850,7 +850,9 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-15 - Layer rows show only the current mark, show / hide and lock; everything else
   is in a dialog (double-click), Delete is beside Add - owner, after QCAD.
 - 2026-12-15 - A moved line keeps its length - owner. Read as: and its direction.
-- 2026-12-15 - Several files in tabs, with copy and paste between them - owner.
+- 2026-12-15 - Several files in tabs, with copy and paste between them: a phase of its own
+  (17), after Phase 16 - owner.
+- 2026-12-15 - The status bar names the selected objects and constraints - owner.
 - 2026-12-15 - Object numbers: the present ones are shown (short, unique in the file) instead
   of random codes as in Altium; a number is never used twice - Claude's proposal, asked for
   by the owner.

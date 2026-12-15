@@ -572,6 +572,10 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       and a horizontal bar appears. Test: every category and group, at every interface size
       and at a small window
 
+- [ ] The key letters on the symbols are easy to read: another color, a dark background of
+      their own and larger. Now they are 9 px yellow (at 100 %) and drawn over the white lines
+      of the symbol. Choose from screenshots with the owner
+
 ### Axes and origin
 
 - [ ] The X and Y axes are infinite construction lines and the origin is a point: dimensions
@@ -586,6 +590,14 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 - [ ] Smart dimension stays on after a value is entered with Enter: the next dimension can be
       picked at once, Esc ends it. The same for every dimension tool. Now they end after
       one, while the constraint tools go on
+- [ ] Line-to-line and point-to-line distance: a thin dashed line goes from the dimension
+      arrow to the object it measures, when the arrow is not on the object. Now the arrow of
+      the owner's 150 mm dimension ends in the air beside the lower line
+- [ ] The line of these two dimensions can be dragged along the object, as the other distance
+      dimensions can be placed. Now it always sits at the start of the second line
+- [ ] Angle between two lines: an arc with arrows from one line to the other, through the
+      label, and dashed lines where a line does not reach the arc. Now there is only a dot
+      at the corner and a dotted line to the value (the angle from the X axis has its arc)
 - [ ] Symmetric: pick the symmetry axis first (a line, or the X or Y axis), then the object
       that stays, then the object that becomes its mirror image. Both of the same type:
       points, lines, arcs, circles, ellipses, polylines (same number of segments), splines.
@@ -598,6 +610,13 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       (also splines), all others the tangent constraint. One mark on the drawing (now T and
       G1). Smooth joint goes from the menus, palette and key tree; its constraint type stays
       in the code and the file, so older drawings keep working
+
+### Status bar
+
+- [ ] The status bar names what is selected: "Line 59", "3 lines, 1 circle", and for a
+      constraint its type and objects: "Parallel: line 59, line 60". Now it shows only the
+      number of objects, and "No selection" when only a constraint is selected
+- [ ] Info tools: see QUESTIONS.md
 
 ### Area
 
@@ -625,14 +644,6 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       nothing tells that a point is wanted. The same cursor in every tool that asks for a
       reference point
 
-### Several files
-
-- [ ] Several .p2d files open in one window, each in its own tab with its own undo, view,
-      selection, autosave and unsaved mark. Copy and paste between tabs, with constraints,
-      parameters and layers as now between two windows. Open and New make a new tab; closing
-      a tab or the program asks about unsaved changes. The largest piece of this phase: the
-      editor now holds one drawing
-
 ### Object numbers
 
 - [ ] Every object shows its number: Properties ("Line 59"), the text at the cursor, the
@@ -657,6 +668,14 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       without a sign, and a thick line hides where its end point is. This is the likely
       cause, not certain. To do: the open end near the cursor is clearly marked and
       snapped to before the grid, also when the line is drawn thick
+
+## Phase 17 - Several files in tabs (owner 2026-12-15, after Phase 16)
+
+- [ ] Several .p2d files open in one window, each in its own tab with its own undo, view,
+      selection, autosave and unsaved mark. The editor now holds one drawing
+- [ ] Copy and paste between tabs, with constraints, parameters and layers as now between two
+      windows
+- [ ] Open and New make a new tab; closing a tab or the program asks about unsaved changes
 
 ---
 
