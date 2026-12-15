@@ -2,10 +2,14 @@
 //
 // Round adds its constraints (DECISIONS 2026-12-13): the new arc is tangent to both
 // entities and gets a radius dimension; with trim on, its ends are the trimmed ends
-// (shared points). Chamfer shares its ends with the trimmed entities.
+// (shared points). Chamfer and the variable fillet keep their two distances as dimensions
+// from the corner, which stays as a construction point (Phase 15).
 
 import { disableLengthOf, trimToPoint } from './cut';
+import { affineEll, curveEnd, curveStart, ellToCubics, type Ell } from './curve';
 import type { Drawing, NewSeg, Tx } from './drawing';
+import { addEllipse } from './ellipse';
+import { unitScale } from './units';
 import { arcGeom, P } from './entities';
 import {
     add, angleTo, ccwSweep, circleCircle, cross, dist, dot, len, lineCircle, lineLine, mul, polar,
@@ -111,7 +115,7 @@ export interface Pick {
 
 // Round two entities (lines, arcs, circles, polyline segments of different polylines or
 // open polyline ends): a tangent arc with a radius dimension; trim the entities to it.
-export function roundEntities(tx: Tx, a: Pick, b: Pick, r: number, trim: boolean, pin: Id[]): Id {
+export function roundEntities(tx: Tx, a: Pick, b: Pick, r: number, trim: boolean, pin: Id[], expr = fmt(r)): Id {
     const d = tx.drawing;
     const ga = d.geo(a.id), gb = d.geo(b.id);
     const ca = ga ? carrierOf(d, ga) : null, cb = gb ? carrierOf(d, gb) : null;
@@ -134,34 +138,117 @@ export function roundEntities(tx: Tx, a: Pick, b: Pick, r: number, trim: boolean
     pin.push(arcE.s, arcE.e);
     tx.addConstraint({ type: 'tan', e1: a.id, e2: arc });
     tx.addConstraint({ type: 'tan', e1: arc, e2: b.id });
-    tx.addConstraint({ type: 'rad', e: arc, expr: fmt(r), driving: true, label: [0, 0] });
+    tx.addConstraint({ type: 'rad', e: arc, expr, driving: true, label: [0, 0] });
     return arc;
 }
 
-// Chamfer two lines: a line from d1 along the first to d2 along the second (from their
-// corner, on the clicked sides); trim the lines to it (shared ends).
-export function chamferEntities(tx: Tx, a: Pick, b: Pick, d1: number, d2: number, trim: boolean, pin: Id[]): Id {
+// A corner cut at two distances (chamfer, variable fillet): the values, and their texts
+// for the dimensions (display unit; a parameter stays one).
+export interface CornerCut {
+    d1: number;
+    d2: number;
+    e1: string;
+    e2: string;
+}
+
+// Keep the distances of a corner cut as dimensions (owner 2026-12-15, Phase 15): the
+// corner stays as a construction point on both lines, with a distance to each end.
+function cornerDims(tx: Tx, x: Pt, l1: Id, p1: Id, l2: Id, p2: Id, c: CornerCut): void {
     const d = tx.drawing;
+    const xp = tx.addPoint(x.x, x.y);
+    tx.addEntity({ type: 'point', p: xp, construction: true });
+    tx.addConstraint({ type: 'on', p: xp, e: l1 });
+    tx.addConstraint({ type: 'on', p: xp, e: l2 });
+    const a = P(d, p1), b = P(d, p2), off = 0.5 * Math.max(c.d1, c.d2);
+    // Labels outside the corner: away from the other line.
+    const out = (p: Pt, q: Pt): [number, number] => {
+        const u = unit(sub(p, x)), v = sub(q, x);
+        const n = unit(sub(v, mul(u, dot(u, v))));
+        return [-n.x * off, -n.y * off];
+    };
+    tx.addConstraint({ type: 'dist', a: xp, b: p1, expr: c.e1, driving: true, label: out(a, b) });
+    tx.addConstraint({ type: 'dist', a: xp, b: p2, expr: c.e2, driving: true, label: out(b, a) });
+}
+
+// Corner of two lines with the cut's end points on the clicked sides.
+function cutCorner(d: Drawing, a: Pick, b: Pick, c: CornerCut, what: string): { x: Pt; t1: Pt; t2: Pt } {
     const ga = d.geo(a.id), gb = d.geo(b.id);
-    if (ga?.type !== 'line' || gb?.type !== 'line') throw new Error('Chamfer needs two lines');
-    const ca = carrierOf(d, ga), cb = carrierOf(d, gb);
-    if (ca?.k !== 'line' || cb?.k !== 'line') throw new Error('Chamfer needs two lines');
+    const ca = ga ? carrierOf(d, ga) : null, cb = gb ? carrierOf(d, gb) : null;
+    if (ca?.k !== 'line' || cb?.k !== 'line') throw new Error(what + ' needs two lines');
     const x = meet(ca, cb)[0];
     if (!x) throw new Error('The lines are parallel');
-    const p1 = alongFrom(x, ca, a.at, d1), p2 = alongFrom(x, cb, b.at, d2);
-    const l = tx.addEntity({ type: 'line', p1: tx.addPoint(p1.x, p1.y), p2: tx.addPoint(p2.x, p2.y) });
+    return { x, t1: alongFrom(x, ca, a.at, c.d1), t2: alongFrom(x, cb, b.at, c.d2) };
+}
+
+// Trim the lines to the cut's ends `e1`, `e2` (shared points), else put the ends on the lines.
+function joinCut(tx: Tx, a: Pick, b: Pick, x: Pt, e1: Id, e2: Id, trim: boolean): void {
+    const d = tx.drawing;
+    for (const [pk, mine] of [[a, e1], [b, e2]] as const) {
+        const own = d.entity(pk.owner), p = P(d, mine);
+        if (trim && a.owner !== b.owner && !(own?.type === 'polyline' && own.closed)) {
+            tx.mergePoints(mine, trimToPoint(tx, pk.owner, p, add(p, sub(p, x))));
+        } else tx.addConstraint({ type: 'on', p: mine, e: pk.id });
+    }
+}
+
+// Chamfer two lines: a line from d1 along the first to d2 along the second (from their
+// corner, on the clicked sides); trim the lines to it (shared ends). The distances stay
+// as dimensions.
+export function chamferEntities(tx: Tx, a: Pick, b: Pick, c: CornerCut, trim: boolean, pin: Id[]): Id {
+    const { x, t1, t2 } = cutCorner(tx.drawing, a, b, c, 'Chamfer');
+    const l = tx.addEntity({ type: 'line', p1: tx.addPoint(t1.x, t1.y), p2: tx.addPoint(t2.x, t2.y) });
     const le = tx.drawing.entity(l);
     if (le?.type !== 'line') throw new Error('Line lost');
-    if (trim && a.owner !== b.owner) {
-        for (const [pk, p, mine] of [[a, p1, le.p1], [b, p2, le.p2]] as const) {
-            const own = d.entity(pk.owner);
-            if (own?.type === 'polyline' && own.closed) continue;
-            const q = trimToPoint(tx, pk.owner, p, add(p, sub(p, x)));
-            tx.mergePoints(mine, q);
-        }
-    }
+    joinCut(tx, a, b, x, le.p1, le.p2, trim);
     pin.push(le.p1, le.p2);
+    cornerDims(tx, x, a.id, le.p1, b.id, le.p2, c);
     return l;
+}
+
+// Elliptic arc from t1 to t2, tangent there to the lines from the corner x: the image of
+// the round fillet between two equal distances under a stretch along both lines. Equal
+// distances give the round fillet itself.
+export function ellipticFillet(x: Pt, t1: Pt, t2: Pt): Ell {
+    const u = unit(sub(t1, x)), v = unit(sub(t2, x));
+    const half = Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2;
+    if (half < 1e-6 || Math.PI / 2 - half < 1e-6) throw new Error('The lines are in line');
+    // Unit distances: center on the bisector, radius tan(half).
+    const c = mul(unit(add(u, v)), 1 / Math.cos(half)), r = Math.tan(half);
+    const [s, e] = ccwEnds(c, u, v);
+    const a0 = angleTo(c, s);
+    const k1 = dist(t1, x), k2 = dist(t2, x), w = cross(u, v);
+    const f = (p: Pt): Pt => add(x, add(mul(u, k1 * cross(p, v) / w), mul(v, k2 * cross(u, p) / w)));
+    return affineEll({ k: 'ell', c, a: r, b: r, rot: 0, t0: a0, sweep: ccwSweep(a0, angleTo(c, e)) }, f);
+}
+
+// Radius of the round fillet that touches both lines at distance s from their corner.
+export function radiusAt(x: Pt, t1: Pt, t2: Pt): number {
+    const u = unit(sub(t1, x)), v = unit(sub(t2, x));
+    return dist(t1, x) * Math.tan(Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2);
+}
+
+const sameCut = (c: CornerCut): boolean => Math.abs(c.d1 - c.d2) <= POINT_EQ;
+
+// Variable fillet (owner 2026-12-15): starts at d1 on the first line and ends at d2 on the
+// second, an elliptic arc tangent to both; equal distances make the normal round.
+export function variableRound(tx: Tx, a: Pick, b: Pick, c: CornerCut, trim: boolean, pin: Id[]): Id {
+    const d = tx.drawing;
+    const { x, t1, t2 } = cutCorner(d, a, b, c, 'A fillet with two distances');
+    if (sameCut(c)) {
+        const r = radiusAt(x, t1, t2);
+        return roundEntities(tx, { ...a, at: t1 }, { ...b, at: t2 }, r, trim, pin, fmt(r / unitScale(d.settings.unit)));
+    }
+    const g = ellipticFillet(x, t1, t2);
+    const id = addEllipse(tx, { c: g.c, a: g.a, b: g.b, rot: g.rot, t0: g.t0, t1: g.t0 + g.sweep });
+    const arc = d.entity(id);
+    if (arc?.type !== 'ellipseArc') throw new Error('Arc lost');
+    const [e1, e2] = dist(P(d, arc.s), t1) < dist(P(d, arc.e), t1) ? [arc.s, arc.e] : [arc.e, arc.s];
+    joinCut(tx, a, b, x, e1, e2, trim);
+    pin.push(e1, e2);
+    tx.addConstraint({ type: 'tan', e1: a.id, e2: id });
+    tx.addConstraint({ type: 'tan', e1: id, e2: b.id });
+    cornerDims(tx, x, a.id, e1, b.id, e2, c);
+    return id;
 }
 
 // Point at distance s from x along the line, towards the clicked side.
@@ -183,9 +270,12 @@ export function cornerBetween(e: Readonly<PolylineEnt>, i: number, j: number): n
     return -1;
 }
 
-// Round (arc segment of radius r) or chamfer (line segment, distances d1 back along the
-// incoming and d2 along the outgoing segment) the corner at vertex k of a polyline.
-export function polyCorner(tx: Tx, id: Id, k: number, kind: 'round' | 'chamfer', r: number, d2 = r): Id {
+// Round (arc segment of radius r), chamfer (line segment) or variable fillet (Bezier pieces
+// of the elliptic arc) the corner at vertex k of a polyline; the distances d1 back along
+// the incoming and d2 along the outgoing segment stay as dimensions.
+export type PolyCut = { kind: 'round'; r: number; expr?: string } | ({ kind: 'chamfer' | 'variable' } & CornerCut);
+
+export function polyCorner(tx: Tx, id: Id, k: number, cut: PolyCut): Id {
     const d = tx.drawing;
     const e = d.entity(id);
     if (e?.type !== 'polyline') throw new Error('Entity ' + id + ' is not a polyline');
@@ -198,36 +288,47 @@ export function polyCorner(tx: Tx, id: Id, k: number, kind: 'round' | 'chamfer',
     const ua = unit(sub(A, V)), ub = unit(sub(B, V));
     const theta = Math.acos(Math.max(-1, Math.min(1, dot(ua, ub))));
     if (theta < 1e-9 || Math.PI - theta < 1e-9) throw new Error('The segments are in line');
-    let ta: number, tb: number;
-    if (kind === 'round') {
-        ta = r / Math.tan(theta / 2);
-        tb = ta;
-    } else {
-        ta = r;
-        tb = d2;
+    if (cut.kind === 'variable' && sameCut(cut)) {
+        const r = cut.d1 * Math.tan(theta / 2);
+        return polyCorner(tx, id, k, { kind: 'round', r, expr: fmt(r / unitScale(d.settings.unit)) });
     }
+    const kind = cut.kind, r = cut.kind === 'round' ? cut.r : 0;
+    const ta = cut.kind === 'round' ? r / Math.tan(theta / 2) : cut.d1;
+    const tb = cut.kind === 'round' ? ta : cut.d2;
     if (ta >= dist(A, V) - MIN_LENGTH || tb >= dist(B, V) - MIN_LENGTH) throw new Error('Too large for the segments');
     const T1 = add(V, mul(ua, ta)), T2 = add(V, mul(ub, tb));
     const v1 = tx.addPoint(T1.x, T1.y), v2 = tx.addPoint(T2.x, T2.y);
-    let mid: NewSeg = { k: 'line' };
+    let mids: NewSeg[] = [{ k: 'line' }];
+    const between: Id[] = []; // Vertices inside the new piece
     if (kind === 'round') {
         const bis = unit(add(ua, ub));
         const C = add(V, mul(bis, r / Math.sin(theta / 2)));
         const left = cross(sub(V, A), sub(B, V)) > 0;
-        mid = { k: 'arc', c: tx.addPoint(C.x, C.y), ccw: left };
+        mids = [{ k: 'arc', c: tx.addPoint(C.x, C.y), ccw: left }];
+    } else if (kind === 'variable') {
+        const g = ellipticFillet(V, T1, T2);
+        const back = dist(curveStart(g), T1) > dist(curveEnd(g), T1);
+        const cs = back ? ellToCubics(g, g.t0 + g.sweep, -g.sweep, Math.PI / 4) : ellToCubics(g, g.t0, g.sweep, Math.PI / 4);
+        mids = cs.map((q) => ({ k: 'cubic', h1: tx.addPoint(q.p1.x, q.p1.y), h2: tx.addPoint(q.p2.x, q.p2.y) }));
+        for (const q of cs.slice(0, -1)) between.push(tx.addPoint(q.p3.x, q.p3.y));
     }
-    const v = [...e.v.slice(0, k), v1, v2, ...e.v.slice(k + 1)];
-    const segs: NewSeg[] = [...e.segs.slice(0, k).map((g) => ({ ...g })), mid, ...e.segs.slice(k).map((g) => ({ ...g }))];
+    const v = [...e.v.slice(0, k), v1, ...between, v2, ...e.v.slice(k + 1)];
+    const segs: NewSeg[] = [...e.segs.slice(0, k).map((g) => ({ ...g })), ...mids, ...e.segs.slice(k).map((g) => ({ ...g }))];
     tx.updateEntity(id, { v, segs });
     disableLengthOf(tx, [gIn.id, gOut.id]);
     const after = d.entity(id);
     if (after?.type !== 'polyline') throw new Error('Polyline lost');
     const newSeg = after.segs[k]?.id ?? 0;
-    if (kind === 'round') {
+    if (cut.kind === 'round') {
         tx.addConstraint({ type: 'tan', e1: gIn.id, e2: newSeg });
         tx.addConstraint({ type: 'tan', e1: newSeg, e2: gOut.id });
-        tx.addConstraint({ type: 'rad', e: newSeg, expr: fmt(r), driving: true, label: [0, 0] });
+        tx.addConstraint({ type: 'rad', e: newSeg, expr: cut.expr ?? fmt(r), driving: true, label: [0, 0] });
     }
+    if (kind === 'variable') {
+        const run = [gIn.id, ...after.segs.slice(k, k + mids.length).map((g) => g.id), gOut.id];
+        for (let i = 1; i < run.length; i++) tx.addConstraint({ type: 'smooth', e1: run[i - 1] ?? 0, e2: run[i] ?? 0 });
+    }
+    if (cut.kind !== 'round') cornerDims(tx, V, gIn.id, v1, gOut.id, v2, cut);
     return newSeg;
 }
 

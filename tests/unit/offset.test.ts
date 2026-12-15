@@ -198,7 +198,7 @@ describe('round and chamfer', () => {
         click(140, 20);
         near(lineEnds(a)[1], { x: 135, y: 0 });
         near(lineEnds(b)[0], { x: 140, y: 10 });
-        const c = ents().at(-1);
+        const c = ents().filter((e) => e.type === 'line').at(-1); // The corner point comes last
         expect(c?.type).toBe('line');
         const ce = ed.drawing.entity(c?.id ?? 0), ea = ed.drawing.entity(a);
         expect(ce?.type === 'line' && ea?.type === 'line' && ce.p1 === ea.p2).toBe(true);

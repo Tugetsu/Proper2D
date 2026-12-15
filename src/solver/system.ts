@@ -10,6 +10,7 @@ import {
 import type { Drawing } from '../core/drawing';
 import { anchorPoints, closedInfo, innerGroupOf, toLocal, toWorld, type ClosedInfo } from '../core/closedGroups';
 import { arcGeom, ellShape, splineNurbs } from '../core/entities';
+import { curveDeriv } from '../core/curve';
 import { domain, nurbsAt, type Nurbs } from '../core/nurbs';
 import { evalExpr, type ParamValues } from '../core/expr';
 import { FRAME_ROT_EQ, MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
@@ -380,6 +381,13 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             }
             if (shared !== null && a.type === 'arc' && b.type === 'arc') {
                 return [{ id, type: 'point_on_line_ppp', p_id: PID(b.c), lp1_id: PID(a.c), lp2_id: PID(shared) }];
+            }
+            //   line-ellipse arc: the directions at the shared point are the same or opposite
+            if (shared !== null && a.type === 'line' && b.type === 'ellipseArc') {
+                const g = ellShape(d, b), n = curveDeriv(g, shared === b.s ? g.t0 : g.t0 + g.sweep);
+                const p1 = P(d, a.p1), p2 = P(d, a.p2);
+                const same = n.x * (p2.x - p1.x) + n.y * (p2.y - p1.y) >= 0;
+                return [{ id, type: 'angle_via_point', crv1_id: EID(a.id), crv2_id: EID(b.id), p_id: PID(shared), angle: same ? 0 : Math.PI }];
             }
             if (a.type === 'line' && (b.type === 'ellipse' || b.type === 'ellipseArc')) {
                 return [{ id, type: 'tangent_le', l_id: EID(a.id), e_id: EID(b.id) }];

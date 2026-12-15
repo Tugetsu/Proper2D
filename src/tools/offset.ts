@@ -4,7 +4,8 @@
 import { entityShape } from '../core/entities';
 import type { Shape } from '../core/geom';
 import {
-    carrierDistance, chamferEntities, cornerBetween, offsetEntity, offsetSide, polyCorner, roundEntities, type Pick,
+    carrierDistance, chamferEntities, cornerBetween, offsetEntity, offsetSide, polyCorner, roundEntities, type CornerCut,
+    type Pick, variableRound,
 } from '../core/round';
 import type { Id, Pt } from '../core/types';
 import type { CutHost } from './cut';
@@ -165,7 +166,7 @@ abstract class CornerTool extends Tool {
     override get wantsPoint(): boolean { return false; }
 
     protected abstract readonly wants: readonly Want[];
-    protected abstract corner(polyId: Id, k: number): void;
+    protected abstract corner(polyId: Id, k: number, turned: boolean): void;
     protected abstract entities(a: Pick, b: Pick): void;
 
     protected pick(p: Pt): Pick | null {
@@ -199,7 +200,7 @@ abstract class CornerTool extends Tool {
                 this.oh.message('Pick two segments that meet at a corner', 'error');
                 return;
             }
-            this.corner(own.id, k);
+            this.corner(own.id, k, own.segs[k % own.segs.length]?.id === a.id);
             return;
         }
         this.entities(a, pk);
@@ -217,59 +218,17 @@ abstract class CornerTool extends Tool {
     }
 }
 
-export class RoundTool extends CornerTool {
-    readonly id = 'rn';
-    readonly label = 'Round';
-    protected readonly wants: readonly Want[] = ['lcc'];
-    private radius = '5';
+abstract class CutCornerTool extends CornerTool {
+    protected d1 = '5';
+    protected d2 = '5';
 
-    override options(): ToolOption[] {
-        return [{ key: 'r', label: 'Radius', kind: 'number', value: this.radius },
-            { key: 'trim', label: 'Trim', kind: 'choice', value: this.trim, choices: YES_NO }];
-    }
-
-    override setOption(key: string, value: string): string | null {
-        if (key === 'r') {
-            const err = numberOption(this.oh, value, (v) => (v > 0 ? null : 'The radius must be greater than zero'));
-            if (!err) this.radius = value;
-            return err;
-        }
-        if (key === 'trim') {
-            if (value !== 'yes' && value !== 'no') return 'Trim is yes or no';
-            this.trim = value;
-            return null;
-        }
-        return super.setOption(key, value);
-    }
-
-    override value(v: number): boolean {
-        if (!(v > 0)) return false;
-        this.radius = String(v);
-        return true;
-    }
-
-    protected corner(polyId: Id, k: number): void {
-        const r = this.oh.evalLen(this.radius);
-        this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'round', r); });
-    }
-
-    protected entities(a: Pick, b: Pick): void {
-        const r = this.oh.evalLen(this.radius);
-        this.oh.runEdit(this.label, (tx, pin) => { roundEntities(tx, a, b, r, this.trim === 'yes', pin); });
-    }
-}
-
-export class ChamferTool extends CornerTool {
-    readonly id = 'ch';
-    readonly label = 'Chamfer';
-    protected readonly wants: readonly Want[] = ['line'];
-    private d1 = '5';
-    private d2 = '5';
-
-    override options(): ToolOption[] {
+    protected distances(): ToolOption[] {
         return [{ key: 'd1', label: 'Distance 1', kind: 'number', value: this.d1 },
-            { key: 'd2', label: 'Distance 2', kind: 'number', value: this.d2 },
-            { key: 'trim', label: 'Trim', kind: 'choice', value: this.trim, choices: YES_NO }];
+            { key: 'd2', label: 'Distance 2', kind: 'number', value: this.d2 }];
+    }
+
+    protected trimOption(): ToolOption {
+        return { key: 'trim', label: 'Trim', kind: 'choice', value: this.trim, choices: YES_NO };
     }
 
     override setOption(key: string, value: string): string | null {
@@ -289,13 +248,76 @@ export class ChamferTool extends CornerTool {
         return super.setOption(key, value);
     }
 
-    protected corner(polyId: Id, k: number): void {
-        const a = this.oh.evalLen(this.d1), b = this.oh.evalLen(this.d2);
-        this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, 'chamfer', a, b); });
+    // `turned`: the first pick is the outgoing segment of a polyline corner.
+    protected cut(turned = false): CornerCut {
+        const c = { d1: this.oh.evalLen(this.d1), d2: this.oh.evalLen(this.d2), e1: this.d1, e2: this.d2 };
+        return turned ? { d1: c.d2, d2: c.d1, e1: c.e2, e2: c.e1 } : c;
+    }
+}
+
+// A fillet: round with a radius, or with two distances from the corner (elliptic).
+export class RoundTool extends CutCornerTool {
+    readonly id = 'rn';
+    readonly label = 'Round';
+    protected get wants(): readonly Want[] { return this.kind === 'r' ? ['lcc'] : ['line']; }
+    private kind: 'r' | 'two' = 'r';
+    private radius = '5';
+
+    override options(): ToolOption[] {
+        return [{ key: 'by', label: 'Fillet by', kind: 'choice', value: this.kind,
+            choices: [{ id: 'r', label: 'Radius' }, { id: 'two', label: 'Two distances' }] },
+        ...(this.kind === 'r' ? [{ key: 'r', label: 'Radius', kind: 'number', value: this.radius } as const] : this.distances()),
+        this.trimOption()];
+    }
+
+    override setOption(key: string, value: string): string | null {
+        if (key === 'by') {
+            if (value !== 'r' && value !== 'two') return 'by is r or two';
+            this.kind = value;
+            return null;
+        }
+        if (key === 'r') {
+            const err = numberOption(this.oh, value, (v) => (v > 0 ? null : 'The radius must be greater than zero'));
+            if (!err) this.radius = value;
+            return err;
+        }
+        return super.setOption(key, value);
+    }
+
+    override value(v: number): boolean {
+        if (!(v > 0) || this.kind !== 'r') return false;
+        this.radius = String(v);
+        return true;
+    }
+
+    protected corner(polyId: Id, k: number, turned: boolean): void {
+        const c = this.cut(turned), r = this.oh.evalLen(this.radius);
+        this.oh.runEdit(this.label, (tx) => {
+            polyCorner(tx, polyId, k, this.kind === 'r' ? { kind: 'round', r, expr: this.radius } : { kind: 'variable', ...c });
+        });
     }
 
     protected entities(a: Pick, b: Pick): void {
-        const d1 = this.oh.evalLen(this.d1), d2 = this.oh.evalLen(this.d2);
-        this.oh.runEdit(this.label, (tx, pin) => { chamferEntities(tx, a, b, d1, d2, this.trim === 'yes', pin); });
+        const r = this.oh.evalLen(this.radius), trim = this.trim === 'yes';
+        this.oh.runEdit(this.label, (tx, pin) => {
+            if (this.kind === 'r') roundEntities(tx, a, b, r, trim, pin, this.radius);
+            else variableRound(tx, a, b, this.cut(), trim, pin);
+        });
+    }
+}
+
+export class ChamferTool extends CutCornerTool {
+    readonly id = 'ch';
+    readonly label = 'Chamfer';
+    protected readonly wants: readonly Want[] = ['line'];
+
+    override options(): ToolOption[] { return [...this.distances(), this.trimOption()]; }
+
+    protected corner(polyId: Id, k: number, turned: boolean): void {
+        this.oh.runEdit(this.label, (tx) => { polyCorner(tx, polyId, k, { kind: 'chamfer', ...this.cut(turned) }); });
+    }
+
+    protected entities(a: Pick, b: Pick): void {
+        this.oh.runEdit(this.label, (tx, pin) => { chamferEntities(tx, a, b, this.cut(), this.trim === 'yes', pin); });
     }
 }
