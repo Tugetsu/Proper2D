@@ -81,10 +81,10 @@ describe('key tree (Phase 14)', () => {
         for (const c of leaves) expect(ed.commands.has(c), c).toBe(true);
     });
 
-    it('paths: M T R is rotate, M T M move, M O D offset; keyPathOf gives the first path', () => {
+    it('paths: M T R is rotate, M T M move, M O offset; keyPathOf gives the first path', () => {
         expect(nodeAt(['M', 'T', 'R'])).toMatchObject({ cmd: 'ro' });
         expect(nodeAt(['m', 't', 'm'])).toMatchObject({ cmd: 'mv' });
-        expect(nodeAt(['M', 'O', 'D'])).toMatchObject({ cmd: 'of' });
+        expect(nodeAt(['M', 'O'])).toMatchObject({ cmd: 'of' });
         expect(nodeAt(['D', 'C', 'T', '3'])).toMatchObject({ cmd: 'ct3' });
         expect(nodeAt(['Q'])).toBeNull();
         expect(keyPathOf('ro')).toBe('MTR');

@@ -221,6 +221,18 @@ export function disableLengthOf(tx: Tx, ids: Iterable<Id>): Id[] {
     return off;
 }
 
+// The length of an entity whose end moves was changed on purpose: driving length
+// dimensions between its ends (and an arc's length) become measured ones, else the solver
+// would pull the other end along.
+function measureLengths(tx: Tx, e: Readonly<CutEnt>, pid: Id): void {
+    const ends = e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.s, e.e] : e.type === 'polyline' ? e.v : [];
+    for (const c of tx.drawing.constraints()) {
+        const hit = c.type === 'dist' || c.type === 'hdist' || c.type === 'vdist'
+            ? (c.a === pid && ends.includes(c.b)) || (c.b === pid && ends.includes(c.a)) : c.type === 'arclen' && c.e === e.id;
+        if (hit && 'driving' in c && c.driving) tx.updateConstraint(c.id, { driving: false });
+    }
+}
+
 function consOn(d: Drawing, id: Id): Constraint[] {
     return d.constraints().filter((c) => Object.values(c).includes(id) && c.id !== id);
 }
@@ -501,6 +513,7 @@ export function moveEnd(tx: Tx, id: Id, atStart: boolean, p: Pt): Id {
     }
     const shared = [...d.entities()].some((o) => o.id !== id && entityUses(o, pid));
     if (!shared) {
+        measureLengths(tx, e, pid);
         tx.movePoint(pid, p.x, p.y);
     } else {
         const np = tx.addPoint(p.x, p.y);
@@ -578,6 +591,91 @@ export function pointBeyond(d: Drawing, e: Readonly<CutEnt>, atStart: boolean, b
     const endAng = part.rev ? part.a0 : part.a0 + part.sweep;
     const dir = part.rev ? -1 : 1; // Path direction in angle
     return atStart ? polar(part.c, part.r, startAng - dir * da) : polar(part.c, part.r, endAng + dir * da);
+}
+
+// ---- extend to the next entity (Phase 15) ----
+
+export interface Extension {
+    p: Pt; // New end
+    by: Id; // Element it meets
+    shape: Shape; // The added piece
+}
+
+// Where an open entity's start or end meets the next entity when it is drawn on in its
+// own direction (a line straight on, an arc around its circle, a polyline by its end
+// segment); null when nothing is in the way. `others` are the possible targets.
+export function extendTo(d: Drawing, e: Readonly<CutEnt>, atStart: boolean, others: Iterable<Readonly<Entity>>): Extension | null {
+    if (paramRange(d, e).closed) return null;
+    const p0 = pointBeyond(d, e, atStart, 0), ahead = pointBeyond(d, e, atStart, 1e-3);
+    const part: Shape = e.type === 'polyline' ? segPart(d, e, atStart ? 0 : e.segs.length - 1) : entityShape(d, e);
+    let ray: Shape;
+    let past: (q: Pt) => number; // How far past the end (mm), <= 0 when not ahead
+    let ccw = true, room = Infinity;
+    if (part.k === 'arc') {
+        const c = part.c, r = part.r, a0 = angleTo(c, p0);
+        ccw = ccwTurn(c, p0, ahead) > 0;
+        room = (TAU - part.sweep) * r;
+        ray = { k: 'circle', c, r };
+        past = (q) => r * (ccw ? normAngle(angleTo(c, q) - a0) : normAngle(a0 - angleTo(c, q)));
+    } else {
+        const u = mul(sub(ahead, p0), 1 / dist(ahead, p0));
+        ray = { k: 'seg', a: p0, b: add(p0, mul(u, EXTEND_REACH)) };
+        past = (q) => dist(p0, q);
+    }
+    let best: { p: Pt; by: Id } | null = null, bd = room;
+    for (const o of others) {
+        if (o.id === e.id || o.type === 'point') continue;
+        for (const el of elementShapes(d, o)) {
+            for (const q of intersect(ray, el.s)) {
+                const s = past(q);
+                if (s <= POINT_EQ * 10 || s >= bd - POINT_EQ) continue;
+                best = { p: q, by: el.id };
+                bd = s;
+            }
+        }
+    }
+    if (!best) return null;
+    if (part.k !== 'arc') return { ...best, shape: { k: 'seg', a: p0, b: best.p } };
+    const from = ccw ? p0 : best.p;
+    return { ...best, shape: { k: 'arc', c: part.c, r: part.r, a0: normAngle(angleTo(part.c, from)), sweep: bd / part.r } };
+}
+
+const EXTEND_REACH = 1e6; // mm
+
+// The piece from an open line's or arc's start / end to x on its carrier.
+export function extensionShape(d: Drawing, e: Readonly<CutEnt>, atStart: boolean, x: Pt): Shape {
+    const p0 = pointBeyond(d, e, atStart, 0);
+    if (e.type !== 'arc') return { k: 'seg', a: p0, b: x };
+    const c = P(d, e.c), [s, t] = atStart ? [x, p0] : [p0, x];
+    return { k: 'arc', c, r: dist(c, p0), a0: normAngle(angleTo(c, s)), sweep: normAngle(angleTo(c, t) - angleTo(c, s)) };
+}
+
+const ccwTurn = (c: Pt, a: Pt, b: Pt): number => (a.x - c.x) * (b.y - c.y) - (a.y - c.y) * (b.x - c.x);
+
+// Shapes of the part of an entity between parameters a and b (null: its start / end).
+export function pieceShapes(d: Drawing, e: Readonly<CutEnt>, a: number | null, b: number | null): Shape[] {
+    const { hi, closed } = paramRange(d, e);
+    const lo = a ?? 0, up = b ?? hi;
+    if (a === null && b === null) return [entityShape(d, e)];
+    switch (e.type) {
+        case 'line': return [{ k: 'seg', a: pointAt(d, e, lo), b: pointAt(d, e, up) }];
+        case 'arc': {
+            const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
+            return [{ k: 'arc', c: g.c, r: g.r, a0: normAngle(g.a0 + lo), sweep: up - lo }];
+        }
+        case 'circle': return [{ k: 'arc', c: P(d, e.c), r: e.r, a0: lo, sweep: normAngle(up - lo) }];
+        case 'polyline': {
+            const runs = closed && lo >= up ? [[lo, hi], [0, up]] as const : [[lo, up]] as const;
+            return runs.flatMap(([s, t]) => e.segs.flatMap((_, i): Shape[] => {
+                const u = Math.max(s, i) - i, v = Math.min(t, i + 1) - i;
+                if (v <= u) return [];
+                const p = segPart(d, e, i);
+                if (p.k === 'seg') return [{ k: 'seg', a: partAt(p, u), b: partAt(p, v) }];
+                if (p.k === 'cubic') return [];
+                return [{ ...p, a0: p.a0 + p.sweep * (p.rev ? 1 - v : u), sweep: p.sweep * (v - u) }];
+            }));
+        }
+    }
 }
 
 // ---- trim to a point ----

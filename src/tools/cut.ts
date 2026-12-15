@@ -1,10 +1,11 @@
-// Cut tools (ROADMAP Phase 6): Trim RM, Trim both TM, Lengthen LE, Auto trim AX, Divide DI,
+// Cut tools (ROADMAP Phase 6 and 15): Trim RM, Extend EX, Intersect IX; hidden from the
+// menus and the key tree since Phase 15 (owner), the typed codes still work: Trim both TM, Lengthen LE, Auto trim AX, Divide DI,
 // Break out segment D2, Break out manual B2, Break out gap D3, Clip to rectangle CLR,
 // Stretch SS. They pick entities and points; the changes go through core/cut.ts in one
 // transaction each. No DOM.
 
 import {
-    carrierMeet, cutAway, cutParams, endAt, hitInterval, hitsOf, inInterval, isCuttable, lengthOf, moveEnd,
+    carrierMeet, cutAway, cutParams, endAt, extendTo, extensionShape, pieceShapes, sideOf, type Extension, type Hit, hitInterval, hitsOf, inInterval, isCuttable, lengthOf, moveEnd,
     paramByLength, paramOf, paramRange, pointBeyond, splitAt, trimToPoint, type CutEnt,
 } from '../core/cut';
 import type { Tx } from '../core/drawing';
@@ -58,96 +59,106 @@ function onBoundary(tx: Tx, pin: Id[], pid: Id, by: Id): void {
     tx.addConstraint({ type: 'on', p: pid, e: by });
 }
 
-// ---- Trim RM ----
+// ---- Trim RM (Alibre style, owner 2026-12-15) ----
 
+// The piece of the entity under the cursor between its crossings is marked; a click
+// deletes it (an entity without crossings goes whole). The new ends stay on what they
+// were cut by.
 export class TrimTool extends CutTool {
     readonly id = 'rm';
     readonly label = 'Trim';
-    private limit: Id | null = null;
-    get prompt(): string {
-        return this.limit === null ? 'Select the limiting entity' : 'Click the part of the entity to keep';
-    }
+    get prompt(): string { return 'Click the piece to delete'; }
     override get wantsPoint(): boolean { return false; }
 
+    private piece(p: Pt): { e: Readonly<CutEnt>; hits: Hit[]; a: number | null; b: number | null } | null {
+        const e = cuttable(this.ch, this.ch.entityAt(p));
+        if (!e) return null;
+        const d = this.ch.drawing;
+        const hits = hitsOf(d, e, this.ch.cutters());
+        const iv = hitInterval(d, e, hits, paramOf(d, e, p));
+        return { e, hits, a: iv?.a ?? null, b: iv?.b ?? null };
+    }
+
     point(p: Pt): void {
-        if (this.limit === null) {
-            const id = this.ch.entityAt(p);
-            if (id === null) {
-                this.ch.message('Click on the limiting entity', 'error');
-                return;
-            }
-            this.limit = id;
-            return;
-        }
         const e = this.pickEntity(p);
-        if (!e) return;
-        if (e.id === this.limit) {
-            this.ch.message('Pick another entity than the limiting one', 'error');
+        const x = e ? this.piece(p) : null;
+        if (!x) return;
+        const d = this.ch.drawing;
+        const cuts = [x.a, x.b].filter((u): u is number => u !== null);
+        if (cuts.length === 0) {
+            this.ch.runEdit(this.label, (tx) => { tx.removeEntities([x.e.id]); });
             return;
         }
-        const lim = this.ch.drawing.entity(this.limit);
-        if (!lim) {
-            this.limit = null;
-            return;
+        const cut = (tx: Tx, pin: Id[], keepOn: boolean): void => {
+            const left = cutAway(tx, x.e.id, cuts, (m) => inInterval(d, x.e, paramOf(d, x.e, m), x.a, x.b));
+            for (const u of cuts) {
+                const h = x.hits.find((k) => k.u === u);
+                if (!h) continue;
+                const q = left.map((id) => endAt(tx.drawing, id, h.p) ?? 0).find((v) => v !== 0);
+                if (q === undefined) continue;
+                if (keepOn) onBoundary(tx, pin, q, h.by); else pin.push(q);
+            }
+        };
+        // When the drawing has no room for the new constraints, the piece goes without them.
+        const pin: Id[] = [];
+        try {
+            d.transact(this.label, (tx) => { cut(tx, pin, true); }, { pin });
+        } catch {
+            this.ch.runEdit(this.label, (tx, hold) => { cut(tx, hold, false); });
         }
-        trimByLimit(this.ch, e, lim, p);
     }
 
-    override escape(): boolean {
-        if (this.limit === null) return false;
-        this.limit = null;
-        return true;
+    override marked(): Shape[] {
+        const x = this.hovered ? this.piece(this.hovered) : null;
+        return x ? pieceShapes(this.ch.drawing, x.e, x.a, x.b) : [];
     }
-
-    override preview(): Shape[] { return this.shapeOf(this.limit); }
 }
 
-// Trim (or extend) e at the limit's intersection nearest to the click; the clicked
-// part stays. Circles and closed polylines keep the part between two intersections.
-export function trimByLimit(h: CutHost, e: Readonly<CutEnt>, lim: Readonly<Entity>, click: Pt): boolean {
-    const d = h.drawing;
-    const closed = paramRange(d, e).closed;
-    const hits = hitsOf(d, e, [lim], !closed && e.type !== 'polyline');
-    if (hits.length === 0) {
-        h.message('The entities do not meet', 'error');
-        return false;
+// ---- Extend EX (Alibre style, owner 2026-12-15) ----
+
+// The end nearer the cursor runs on to the next entity (dashed until the click).
+export class ExtendTool extends CutTool {
+    readonly id = 'ex';
+    readonly label = 'Extend';
+    get prompt(): string { return 'Click a line, an arc or an open polyline near the end to extend'; }
+    override get wantsPoint(): boolean { return false; }
+
+    private target(p: Pt): { e: Readonly<CutEnt>; atStart: boolean; to: Extension | null } | null {
+        const e = cuttable(this.ch, this.ch.entityAt(p));
+        const d = this.ch.drawing;
+        if (!e || paramRange(d, e).closed) return null;
+        // Nearer by length along the entity: it switches at the midpoint.
+        const atStart = paramOf(d, e, p) < paramByLength(d, e, 0, lengthOf(d, e) / 2);
+        return { e, atStart, to: extendTo(d, e, atStart, this.ch.cutters()) };
     }
-    if (closed) {
-        const uc = paramOf(d, e, click);
-        const iv = hitInterval(d, e, hits, uc);
-        if (!iv || iv.a === null || iv.b === null) {
-            h.message('A closed entity is trimmed between two intersections', 'error');
-            return false;
+
+    point(p: Pt): void {
+        const t = this.target(p);
+        if (!t?.to) {
+            this.ch.message(t ? 'Nothing ahead to extend to' : 'Click a line, an arc or an open polyline', 'error');
+            return;
         }
-        const a = iv.a, b = iv.b;
-        const ha = hits.find((x) => x.u === a), hb = hits.find((x) => x.u === b);
-        return h.runEdit('Trim', (tx, pin) => {
-            const left = cutAway(tx, e.id, [a, b], (m) => !inInterval(d, e, paramOf(d, e, m), a, b));
-            for (const hh of [ha, hb]) {
-                if (!hh) continue;
-                for (const p of left) {
-                    const q = endAt(tx.drawing, p, hh.p);
-                    if (q !== null) {
-                        onBoundary(tx, pin, q, hh.by);
-                        break;
-                    }
-                }
-            }
-        });
+        const { e, atStart, to } = t;
+        this.ch.runEdit(this.label, (tx, pin) => { onBoundary(tx, pin, moveEnd(tx, e.id, atStart, to.p), to.by); });
     }
-    const h0 = hits.reduce((m, x) => (dist(x.p, click) < dist(m.p, click) ? x : m));
-    return h.runEdit('Trim', (tx, pin) => {
-        const q = trimToPoint(tx, e.id, h0.p, click);
-        onBoundary(tx, pin, q, h0.by);
-    });
+
+    override preview(): Shape[] {
+        const t = this.hovered ? this.target(this.hovered) : null;
+        return this.shapeOf(t?.e.id ?? null);
+    }
+
+    override dashed(): Shape[] {
+        const t = this.hovered ? this.target(this.hovered) : null;
+        return t?.to ? [t.to.shape] : [];
+    }
 }
 
 // ---- Trim both TM ----
 
 export class TrimBothTool extends CutTool {
-    readonly id = 'tm';
-    readonly label = 'Trim both';
-    private first: { id: Id; at: Pt } | null = null;
+    readonly id: string = 'tm';
+    readonly label: string = 'Trim both';
+    protected first: { id: Id; at: Pt } | null = null;
     get prompt(): string {
         return this.first ? 'Click the second entity at the part to keep' : 'Click the first entity at the part to keep';
     }
@@ -173,7 +184,7 @@ export class TrimBothTool extends CutTool {
             return;
         }
         const x = meets.reduce((m, q) => (dist(q, at) + dist(q, p) < dist(m, at) + dist(m, p) ? q : m));
-        this.ch.runEdit('Trim both', (tx, pin) => {
+        this.ch.runEdit(this.label, (tx, pin) => {
             const qa = trimToPoint(tx, a.id, x, at);
             const qb = trimToPoint(tx, e.id, x, p);
             if (qa !== qb) tx.mergePoints(qa, qb);
@@ -188,6 +199,33 @@ export class TrimBothTool extends CutTool {
     }
 
     override preview(): Shape[] { return this.shapeOf(this.first?.id ?? null); }
+}
+
+// ---- Intersect IX (Phase 15) ----
+
+// Both entities are extended or trimmed to where they meet and share that point. The
+// part clicked stays; dashed: where each one runs on to the meeting point.
+export class IntersectTool extends TrimBothTool {
+    override readonly id = 'ix';
+    override readonly label = 'Intersect';
+
+    override dashed(): Shape[] {
+        const d = this.ch.drawing, p = this.hovered;
+        const a = cuttable(this.ch, this.first?.id ?? null), b = p ? cuttable(this.ch, this.ch.entityAt(p)) : null;
+        if (!a || !b || !p || !this.first || a.id === b.id) return [];
+        const at = this.first.at, meets = carrierMeet(d, a, b);
+        if (meets.length === 0) return [];
+        const x = meets.reduce((m, q) => (dist(q, at) + dist(q, p) < dist(m, at) + dist(m, p) ? q : m));
+        return [a, b].flatMap((e) => {
+            const side = sideOf(d, e, paramOf(d, e, x));
+            return side.where === 'in' ? [] : [extensionShape(d, e, side.where === 'before', x)];
+        });
+    }
+
+    override preview(): Shape[] {
+        const id = this.hovered ? cuttable(this.ch, this.ch.entityAt(this.hovered))?.id ?? null : null;
+        return [...super.preview(), ...(id === this.first?.id ? [] : this.shapeOf(id))];
+    }
 }
 
 // ---- Lengthen LE ----

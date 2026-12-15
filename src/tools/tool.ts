@@ -108,6 +108,10 @@ export abstract class Tool {
     // Cursor moved (already snapped and restricted).
     move(p: Pt): void { this.cursor = p; }
 
+    // Raw cursor while the tool picks entities (wantsPoint is false): what a click would hit.
+    protected hovered: Pt | null = null;
+    hoverAt(p: Pt | null): void { this.hovered = p; }
+
     // Press and drag (Bezier pen): press() at the snapped point returns true to take the
     // drag; dragTo() follows the raw cursor; release() ends it (dragged: moved beyond the
     // click slop). A tool that takes the press gets no point() for that click.
@@ -135,6 +139,10 @@ export abstract class Tool {
     escape(): boolean { return false; }
 
     preview(): Shape[] { return []; }
+    // Drawn dashed with the preview: what would be added, or which point goes where.
+    dashed(): Shape[] { return []; }
+    // Drawn thick in the warning color: what a click takes away.
+    marked(): Shape[] { return []; }
 
     // Cursor readout lines while the tool is active (SPEC 3.1).
     readout(): string[] { return []; }

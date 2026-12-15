@@ -829,6 +829,18 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.beginPath();
         for (const s of tool.preview()) tracePath(ctx, v, s);
         ctx.stroke();
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (const s of tool.dashed()) tracePath(ctx, v, s);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = COLORS.conflict;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (const s of tool.marked()) tracePath(ctx, v, s);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = COLORS.preview;
         drawSegmentGuide(ctx, ed);
         const z = v.toScreen(ed.relZero);
         ctx.strokeStyle = COLORS.relZero;

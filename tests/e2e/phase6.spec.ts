@@ -71,8 +71,7 @@ test('modify palette: trim, round and offset from the palette; screenshot', asyn
     await category(page, 'modify');
     await page.screenshot({ path: SHOTS + 'phase6-modify-palette.png' });
     await page.locator('.pal-sub [data-tool="rm"]').click();
-    await click(page, 30, 0); // Limiting edge: the horizontal line
-    await click(page, 50, 20); // Keep the part of the vertical line above it (QCAD: click the part to keep)
+    await click(page, 50, -5); // The piece of the vertical line below the horizontal one goes
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await tool(page, 'modify', 'rn');

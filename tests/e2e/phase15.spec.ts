@@ -226,3 +226,22 @@ test('line by values: length and angle beside the segment, typed values stay as 
     await page.screenshot({ path: SHOTS + 'phase15-typed-dimensions.png' });
     expect(errors).toEqual([]);
 });
+
+test('trim marks the piece, extend shows it dashed', async ({ page }) => {
+    const errors = await boot(page);
+    await cmd(page, 'li', '0,0', '50,0', '', 'li', '20,-10', '20,10', '', 'li', '35,-10', '35,10', '', 'li', '65,-10', '65,10', '');
+    await cmd(page, 'rm');
+    const a = await at(page, 27, 0), b = await at(page, 45, 0);
+    await page.mouse.move(a.x, a.y);
+    await page.screenshot({ path: SHOTS + 'phase15-trim.png' });
+    await page.mouse.click(a.x, a.y);
+    await cmd(page, 'ex');
+    await page.mouse.move(b.x, b.y);
+    await page.screenshot({ path: SHOTS + 'phase15-extend.png' });
+    await page.mouse.click(b.x, b.y);
+    await expect.poll(() => page.evaluate(() => {
+        const d = window.__proper2d?.editor.drawing;
+        return Math.max(...[...d?.entities() ?? []].flatMap((e) => (e.type === 'line' && d?.point(e.p1)?.y === 0 ? [d.point(e.p1)?.x ?? 0, d.point(e.p2)?.x ?? 0] : [])));
+    })).toBeCloseTo(65, 6);
+    expect(errors).toEqual([]);
+});

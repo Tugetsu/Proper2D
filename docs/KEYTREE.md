@@ -64,9 +64,8 @@ Letters are chosen from the name where possible. In brackets: the command code i
   (dist-h), V distribute vertically (dist-v), E align reference points (ae),
   A align... (ma)
 - C Copy: D duplicate (duplicate), G grid array (ay), C circular array (ac)
-- O Offset: D with distance (of), P through point (oh)
-- K Cut: T trim (rm), B trim both (tm), L lengthen / shorten (le), F auto trim (ax),
-  D divide (di), S split at intersections (ms), G break out segment (d2),
+- O Offset (of)
+- K Cut: T trim (rm), E extend (ex), I intersect (ix), D divide (di),
   M break out manual (b2), P break out gap (d3), C clip to rectangle (clr),
   H stretch (ss)
 - F Fillet: R round (rn), C chamfer (ch)

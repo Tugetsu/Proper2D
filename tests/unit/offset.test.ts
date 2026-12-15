@@ -113,8 +113,7 @@ describe('offset', () => {
 describe('round and chamfer', () => {
     it('RN on drawn lines keeps their H / V constraints and its radius (found in the Phase 6 E2E)', () => {
         cmd('li', '0,0', '60,0', '', 'li', '50,-10', '50,40', '', 'rm');
-        click(30, 0);
-        click(50, 20); // Trim: keep the vertical line above the horizontal one
+        click(50, -5); // Trim: the vertical line's piece below the horizontal one goes
         ed.escape();
         ed.escape();
         cmd('rn', 'r=8');

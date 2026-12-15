@@ -122,37 +122,7 @@ describe('split core and constraint rules', () => {
     });
 });
 
-describe('trim, trim both, lengthen', () => {
-    it('RM: the clicked part stays, the new end is on the limit (constraint); extends a short line to it', () => {
-        line(50, -20, 50, 20); // Limit
-        const l = line(0, 0, 80, 0);
-        const s = line(0, 10, 30, 10); // Too short: extended
-        cmd('rm');
-        click(50, 15); // Limiting entity
-        click(20, 0); // Keep the left part
-        near(ends(l)[1], { x: 50, y: 0 });
-        click(10, 10);
-        near(ends(s)[1], { x: 50, y: 10 });
-        expect(ed.drawing.constraints().filter((c) => c.type === 'on')).toHaveLength(2);
-        expect(errors()).toEqual([]);
-        // A circle is trimmed between two intersections: the clicked arc stays.
-        ed.escape();
-        ed.escape();
-        const ci = ed.drawing.transact('c', (tx) => addCircle(tx, { x: 50, y: 50 }, 10));
-        cmd('rm');
-        click(50, 15);
-        click(60, 50); // No intersection with the limit
-        expect(errors().at(-1)).toMatch(/do not meet/);
-        ed.escape();
-        line(50, 30, 50, 70);
-        click(50, 35);
-        click(60, 50); // The right half stays
-        const e = ed.drawing.entity(ci);
-        expect(e?.type).toBe('arc');
-        near(ends(ci)[0], { x: 50, y: 40 });
-        near(ends(ci)[1], { x: 50, y: 60 });
-    });
-
+describe('trim both, lengthen', () => {
     it('TM: both entities end at their intersection, which becomes one shared point', () => {
         const a = line(0, 0, 40, 0);
         const b = line(60, 10, 60, 50);

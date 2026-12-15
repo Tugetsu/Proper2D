@@ -60,7 +60,7 @@ import {
 import { nearestSeg } from '../core/poly';
 import type { Tx } from '../core/drawing';
 import {
-    AutoTrimTool, BreakGapTool, BreakManualTool, BreakOutTool, ClipTool, DivideTool, LengthenTool, splitEntities,
+    AutoTrimTool, BreakGapTool, BreakManualTool, BreakOutTool, ClipTool, DivideTool, ExtendTool, IntersectTool, LengthenTool, splitEntities,
     StretchTool, TrimBothTool, TrimTool, type CutHost,
 } from '../tools/cut';
 import { ChamferTool, OffsetThroughTool, OffsetTool, RoundTool } from '../tools/offset';
@@ -758,6 +758,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private updateSnap(): void {
         if (!this.tool || !this.tool.wantsPoint || !this.cursorWorld) {
             this.snapped = null;
+            this.tool?.hoverAt(this.cursorWorld);
             return;
         }
         const base = this.tool.base() ?? this.relZero;
@@ -2334,6 +2335,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private registerCutCommands(add: (id: string, label: string, run: () => void) => void,
         tool: (id: string, cat: string, make: () => Tool) => void): void {
         tool('rm', 'modify', () => new TrimTool(this));
+        tool('ex', 'modify', () => new ExtendTool(this));
+        tool('ix', 'modify', () => new IntersectTool(this));
+        // Not in the menus, palette and key tree for now (owner 2026-12-15): tm, le, ax, d2, ms, oh.
         tool('tm', 'modify', () => new TrimBothTool(this));
         tool('le', 'modify', () => new LengthenTool(this));
         tool('ax', 'modify', () => new AutoTrimTool(this));
