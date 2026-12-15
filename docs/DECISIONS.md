@@ -843,7 +843,10 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-15 - Smart dimension stays on until it is ended. Read as: all dimension tools -
   owner.
 - 2026-12-15 - Symmetric: the axis, then the object that stays, then the one that becomes
-  its mirror image, both of the same type; no symmetry about a point - owner.
+  its mirror image, both of the same type; no symmetry about a point. Afterwards both can
+  be moved and changed, the other one follows - owner.
+- 2026-12-15 - Smooth joint is no command of its own any more: Tangent makes it where two
+  curves share an end point. It can come back if it is missed - owner.
 - 2026-12-15 - Layer rows show only the current mark, show / hide and lock; everything else
   is in a dialog (double-click), Delete is beside Add - owner, after QCAD.
 - 2026-12-15 - A moved line keeps its length - owner. Read as: and its direction.

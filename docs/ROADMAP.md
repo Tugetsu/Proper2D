@@ -592,7 +592,12 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       The second one takes the size and shape of the first. Now only two points and then a
       line or a center point can be picked. The center point goes from the tool; old files
       with it keep working
-- [ ] Smooth joint and Tangent: see QUESTIONS.md
+- [ ] Symmetric objects stay mirrored afterwards: either one can be moved or changed, and the
+      other one follows
+- [ ] One command, Tangent, for both: two curves that share an end point get the smooth joint
+      (also splines), all others the tangent constraint. One mark on the drawing (now T and
+      G1). Smooth joint goes from the menus, palette and key tree; its constraint type stays
+      in the code and the file, so older drawings keep working
 
 ### Area
 
