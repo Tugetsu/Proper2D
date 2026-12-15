@@ -434,6 +434,58 @@ and gesture everywhere, in the browser and the desktop app alike.
 - [x] File menu lists the last four files directly (now only File > Recent files...
       opens a dialog)
 
+## Phase 16 - Owner test notes on 0.2.0 (collecting, 2026-12-15)
+
+The owner is still testing and adds notes here; the list is analyzed and planned (tests,
+order) when the owner says it is complete. Open choices are in QUESTIONS.md (Phase 16).
+"Now" notes tell what the code does today (checked 2026-12-15).
+
+### Parameters and value boxes
+
+- [ ] `L1=10` typed in a value box creates the parameter and uses it for that value: the
+      line gets the length L1 (a dimension with the expression L1). Now the parameter is
+      created but the box is cleared and the line does not get it
+- [ ] Suggestions while typing an expression, as code editors do: `s` offers the
+      drawing's parameters (sideLeft) and the functions and constants (sqrt, sin, pi).
+      The same list in every field that takes an expression: value boxes, dialogs,
+      dimensions, constraints and parameters
+- [ ] Polygon and star: the number of corners also in the box next to the cursor. Now it
+      is only in the options bar at the top
+- [ ] Bug (seen in the owner's polygon picture): the value boxes cover the snap label
+      ("Snap: ...") next to the cursor
+
+### Text input bar
+
+- [ ] Remove the text input bar at the bottom: it takes the keyboard focus and the owner
+      sees no use for it. Now a key on the canvas that starts no key tree group (a digit
+      or a sign, for example) moves the focus there, and the next letters go there too
+- [ ] First give these a new place, they exist only in the bar now:
+      - [ ] messages, errors and the results of the info tools (total length, area, ...)
+      - [ ] the instruction of the current step ("Specify next point")
+      - [ ] typed coordinates (10,20 and @5<30), also for the first point, which has no
+            value boxes
+      - [ ] values for tools without boxes or a dialog, and the text of the Text tool
+      - [ ] the automated UI tests start tools with typed codes: they need another way in
+
+### Line and polyline
+
+- [ ] One drawing tool: polyline. A single line is a polyline stopped after one segment
+- [ ] Hidden from the menus, palette and key tree: horizontal, vertical, angle and
+      relative angle lines
+- [ ] Parallel (offset does it) and tangent lines (constraints do it): the owner is not
+      sure they are needed
+- [ ] The bisector stays, for quick construction lines, and gets a constraint that keeps
+      it in the middle of the angle. Now it gets none, and no present constraint type
+      says this: probably a new type (.p2d version bump and migration)
+- [ ] Check before the line tool goes: tools and constraints that ask for a line also
+      take a polyline segment
+
+### Options next to the cursor
+
+- [ ] Nothing is set in the options bar at the top any more: the options of every tool
+      (for example the radius of "Circle from 2 points and radius") are in the boxes next
+      to the cursor, or in a dialog of their own as for text
+
 ---
 
 ## Appendix A - QCAD feature mapping
