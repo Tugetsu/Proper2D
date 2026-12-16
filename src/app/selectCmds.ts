@@ -65,7 +65,7 @@ export class SelectCommands {
                 this.addSel(this.like([this.ed.drawing.ownerOf(p.id)], key), label);
                 return true;
             },
-        }), 'select');
+        }));
     }
 
     register(add: Add): void {
@@ -76,12 +76,12 @@ export class SelectCommands {
                     const ids = this.inPolygon(p);
                     this.ed.setSelection([...this.ed.selection, ...ids]);
                     return ids.length + ' inside';
-                }, { open: true, min: 3, closed: true }), 'select');
+                }, { open: true, min: 3, closed: true }));
         });
         add('tx', 'Select intersected entities', () => {
             this.ed.startTool(new TwoCornerTool(this.ed, 'tx', 'Select intersected entities', (a, b) => {
                 this.addSel(this.crossing(a, b), 'Select intersected entities');
-            }, 'line'), 'select');
+            }, 'line'));
         });
         add('tl', 'Select by layer', () => { this.byRef('tl', 'Select by layer', (e) => String(e.layer)); });
         add('tf', 'Select by color', () => {

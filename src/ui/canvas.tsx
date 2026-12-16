@@ -105,6 +105,15 @@ function KeyPanel({ ed }: { ed: Editor }) {
         el.style.left = Math.max(0, at.x + g + w <= W ? at.x + g : at.x - g - w) + 'px';
         el.style.top = Math.max(0, Math.min(at.y + g, H - h)) + 'px';
     }, [p?.path, p === null]);
+    const open = p !== null;
+    useEffect(() => {
+        if (!open) return undefined;
+        const close = (e: MouseEvent): void => {
+            if (!(e.target as Element | null)?.closest('.key-panel')) ed.closeKeyPanel();
+        };
+        window.addEventListener('mousedown', close, true);
+        return () => { window.removeEventListener('mousedown', close, true); };
+    }, [open, ed]);
     if (p === null) return null;
     return (
         <div ref={box} class="key-hints key-panel" role="listbox" aria-label={'Keys: ' + p.title} data-testid="key-panel"

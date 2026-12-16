@@ -5,7 +5,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Editor, type Mods } from '../../src/app/editor';
 import { comboFor, comboOf, defaultKeyMap, parseCombo } from '../../src/app/keymap';
-import { KEY_TREE, keyLeaves, mnemonic } from '../../src/app/keytree';
 import { defaultPrefs, loadPrefs, PREFS_KEY, savePrefs } from '../../src/app/prefs';
 import { handleOffset } from '../../src/app/transformBox';
 import { Drawing } from '../../src/core/drawing';
@@ -410,11 +409,40 @@ describe('right-click menu and key panel', () => {
         expect(ed.tool?.id).toBe('ar');
     });
 
-    it('every entry has its letter to underline', () => {
-        expect(mnemonic('Draw', 'D')).toEqual({ pre: '', key: 'D', post: 'raw' });
-        expect(mnemonic('Constrain and dimension', 'D')).toEqual({ pre: 'Constrain and ', key: 'd', post: 'imension' });
-        expect(mnemonic('2 points', 'L')).toEqual({ pre: '2 points (', key: 'L', post: ')' });
-        for (const { leaf } of keyLeaves(KEY_TREE)) expect(mnemonic(leaf.label, leaf.key).key.toUpperCase()).toBe(leaf.key);
+    it('digits pick the entries for the selection; a press on the canvas only closes the menu (Phase 16)', () => {
+        const id = ed.drawing.transact('l', (tx) => tx.addEntity({ type: 'line', p1: tx.addPoint(0, 0), p2: tx.addPoint(80, 30) }));
+        ed.setSelection([id]);
+        right(40, 15);
+        expect(ed.contextTitle()).toBe('Line ' + id);
+        expect(ed.contextItems()[0]).toMatchObject({ label: 'Horizontal', cmd: 'kh' });
+        ed.typeOnCanvas('1');
+        expect(ed.contextMenu).toBeNull();
+        expect(ed.drawing.constraints().map((c) => c.type)).toEqual(['hor']);
+        ed.setSelection([]);
+        right(40, 60);
+        expect(ed.contextTitle()).toBe('Commands');
+        ed.typeOnCanvas('1'); // Paste: nothing to paste
+        expect(ed.contextMenu).not.toBeNull();
+        const s = scr(0, 0);
+        ed.pointerDown(s.x, s.y, 0, NO);
+        ed.pointerUp(s.x, s.y, 0, NO);
+        expect(ed.contextMenu).toBeNull();
+    });
+
+    it('a press on the canvas closes the key panel and does nothing else (Phase 16)', () => {
+        ed.runCommand('py');
+        ed.typeOnCanvas('t');
+        expect(ed.keyPanel()).not.toBeNull();
+        const s = scr(20, 20);
+        move(20, 20);
+        ed.pointerDown(s.x, s.y, 0, NO);
+        ed.pointerUp(s.x, s.y, 0, NO);
+        expect(ed.keyPanel()).toBeNull();
+        expect(ed.tool?.base()).toBeNull(); // No point placed
+        ed.pointerDown(s.x, s.y, 0, NO);
+        ed.pointerUp(s.x, s.y, 0, NO);
+        expect(ed.tool?.base()).toMatchObject({ x: 20, y: 20 });
+        ed.exitTool();
     });
 
     it('each level of the key panel opens at the cursor', () => {

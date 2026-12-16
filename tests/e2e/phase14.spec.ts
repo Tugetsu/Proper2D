@@ -83,9 +83,14 @@ test('Help > Key tree opens the top level; menus show key paths; palette shows t
     await expect(sub.locator('[data-tool=ro] .pal-key')).toHaveText('R');
     await expect(sub.locator('[data-tool=ro]')).toHaveAttribute('title', /\(M T R\)/);
     await page.screenshot({ path: SHOTS + 'phase14-palette-modify.png' });
-    // The long Modify palette scrolls: its last tool (Erase, M E) can be brought into view.
-    await sub.locator('[data-tool=er]').scrollIntoViewIfNeeded();
+    // One symbol per part of Modify (Phase 16); nothing scrolls sideways.
     await expect(sub.locator('[data-tool=er]')).toBeInViewport();
+    await expect(sub.locator('[data-group="M T"]')).toHaveClass(/open/);
+    await sub.locator('[data-group="M A"]').click();
+    await expect(sub.locator('[data-tool=align-left]')).toBeVisible();
+    await expect(sub.locator('[data-tool=ro]')).toHaveCount(0);
+    await page.screenshot({ path: SHOTS + 'phase16-palette-align.png' });
+    expect(await page.locator('.dock').evaluateAll((ds) => ds.every((d) => d.scrollWidth <= d.clientWidth))).toBe(true);
     await page.locator('[data-cat=circle]').click();
     await expect(sub.locator('.pal-sec-title').filter({ hasText: 'Tangent' })).toContainText('D C T');
     await expect(sub.locator('[data-tool=ct3]')).toHaveAttribute('data-keys', 'D C T 3');

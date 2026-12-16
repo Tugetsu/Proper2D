@@ -132,7 +132,7 @@ export class LibraryCommands {
             this.ed.message(e.path + ': ' + (e.error ?? 'not a part file'), 'error');
             return;
         }
-        this.ed.startTool(new InsertPartTool(this.ed, this.source(e), overrides), 'part');
+        this.ed.startTool(new InsertPartTool(this.ed, this.source(e), overrides));
     }
 
     // Drop from the panel: one instance at the screen point (drawing part 'd:<id>' or an entry key).

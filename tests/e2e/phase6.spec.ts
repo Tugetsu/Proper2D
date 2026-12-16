@@ -67,10 +67,12 @@ test('modify palette: trim, round and offset from the palette; screenshot', asyn
     await cmd(page, 'sf', 'li', '0,0', '60,0', '', 'li', '50,-10', '50,40', '', 'li', '0,10', '0,40', '');
     await category(page, 'modify');
     await page.screenshot({ path: SHOTS + 'phase6-modify-palette.png' });
+    await page.locator('[data-group="M K"]').click();
     await page.locator('.pal-sub [data-tool="rm"]').click();
     await click(page, 50, -5); // The piece of the vertical line below the horizontal one goes
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    await page.locator('[data-group="M F"]').click();
     await tool(page, 'modify', 'rn');
     await cmd(page, 'r=8');
     await click(page, 30, 0);

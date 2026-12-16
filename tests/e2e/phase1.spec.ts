@@ -102,7 +102,7 @@ test('layout: menus, toolbars, palette left, panels right, message line and stat
     await expect(page.locator('.dock.right [aria-label="Property editor"]')).toBeVisible();
     await expect(page.locator('.dock.right [aria-label="Layer list"]')).toBeVisible();
     await expect(page.locator('.dock.left [aria-label="Tool palette"]')).toBeVisible();
-    await expect(page.locator('.pal-cat')).toHaveCount(16);
+    await expect(page.locator('[data-cat]')).toHaveCount(15);
     // Black drawing area
     const bg = await page.locator('.drawing').evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(bg).toBe('rgb(0, 0, 0)');
@@ -153,8 +153,7 @@ test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse wi
     await page.keyboard.press('Escape');
     e = await ents(page);
     expect(e[2]).toMatchObject({ type: 'circle', pts: [[100, 50]], r: 25 });
-    // Last used tool of the category is shown on its button
-    await expect(page.locator('[data-cat=circle] .icon')).toHaveCount(1);
+    await expect(page.locator('[data-cat=circle] .pal-key')).toHaveText('DC');
 
     // Line by mouse with exclusive snap middle: starts at the middle of the first line.
     await page.getByTestId('snap-middle').click();

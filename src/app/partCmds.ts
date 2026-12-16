@@ -176,7 +176,7 @@ export class PartCommands {
     }
 
     startInsert(pid: Id): void {
-        this.ed.startTool(new InsertPartTool(this.ed, pid), 'part');
+        this.ed.startTool(new InsertPartTool(this.ed, pid));
     }
 
     // Insert a drawing part with exposed parameter values (library panel).
@@ -186,7 +186,7 @@ export class PartCommands {
             this.ed.changed();
             return;
         }
-        this.ed.startTool(new InsertPartTool(this.ed, pid, overrides), 'part');
+        this.ed.startTool(new InsertPartTool(this.ed, pid, overrides));
     }
 
     // ---- BE: edit ----

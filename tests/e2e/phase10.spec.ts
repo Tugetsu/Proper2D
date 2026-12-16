@@ -251,7 +251,7 @@ test('performance: a 2000 x 2000 px image traces in < 3 s while the UI keeps dra
     });
     await pasteImage(page, bytes);
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('im');
-    const q = await at(page, 0, 0);
+    const q = await at(page, 20, 20);
     await page.mouse.click(q.x, q.y);
     await expect.poll(async () => (await images(page))[0]?.w).toBe(2000);
     await page.evaluate(() => {

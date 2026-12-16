@@ -1,12 +1,12 @@
 // Context menu (right click with no tool active). First what fits the selection
 // (Editor.contextItems()), then the groups of the key tree as submenus (Altium style,
-// owner 2026-12-15): the letter of each entry is underlined and picks it, so the menu
-// teaches the letters that work without it. Closes on Esc, on a click elsewhere, or
-// after a choice.
+// owner 2026-12-15). It looks like the key panel (owner 2026-12-16, Phase 16): the key of
+// each entry stands in front of it and picks it - digits for the selection, the letters of
+// the key tree for the rest. Closes on Esc, on a press anywhere else, or after a choice.
 
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Editor } from '../app/editor';
-import { isGroup, keyPathOf, KEY_TREE, mnemonic, nodeAt, type KeyNode } from '../app/keytree';
+import { isGroup, keyPathOf, KEY_TREE, nodeAt, type KeyNode } from '../app/keytree';
 
 // Only a mouse that really moved opens or closes submenus: one opened with a letter must
 // not react to the cursor that happens to be over it.
@@ -18,11 +18,6 @@ const moved = (f: () => void) => (e: MouseEvent): void => {
     lastMouse = { x: e.clientX, y: e.clientY };
     f();
 };
-
-function Label({ n }: { n: KeyNode }) {
-    const m = mnemonic(n.label, n.key);
-    return <span>{m.pre}<u>{m.key}</u>{m.post}</span>;
-}
 
 function NodeItem({ ed, n, level, run }: { ed: Editor; n: KeyNode; level: number; run: (id: string) => void }) {
     const group = isGroup(n);
@@ -43,9 +38,13 @@ function NodeItem({ ed, n, level, run }: { ed: Editor; n: KeyNode; level: number
                 ed.closeContextMenu();
                 run(n.cmd);
             }}>
-            <Label n={n} /><span class="menu-key">{group ? '\u25B8' : ''}</span>
+            <span class="key">{n.key}</span><span class="ctx-label">{n.label}</span><span class="menu-key">{group ? '\u25B8' : ''}</span>
         </button>
     );
+}
+
+function Title({ text, path }: { text: string; path: string }) {
+    return <div class="key-panel-title">{text}{path ? <span class="key-panel-path">{path}</span> : null}</div>;
 }
 
 export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void }) {
@@ -103,18 +102,21 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
     return (
         <div ref={box} onContextMenu={(e) => { e.preventDefault(); }}>
             <div class="ctxmenu" role="menu" aria-label="Context menu">
+                <Title text={ed.contextTitle()} path="" />
                 {items.map((it, i) => (
                     <button key={i} role="menuitem" class="menu-item" disabled={!it.enabled} onMouseMove={moved(() => { ed.openContextPath([]); })}
                         onClick={() => {
                             ed.closeContextMenu();
                             run(it.cmd);
-                        }}><span>{it.label}</span><span class="menu-key">{keyPathOf(it.cmd)?.split('').join(' ') ?? ''}</span></button>
+                        }}><span class="key">{i < 9 ? i + 1 : ''}</span><span class="ctx-label">{it.label}</span><span class="menu-key">{keyPathOf(it.cmd)?.split('').join(' ') ?? ''}</span></button>
                 ))}
                 {items.length > 0 && <hr />}
                 {KEY_TREE.items.map((n) => <NodeItem key={n.key} ed={ed} n={n} level={0} run={run} />)}
+                <div class="key-panel-foot">Backspace: up, Esc: close</div>
             </div>
             {subs.map(({ n, level }) => (n && isGroup(n) ? (
                 <div key={level} class="ctxmenu" role="menu" aria-label={n.label} data-testid={'ctx-sub-' + level}>
+                    <Title text={n.label} path={path.slice(0, level).join(' ')} />
                     {n.items.map((c) => <NodeItem key={c.key} ed={ed} n={c} level={level} run={run} />)}
                 </div>
             ) : null))}

@@ -236,7 +236,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     showGlyphs = true;
     overlays = { dir: false, start: false, order: false }; // VD, VS, VO (Phase 5)
     stateColors = true; // Draw entities in constraint state colors (fully constrained green, ...)
-    lastToolOf = new Map<string, string>(); // Palette category -> last used tool id
     readonly partCmds: PartCommands = new PartCommands(this);
     // In-place part editing: screen map from the editor's (virtual) screen to the real one.
     screenXf: ScreenXf | null = null;
@@ -764,19 +763,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- tools ----
 
-    startTool(t: Tool, category?: string): void {
+    startTool(t: Tool): void {
         this.dropShot(true);
         this.tool?.finish();
         this.tool = t;
         this.boxDrag = null;
         this.clearInputs();
-        if (category) this.lastToolOf.set(category, t.id);
         this.updateSnap();
         this.changed();
     }
 
     get prompt(): string {
-        return this.tool ? this.tool.label + ': ' + this.tool.prompt : 'Select entities or type a command';
+        return this.tool ? this.tool.label + ': ' + this.tool.prompt : 'Select objects, or type a key letter';
     }
 
     toolOptions(): ToolOption[] { return this.tool?.options() ?? []; }
@@ -1107,6 +1105,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.contextMenu) {
             this.closeContextMenu(); // A press on the canvas closes the menu and does nothing else
             if (button !== 2) return;
+        }
+        if (this.keyPath !== null && button !== 1) { // So does the key panel (Phase 16)
+            this.closeKeyPanel();
+            return;
         }
         if (button === 1 || (button === 0 && this.spaceHeld)) {
             this.view.push();
@@ -1516,7 +1518,20 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
     }
 
-    // Items that depend on the selection; the menu adds the groups of the key tree.
+    closeKeyPanel(): void {
+        if (this.keyPath === null) return;
+        this.keyPath = null;
+        this.changed();
+    }
+
+    // Title of the context menu: what it is about.
+    contextTitle(): string {
+        const c = this.selectedConstraints.size === 1 ? this.drawing.constraint([...this.selectedConstraints][0] ?? 0) : undefined;
+        return selectionName(this.drawing, this.selection) || (c ? CONSTRAINT_LABEL[c.type] + ' ' + c.id : 'Commands');
+    }
+
+    // Items that depend on the selection, picked with the digits 1-9; the menu adds the groups
+    // of the key tree.
     contextItems(): ContextItem[] {
         const has = (cmd: string): boolean => this.commands.has(cmd);
         const item = (label: string, cmd: string, enabled = true): ContextItem => ({ label, cmd, enabled: enabled && has(cmd) });
@@ -1858,6 +1873,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // The same letters in the open context menu: open a submenu, or run its entry.
     private contextKey(k: string): void {
+        const own = !this.contextPath.length && /^[1-9]$/.test(k) ? this.contextItems()[Number(k) - 1] : undefined;
+        if (own) {
+            if (!own.enabled) return;
+            this.closeContextMenu();
+            this.runCommand(own.cmd);
+            return;
+        }
         const path = [...this.contextPath, k], n = nodeAt(path);
         if (n === null) this.message('No ' + k + ' in ' + (pathLabel(this.contextPath) || 'the menu') + ' (Backspace: up, Esc: close)', 'error');
         else if (isGroup(n)) this.contextPath = path;
@@ -2544,7 +2566,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message('Select the entities to modify first', 'error');
             return;
         }
-        this.startTool(make(), 'modify');
+        this.startTool(make());
     }
 
     private quick(p: Promise<boolean>): void {
@@ -2723,7 +2745,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return;
         }
         this.startTool(new PolyPickTool(this, code, label, 'Click on a polyline', (id) =>
-            this.runChange(label, (tx) => { fn(tx, id); })), 'polyline');
+            this.runChange(label, (tx) => { fn(tx, id); })));
     }
 
     // Explode XP: selected polylines become lines and arcs.
@@ -2857,7 +2879,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('vo', 'Draw order overlay', () => { this.overlays.order = !this.overlays.order; });
         add('oc', 'Polyline from selection (join)', () => { this.joinSelection(); });
         add('og', 'Polyline from segments', () => {
-            this.startTool(new SegmentsTool(this), 'polyline');
+            this.startTool(new SegmentsTool(this));
         });
     }
 
@@ -2966,7 +2988,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.commands.set(id, enabled ? { id, label, run, enabled } : { id, label, run });
         };
         const tool = (id: string, cat: string, make: () => Tool): void => {
-            add(id, make().label, () => { this.startTool(make(), cat); });
+            add(id, make().label, () => { this.startTool(make()); });
         };
         this.infoCmds.register(tool, add);
         tool('po', 'point', () => new PointTool(this));
@@ -3000,7 +3022,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('mt', 'Edit text', () => {
             const one = this.selection.size === 1 ? [...this.selection][0] : undefined;
             if (one !== undefined && this.drawing.entity(one)?.type === 'text') this.editText(one);
-            else this.startTool(new EditTextTool(this), 'text');
+            else this.startTool(new EditTextTool(this));
         });
         // P + letter places objects (owner decision 2026-12-12); the QCAD codes stay.
         const place = (code: string, target: string): void => {
@@ -3055,7 +3077,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                         this.setSelection(this.connectedTo(this.drawing.ownerOf(p.id)));
                         return true;
                     },
-                }), 'select');
+                }));
                 return;
             }
             this.setSelection(connectedIds(this.drawing, this.selection, (id) => this.isSelectable(id)));
