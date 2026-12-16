@@ -22,6 +22,7 @@ import { evalParams } from '../core/params';
 import { instanceAngle, instanceEval, overrideValues } from '../core/parts';
 import { partLength } from '../core/geom';
 import { polyArea, polyLength, segPart } from '../core/poly';
+import { entityName } from '../core/names';
 import { setClosed } from '../core/polyedit';
 import { fmtDegPlain, fmtNum } from './format';
 import { unitScale } from '../core/units';
@@ -67,7 +68,7 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
     image: [{ key: 'x', label: 'Origin X' }, { key: 'y', label: 'Origin Y' }, { key: 'width', label: 'Width' },
         { key: 'height', label: 'Height' }, { key: 'angle', label: 'Angle' }, { key: 'opacity', label: 'Opacity %' },
         { key: 'brightness', label: 'Brightness' }, { key: 'contrast', label: 'Contrast' }, { key: 'invert', label: 'Invert' },
-        { key: 'locked', label: 'Locked' }, { key: 'source', label: 'Source', readonly: true }],
+        { key: 'source', label: 'Source', readonly: true }],
 };
 
 // Override rows of a single selected instance: one per exposed parameter (empty = default).
@@ -201,7 +202,6 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'brightness': return fmtNum(e.brightness, 0);
                 case 'contrast': return fmtNum(e.contrast, 0);
                 case 'invert': return e.invert ? 'true' : 'false';
-                case 'locked': return e.locked ? 'true' : 'false';
                 default: {
                     const r = d.image(e.image);
                     return r ? r.name + ', ' + r.w + ' x ' + r.h + ' px, ' + (r.data === null ? 'linked' : 'embedded') : '?';
@@ -286,6 +286,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
     fields.push({ key: 'ltscale', label: 'Linetype scale', kind: 'text', value: common(ents.map((e) => String(e.ltscale))) });
     fields.push({ key: 'construction', label: 'Construction', kind: 'bool',
         value: common(ents.map((e) => e.construction)) });
+    fields.push({ key: 'locked', label: 'Locked', kind: 'bool', value: common(ents.map((e) => e.locked)) });
     if (types.size === 1) {
         const t = ents[0]?.type ?? 'line';
         const first = ents[0];
@@ -296,9 +297,8 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
                     value: common(ents.map((e) => e.type === 'partRef' && e.mirror)) });
                 continue;
             }
-            if (f.key === 'invert' || f.key === 'locked') {
-                const k = f.key;
-                fields.push({ key: k, label: f.label, kind: 'bool', value: common(ents.map((e) => e.type === 'image' && e[k])) });
+            if (f.key === 'invert') {
+                fields.push({ key: 'invert', label: f.label, kind: 'bool', value: common(ents.map((e) => e.type === 'image' && e.invert)) });
                 continue;
             }
             if (f.key === 'closed') {
@@ -352,7 +352,7 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
         for (const id of list) {
             const e = d.entity(id);
             if (!e) continue;
-            if (e.locked) throw new Error('Entity ' + id + ' is locked');
+            if (e.locked && key !== 'locked') throw new Error(entityName(d, id) + ' is locked');
             applyOne(tx, d, e, key, raw, len);
         }
     }, pin.length ? { pin } : {});
@@ -369,6 +369,7 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             return;
         }
         case 'color': tx.updateEntity(e.id, { color: parseColor(str) }); return;
+        case 'locked': tx.updateEntity(e.id, { locked: str === 'true' }); return;
         case 'linetype':
             if (str !== 'bylayer' && !LINETYPE_NAMES.includes(str)) throw new Error('Unknown linetype');
             tx.updateEntity(e.id, { linetype: str });
@@ -600,7 +601,7 @@ function applyInstance(tx: Tx, d: Drawing, e: Readonly<PartRefEnt>, key: string,
 function applyImage(tx: Tx, d: Drawing, e: Readonly<ImageEnt>, key: string, raw: string | boolean,
     evalNum: (s: string) => number): void {
     const str = typeof raw === 'string' ? raw : String(raw);
-    if (key === 'invert' || key === 'locked') {
+    if (key === 'invert') {
         tx.updateEntity(e.id, { [key]: raw === true || str === 'true' });
         return;
     }

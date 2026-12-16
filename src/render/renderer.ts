@@ -7,12 +7,13 @@ import { HANDLE_PX, handleOffset, isCorner } from '../app/transformBox';
 import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
 import { drawAnnots } from './annotDraw';
-import { effectiveColor, effectiveLinetype, effectiveLineweight, entityShape, isConstruction, P } from '../core/entities';
+import { effectiveColor, effectiveLinetype, effectiveLineweight, entityBox, entityShape, isConstruction, P } from '../core/entities';
 import { textLayout } from '../core/text';
 import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
 import { linetypeDef } from '../core/linetypes';
-import { AXIS_X, AXIS_Y, entityPointIds, segView, type Pt } from '../core/types';
+import { shapeSamples } from '../core/measure';
+import { AXIS_X, AXIS_Y, entityPointIds, segView, type Id, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
 import { View as ViewCls, type View } from './view';
@@ -26,6 +27,8 @@ import { drawingIndex } from '../core/spatial';
 import { imageSource } from './imageCache';
 
 export const COLORS = {
+    lock: '#ffd24a',
+    lockBack: 'rgba(20, 20, 20, 0.85)',
     background: '#000000',
     editing: '#000c30', // Canvas while a group or a part is edited from inside (owner 2026-12-15)
     gridMinor: '#1c1c1c',
@@ -802,6 +805,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         }
     }
     ctx.globalAlpha = 1;
+    drawLocks(ctx, ed, inView);
     for (const pid of picked.points) {
         const p = d.point(pid);
         if (p) nodes.push(p);
@@ -886,6 +890,39 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.stroke();
     }
 }
+
+// A small padlock on each locked object: images, texts and instances at the top right
+// corner of their box, curves at their middle. Not on objects too small to carry one.
+function drawLocks(ctx: CanvasRenderingContext2D, ed: Editor, ids: readonly Id[]): void {
+    const v = ed.view, d = ed.drawing;
+    for (const id of ids) {
+        const e = ed.previewEnt?.id === id ? ed.previewEnt : d.entity(id);
+        if (!e?.locked || !ed.isVisible(id)) continue;
+        const b = entityBox(d, e);
+        if (Math.max(b.maxX - b.minX, b.maxY - b.minY) * v.scale < LOCK_MIN_PX) continue;
+        let p: Pt;
+        if (e.type === 'image' || e.type === 'text' || e.type === 'partRef') {
+            const c = v.toScreen({ x: b.maxX, y: b.maxY });
+            p = { x: c.x - 12, y: c.y + 12 };
+        } else {
+            const s = entityShape(d, e), part = s.k === 'path' ? s.parts[Math.floor(s.parts.length / 2)] : s;
+            const m = part ? shapeSamples(part, 2)[1] : undefined;
+            p = v.toScreen(m ?? { x: b.maxX, y: b.maxY });
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = COLORS.lockBack;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 10, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.fillStyle = ctx.strokeStyle = COLORS.lock;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 1.5, 3, Math.PI, 2 * Math.PI);
+        ctx.stroke();
+        ctx.fillRect(p.x - 4.5, p.y - 1.5, 9, 6.5);
+    }
+}
+const LOCK_MIN_PX = 24;
 
 // Radius of the angle arc next to the segment being drawn (the value boxes use it too).
 export const guideRadius = (len: number): number => Math.max(24, Math.min(GUIDE_R_PX, len * 0.6));

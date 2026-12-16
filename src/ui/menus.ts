@@ -95,7 +95,7 @@ export const MENUS: Menu[] = [
         { label: 'Select rectangular area', cmd: 'tr', phase: 1 },
         'sep',
         { label: 'Select polygon', cmd: 'tp', phase: 12 },
-        { label: 'Select contour', cmd: 'tc', phase: 12 },
+        { label: 'Select connected', cmd: 'tc', phase: 12 },
         { label: 'Select intersected entities', cmd: 'tx', phase: 12 },
         { label: 'Select by layer', cmd: 'tl', phase: 12 },
         { label: 'Select by color', cmd: 'tf', phase: 12 },
@@ -334,7 +334,6 @@ export const MENUS: Menu[] = [
         { label: 'Scale by two points', cmd: 'imagescale', phase: 10 },
         { label: 'Trace image...', cmd: 'imagetrace', phase: 10 },
         { label: 'Set up manual tracing', cmd: 'imagetracing', phase: 10 },
-        { label: 'Unlock images', cmd: 'imageunlock', phase: 10 },
     ] },
     { label: 'Help', items: [
         { label: 'Command codes', cmd: 'help', phase: 1 },

@@ -50,7 +50,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 - T Text: T text (te), E edit text (mt), C text to curves (xp), F load font file (lf),
   S load system font (fy)
 - I Image: I insert image (im), S scale by two points (imagescale), T trace image
-  (imagetrace), M set up manual tracing (imagetracing), U unlock images (imageunlock)
+  (imagetrace), M set up manual tracing (imagetracing)
 
 ## M - Modify
 
@@ -76,6 +76,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 - B Boolean operations (ow)
 - R Draw order: F bring to front (mf), B send to back (mb)
 - Y Property painter (pi)
+- L Lock: L lock (lock), U unlock all objects (unlockall)
 - U Clean up: D detect duplicates (md), Z detect zero-length (mz)
 - E Erase (er)
 
@@ -95,7 +96,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 ## S - Select
 
 A all (ta), N none (tn), I invert (ti), R rectangular area (tr), P polygon (tp),
-C contour (tc), X intersected (tx), L by layer (tl), F by color (tf), T same type (ty),
+C connected (tc), X intersected (tx), L by layer (tl), F by color (tf), T same type (ty),
 S store (ts), U use stored (tu)
 
 ## N - Snap

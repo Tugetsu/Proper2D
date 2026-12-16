@@ -15,6 +15,9 @@ import { insideTextBox, textLayout, textToCurves } from '../core/text';
 import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
 import { editTextDialog } from './textCmds';
+import { imageDialog } from './imageDialog';
+import { connectedIds, crossingIds } from '../core/connect';
+import { selectionName } from '../core/names';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
 import { evalExpr as evalExprCore } from '../core/expr';
@@ -27,7 +30,7 @@ import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
 import {
-    CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
+    CLICK_SLOP_PX, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
     SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
 import {
@@ -150,7 +153,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
     readonly view = new View();
     selection = new Set<Id>();
-    previewEnt: TextEnt | null = null; // The text dialog's text, drawn in place of the entity
+    previewEnt: TextEnt | ImageEnt | null = null; // The text or image of an open dialog, drawn in place of the entity
     editGroup: Id | null = null; // Group being edited inside (double-click); others are dimmed
     arcLineCount = 8; // Arc segments to lines: line segments per arc (session)
     alignToLast = false; // Align to the last selected object instead of the selection box
@@ -360,7 +363,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     private pruneSelection(): void {
-        for (const id of [...this.selection]) if (!this.drawing.entity(id)) this.selection.delete(id);
+        for (const id of [...this.selection]) if (this.drawing.entity(id)?.locked !== false) this.selection.delete(id);
         this.prunePoints();
         for (const id of [...this.selectedConstraints]) if (!this.drawing.constraint(id)) this.selectedConstraints.delete(id);
         if (this.editingDim !== null && !this.drawing.constraint(this.editingDim)) this.editingDim = null;
@@ -861,14 +864,14 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- hit testing ----
 
-    entityAt(world: Pt, selectableOnly = true): Id | null {
+    entityAt(world: Pt, selectableOnly = true, only?: (id: Id) => boolean): Id | null {
         const tol = this.view.px(PICK_RADIUS_PX);
         let best: Id | null = null;
         let bd = Infinity;
         // Candidates near the cursor from the spatial index, in draw order (SPEC 17).
         for (const id of itemsNear(this.drawing, 'entities', world.x, world.y, tol)) {
             const e = this.drawing.entity(id);
-            if (!e || (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id))) continue;
+            if (!e || (selectableOnly ? !this.isSelectable(e.id) : !this.isVisible(e.id)) || (only && !only(e.id))) continue;
             const d = e.type === 'text' && insideTextBox(world, textLayout(this.drawing, e).box) ? 0
                 : e.type === 'partRef' ? instanceDist(this.drawing, e, world, tol)
                     : e.type === 'image' ? imagePickDist(this.drawing, e, world, tol)
@@ -1276,10 +1279,22 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (c && isDim(c)) this.editDim(c.id);
             return;
         }
-        const id = this.entityAt(this.view.toWorld({ x: sx, y: sy }));
+        const at = this.view.toWorld({ x: sx, y: sy });
+        const id = this.entityAt(at) ?? this.lockedAt(at); // What is not locked comes first
         if (id === null) return;
         const u = this.unitOf(id);
         const pe = this.drawing.entity(id);
+        if (pe?.type === 'image' && u === id) { // Select it and set its properties, locked or not
+            this.selection = new Set([id]);
+            this.prunePoints();
+            this.pendingDialog = imageDialog(this, id);
+            this.changed();
+            return;
+        }
+        if (pe?.locked) {
+            this.setLocked([id], false);
+            return;
+        }
         if (u === id && pe?.type === 'partRef') { // Double-click an instance: edit its part in place (SPEC 11.2)
             this.partCmds.begin(pe.part, pe.id);
             return;
@@ -1293,12 +1308,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.editText(id);
             return;
         }
-        const chained = pe?.type === 'line' || pe?.type === 'arc' || pe?.type === 'circle';
-        const chain = chained ? this.connectedTo(id) : [id];
+        const chain = this.connectedTo(id);
         if (!mods.shift) this.selection.clear();
         for (const c of chain) this.selection.add(c);
-        if (pe?.type !== 'image') this.editNodes();
-        if (chain.length > 1) this.message('Selected ' + chain.length + ' connected entities: drag their vertices');
+        this.editNodes();
+        if (chain.length > 1) this.message('Selected ' + chain.length + ' connected objects: drag their vertices');
         this.changed();
     }
 
@@ -1325,32 +1339,61 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     editText(id: Id): void { this.pendingDialog = editTextDialog(this, id); }
     pendingDialog: Promise<boolean> = Promise.resolve(false); // The open text dialog (tests wait for it)
 
-    // Entities reachable from `start` through shared solver points or end points within
-    // CONNECT_EQ. Only selectable entities are included.
-    connectedTo(start: Id): Id[] {
-        const d = this.drawing;
-        const ends = new Map<Id, { ids: Id[]; pts: Pt[] }>();
-        for (const e of d.entities()) {
-            if (!this.isSelectable(e.id)) continue;
-            const ids = e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.s, e.e] : e.type === 'point' ? [e.p] : [];
-            ends.set(e.id, { ids, pts: ids.map((p) => P(d, p)) });
+    // Everything connected to `start`: shared points, and ends that lie on another object.
+    // Only selectable objects are included.
+    connectedTo(start: Id): Id[] { return [...connectedIds(this.drawing, [start], (id) => this.isSelectable(id))]; }
+
+    // ---- Tab expands the selection (Phase 16, owner) ----
+
+    // The selection before the first Tab, what Tab made of it, and the kind of the next step.
+    private tab: { orig: Id[]; sig: string; next: 'connected' | 'crossing' } | null = null;
+
+    // Each Tab adds, in turn, what is connected to the selection and what crosses it; a kind
+    // that adds nothing is skipped. With nothing new the first selection comes back.
+    expandSelection(): void {
+        if (this.tool || this.selection.size === 0) return;
+        const sig = this.selectionSig(), nodes = this.nodesOn;
+        const t = this.tab?.sig === sig ? this.tab : { orig: [...this.selection], sig, next: 'connected' as const };
+        const ok = (id: Id): boolean => this.isSelectable(id);
+        for (const kind of t.next === 'connected' ? ['connected', 'crossing'] as const : ['crossing', 'connected'] as const) {
+            const found = kind === 'connected' ? connectedIds(this.drawing, this.selection, ok) : crossingIds(this.drawing, this.selection, ok);
+            const add = this.expandUnits([...found]).filter((id) => !this.selection.has(id));
+            if (add.length === 0) continue;
+            this.selection = new Set([...this.selection, ...add]);
+            if (nodes) this.editNodes();
+            this.tab = { orig: t.orig, sig: this.selectionSig(), next: kind === 'connected' ? 'crossing' : 'connected' };
+            this.message((kind === 'connected' ? 'Connected: ' : 'Crossing: ') + add.length + ' added, ' + this.selection.size + ' selected');
+            this.changed();
+            return;
         }
-        const seen = new Set<Id>([start]);
-        const queue: Id[] = [start];
-        while (queue.length) {
-            const cur = ends.get(queue.shift() ?? -1);
-            if (!cur) continue;
-            for (const [other, oe] of ends) {
-                if (seen.has(other)) continue;
-                const touch = oe.ids.some((pid, i) => cur.ids.includes(pid)
-                    || cur.pts.some((q) => dist(q, oe.pts[i] ?? q) <= CONNECT_EQ));
-                if (touch) {
-                    seen.add(other);
-                    queue.push(other);
-                }
-            }
+        const back = t.orig.filter(ok), same = back.length === this.selection.size;
+        this.selection = new Set(back);
+        if (nodes) this.editNodes();
+        this.tab = null;
+        this.message(same ? 'Nothing is connected to the selection or crosses it' : 'Back to the first selection: ' + back.length + ' selected');
+        this.changed();
+    }
+
+    // ---- locked objects (Phase 16) ----
+
+    // A locked object at a point (only the object is locked, not its layer).
+    private lockedAt(world: Pt): Id | null {
+        return this.entityAt(world, false, (id) => this.drawing.entity(id)?.locked === true && this.layerOf(id)?.locked === false
+            && (this.editGroup === null || this.editMembers().has(id)));
+    }
+
+    setLocked(ids: readonly Id[], on: boolean): boolean {
+        const list = ids.filter((id) => this.drawing.entity(id)?.locked === !on);
+        if (list.length === 0) {
+            this.message(on ? 'Select the objects to lock' : 'No locked objects', on ? 'error' : 'info');
+            return false;
         }
-        return [...seen];
+        const name = selectionName(this.drawing, list);
+        if (!this.runChange(on ? 'Lock' : 'Unlock', (tx) => { for (const id of list) tx.updateEntity(id, { locked: on }); })) return false;
+        if (on) this.pruneSelection(); else this.setSelection(list);
+        this.message(name + (on ? ' locked. A double-click unlocks' : ' unlocked'));
+        this.changed();
+        return true;
     }
 
     // ---- context menu (right click with no tool) ----
@@ -1386,7 +1429,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (n > 0) {
             out.push(...this.constraintContextItems());
             out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
-                item('Zoom to selection', 'zs'), item('Deselect all', 'tn'));
+                item('Lock', 'lock'), item('Zoom to selection', 'zs'), item('Deselect all', 'tn'));
         }
         out.push(item('Paste', 'ps', this.clipboard !== null));
         return out;
@@ -2800,12 +2843,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('ta', 'Select all', () => { this.selectAll(); });
         add('tn', 'Deselect all', () => { this.selection.clear(); });
         add('ti', 'Invert selection', () => { this.invertSelection(); });
-        add('tc', 'Select contour', () => {
+        add('tc', 'Select connected', () => {
             if (this.selection.size === 0) {
                 // Click one entity: it and everything connected to it.
-                this.startTool(new PickTool(this, 'tc', 'Select contour', {
+                this.startTool(new PickTool(this, 'tc', 'Select connected', {
                     repeat: false,
-                    step: (k) => (k.length ? null : { prompt: 'Select an entity of the contour', wants: ['any'] }),
+                    step: (k) => (k.length ? null : { prompt: 'Select an object', wants: ['any'] }),
                     done: (k) => {
                         const p = k[0];
                         if (!p) return false;
@@ -2815,10 +2858,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 }), 'select');
                 return;
             }
-            const all = new Set<Id>();
-            for (const id of this.selection) for (const c of this.connectedTo(id)) all.add(c);
-            if (all.size === 0) this.message('Nothing selected', 'error');
-            this.selection = all;
+            this.setSelection(connectedIds(this.drawing, this.selection, (id) => this.isSelectable(id)));
+        });
+        add('lock', 'Lock', () => { this.setLocked([...this.selection], true); }, () => this.selection.size > 0);
+        add('unlockall', 'Unlock all objects', () => {
+            this.setLocked([...this.drawing.entities()].filter((e) => e.locked).map((e) => e.id), false);
         });
         add('tr', 'Select rectangular area', () => {
             this.startTool(new TwoCornerTool(this, 'tr', 'Select rectangular area', (a, b) => {

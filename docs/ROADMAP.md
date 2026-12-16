@@ -680,6 +680,21 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       cause, not certain. To do: the open end near the cursor is clearly marked and
       snapped to before the grid, also when the line is drawn thick
 
+### Menus, shortcut letters, slot, parts (owner 2026-12-16)
+
+- [ ] The right-click menu looks as the key panel does (the owner likes it): the letters in
+      front in yellow, dark blue panel, title row. A letter runs its item
+- [ ] A click or press anywhere else closes the right-click menu and the key panel
+- [ ] The category symbols of the tools pane show their shortcut letters too (now only the
+      tools below them do)
+- [ ] Slot tool, as in Alibre: straight slot, circular slot (center, start, end) and
+      circular slot (three points). The result is fully constrained as a slot: tangent
+      joints and equal ends, so only its size and place are free
+- [ ] Bug: a part made from a selection with a fixed line does not move as one, the fixed
+      line stays behind. Constraints among the selected objects go into the part and move
+      with it. Constraints to anything outside the selection (also to the origin and the
+      axes) are dropped, and the message tells how many
+
 ## Phase 17 - Several files in tabs (owner 2026-12-15, after Phase 16)
 
 - [ ] Several .p2d files open in one window, each in its own tab with its own undo, view,
@@ -687,6 +702,17 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 - [ ] Copy and paste between tabs, with constraints, parameters and layers as now between two
       windows
 - [ ] Open and New make a new tab; closing a tab or the program asks about unsaved changes
+
+## Phase 18 - Parts and groups (owner 2026-12-16, to be planned with the owner)
+
+- [ ] Parts live outside the drawing: creating a part always needs a library file that holds
+      it. Now a part is kept inside the drawing and the library is optional
+- [ ] Groups live only inside the drawing, and can be used as parts are: similar behaviour
+      and options
+- Open questions for the owner: what a drawing shows when the library file is missing or
+  changed (a copy in the drawing, or a warning); what happens to parts inside older
+  drawings; whether copies of a group follow each other when one is edited; and if groups
+  get exposed parameters as parts have
 
 ---
 

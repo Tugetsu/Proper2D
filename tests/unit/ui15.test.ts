@@ -339,13 +339,13 @@ describe('click selects, double-click edits', () => {
         expect(ed.nodesOn).toBe(false);
     });
 
-    it('a polyline shows its own vertices, not the objects connected to it; Esc goes back to the box', () => {
+    it('a polyline shows its vertices and those of the objects connected to it (Phase 16); Esc goes back to the box', () => {
         ed.setSnapMode('free');
         const pl = ed.drawing.transact('p', (tx) => tx.addEntity({ type: 'polyline', v: [tx.addPoint(0, 0), tx.addPoint(30, 0), tx.addPoint(30, 20)],
             segs: [{ k: 'line' }, { k: 'line' }], closed: false }));
-        line(30, 20, 60, 20);
+        const l = line(30, 20, 60, 20);
         dbl(15, 0);
-        expect([...ed.selection]).toEqual([pl]);
+        expect(new Set(ed.selection)).toEqual(new Set([pl, l]));
         drag({ x: 30, y: 0 }, { x: 35, y: -5 });
         const e = ed.drawing.entity(pl);
         near(P(ed.drawing, e?.type === 'polyline' ? e.v[1] ?? 0 : 0), 35, -5);

@@ -8,6 +8,7 @@ import type { Drawing, TransactOptions, Tx } from '../core/drawing';
 import { evalParams, type ParamEval } from '../core/params';
 import { FRAME_FIT_EQ, FRAME_ROT_EQ, SOLVE_WRITE_EQ } from '../core/tolerance';
 import { entityPointIds, type Entity, type Id, type Param, type Pt } from '../core/types';
+import { entityName } from '../core/names';
 import { fixedPoints, type Analysis, type Solver } from '../solver/system';
 
 export type EntityState = 'free' | 'full' | 'conflict' | 'redundant';
@@ -227,6 +228,7 @@ export class SolveState {
     // The drawing's commit hook.
     hook(tx: Tx, opts: TransactOptions, now: number): void {
         const d = tx.drawing;
+        keepLocked(tx);
         followFrames(tx);
         let autoIds = opts.auto ? autoConstrain(tx, tx.addedEntities(), this.auto) : [];
         if (opts.soft) autoIds = tx.addedConstraints();
@@ -319,6 +321,17 @@ export class SolveState {
 }
 
 const EMPTY: ReadonlySet<Id> = new Set();
+
+// A change that would move a locked object is refused (Phase 16).
+function keepLocked(tx: Tx): void {
+    const moved = new Set(tx.movedPoints());
+    if (moved.size === 0) return;
+    for (const e of tx.drawing.entities()) {
+        if (e.locked && entityPointIds(e).some((p) => moved.has(p))) {
+            throw new SolveRejected(entityName(tx.drawing, e.id) + ' is locked: double-click it to unlock it', []);
+        }
+    }
+}
 
 const normRot = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 

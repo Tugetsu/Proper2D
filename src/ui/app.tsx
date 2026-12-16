@@ -168,6 +168,11 @@ export function App({ ed, actions, solver }: Props) {
             // first box and Tab moves into it; letters still build commands.
             const boxes = document.querySelectorAll<HTMLInputElement>('input[data-draw-input]');
             const first = boxes[0];
+            if (e.key === 'Tab' && !first && !ctrl && !e.altKey) { // Phase 16: Tab expands the selection
+                e.preventDefault();
+                ed.expandSelection();
+                return;
+            }
             const numeric = e.key === 'Tab' || /^[0-9.+\-(]$/.test(e.key);
             if (first && numeric && !ctrl && !e.altKey && ed.keyPath === null) {
                 e.preventDefault();

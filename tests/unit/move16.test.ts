@@ -128,7 +128,7 @@ for (const [way, run] of Object.entries(WAYS)) {
                 const e = d.entity(id) as LineEnt, p = pt(e.p1), q = pt(e.p2);
                 return { p, q, len: len(p, q) };
             };
-            const b59 = L(59), b60 = L(60), b58 = L(58);
+            const b59 = L(59), b60 = L(60);
             ed.view.cx = (b59.p.x + b59.q.x) / 2;
             ed.view.cy = (b59.p.y + b59.q.y) / 2;
             ed.view.scale = 1;

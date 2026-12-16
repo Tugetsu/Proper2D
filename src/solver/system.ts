@@ -128,6 +128,14 @@ export function fixedPoints(d: Drawing): Set<Id> {
             if (e) for (const p of entityPointIds(e)) out.add(p);
         }
     }
+    for (const p of lockedPoints(d)) out.add(p);
+    return out;
+}
+
+// Points of locked objects (Phase 16): a locked object stays where it is.
+export function lockedPoints(d: Drawing): Set<Id> {
+    const out = new Set<Id>();
+    for (const e of d.entities()) if (e.locked) for (const p of entityPointIds(e)) out.add(p);
     return out;
 }
 
@@ -136,7 +144,7 @@ export function fixedPoints(d: Drawing): Set<Id> {
 // Inner constraints of closed groups are not part of it (see innerComponents); each closed
 // group is one component piece, held rigid.
 export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: ClosedInfo = closedInfo(d)): Component[] {
-    const fixed = fixedPoints(d);
+    const fixed = fixedPoints(d), locked = lockedPoints(d);
     for (const p of pins) fixed.add(p);
     const uf = new UnionFind();
     const E = (id: Id): string => 'e' + id;
@@ -182,7 +190,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: Clo
         for (const p of entityPointIds(e)) {
             if (fixed.has(p)) {
                 if (!comp.fixedPoints.includes(p)) comp.fixedPoints.push(p);
-                comp.active = true;
+                if (!locked.has(p)) comp.active = true;
             } else if (!comp.points.includes(p)) {
                 comp.points.push(p);
             }
@@ -203,6 +211,8 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: Clo
         }
         for (const x of constraintEntityRefs(c)) if (isAxis(x)) useAxis(d, comp, x);
     }
+    // A locked object alone needs no solving; one that holds a free object does.
+    for (const comp of byRoot.values()) if (comp.points.length && comp.fixedPoints.some((p) => locked.has(p))) comp.active = true;
     for (const b of bodies.values()) {
         const comp = get(E(b.elements[0] ?? never()));
         (comp.rigid ??= []).push(b);
@@ -252,6 +262,7 @@ export function freeDof(d: Drawing, comp: Component): number {
     let n = 2 * comp.points.length;
     for (const id of comp.entities) {
         const e = d.geo(id);
+        if (e?.locked) continue;
         if (e?.type === 'circle' || e?.type === 'ellipse') n += 1; // Radius / ratio
         else if (e?.type === 'arc') n -= 1;
         else if (e?.type === 'ellipseArc') n -= 1; // Ratio, minus both ends on the ellipse
@@ -593,6 +604,7 @@ export interface BuildOptions {
     drag?: readonly DragTarget[];
     fixEntity?: Id; // Per-entity DOF test: fix this entity's points (and radius)
     hold?: Hold;
+    check?: boolean; // One constraint solved alone, to see if it holds (frozenBroken)
 }
 
 // A move keeps shapes (owner 2026-12-15, Phase 16): circles, arcs and ellipses keep their
@@ -601,6 +613,15 @@ export interface Hold {
     move: ReadonlySet<Id>;
     stay?: ReadonlySet<Id>;
 }
+
+// A constraint on locked circles or ellipses only: nothing to solve, it is checked instead.
+function lockedWhole(d: Drawing, c: Readonly<Constraint>, fixed: ReadonlySet<Id>): boolean {
+    const ents = constraintEntityRefs(c);
+    return ents.some((e) => hasSize(d.geo(e))) && ents.every((e) => isAxis(e) || d.geo(e)?.locked === true)
+        && constraintPointRefs(c).every((p) => fixed.has(p));
+}
+
+const hasSize = (e: Readonly<Entity> | undefined): boolean => e?.type === 'circle' || (e !== undefined && isEll(e));
 
 // A constraint among points that move together holds by itself (left out of the solve: the
 // solver does not follow a pull well with many redundant equations).
@@ -717,9 +738,18 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
     const all = d.constraints();
     for (const cid of comp.constraints) {
         const c = d.constraint(cid);
-        if (c && !(opts.hold && movesWhole(d, c, opts.hold.move))) prims.push(...constraintPrims(d, c, values, all));
+        if (c && !(opts.hold && movesWhole(d, c, opts.hold.move)) && (opts.check || !lockedWhole(d, c, fixed))) prims.push(...constraintPrims(d, c, values, all));
     }
     for (const b of comp.rigid ?? []) if (!opts.hold || !b.points.every((p) => opts.hold?.move.has(p))) prims.push(...rigidPrims(d, b));
+    if (!opts.check && !opts.hold) {
+        const held = new Set(all.flatMap((c) => (c.type === 'fixent' && !c.disabled ? [c.e] : [])));
+        for (const id of comp.entities) { // A locked circle or ellipse keeps its size
+            const e = d.geo(id);
+            if (!e?.locked || held.has(id)) continue;
+            if (e.type === 'circle') prims.push({ id: 'lk' + id, type: 'circle_radius', c_id: EID(id), radius: e.r });
+            else if (isEll(e)) prims.push(radminFix('lk' + id, d, e));
+        }
+    }
     if (testEnt?.type === 'circle') prims.push({ id: 'tr', type: 'circle_radius', c_id: EID(testEnt.id), radius: testEnt.r });
     if (testEnt && (testEnt.type === 'ellipse' || testEnt.type === 'ellipseArc')) prims.push(radminFix('tr', d, testEnt));
     if (opts.hold) prims.push(...holdPrims(d, comp, opts.hold));
@@ -981,7 +1011,7 @@ export class Solver {
             for (const id of ents) {
                 const e = d.geo(id);
                 if (!e) continue;
-                if (e.type === 'circle') circle = true;
+                if (e.type === 'circle' && !e.locked) circle = true;
                 for (const p of entityPointIds(e)) pts.add(p);
             }
             if (circle || pts.size === 0 || ![...pts].every((p) => fixed.has(p))) continue;
@@ -991,7 +1021,7 @@ export class Solver {
             if (free.length === 0) continue;
             let r: Pass;
             try {
-                r = runOnce(this.gcs, buildPrims(d, mini, values));
+                r = runOnce(this.gcs, buildPrims(d, mini, values, { check: true }));
             } catch {
                 out.push(cid);
                 continue;
@@ -1000,6 +1030,9 @@ export class Solver {
             const moved = [...ex.points].some(([id, q]) => {
                 const p0 = d.point(id);
                 return !p0 || Math.hypot(q.x - p0.x, q.y - p0.y) > FROZEN_EQ;
+            }) || [...ex.radii].some(([id, v]) => {
+                const e = d.geo(id);
+                return e?.type === 'circle' && e.locked && Math.abs(e.r - v) > FROZEN_EQ;
             });
             if (moved || !OK_STATUS(r.status)) out.push(cid);
         }

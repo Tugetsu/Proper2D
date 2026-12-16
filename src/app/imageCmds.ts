@@ -112,7 +112,6 @@ export class ImageCommands {
         add('imagescale', 'Scale image by two points', () => { this.scaleByTwoPoints(); });
         add('imagetrace', 'Trace image', () => { later(this.trace()); });
         add('imagetracing', 'Set up manual tracing', () => { this.setUpTracing(); });
-        add('imageunlock', 'Unlock images', () => { this.unlockImages(); });
     }
 
     private selectedImages(): Readonly<ImageEnt>[] {
@@ -229,20 +228,7 @@ export class ImageCommands {
         })) {
             this.ed.setSelection([]);
             this.ed.message(imgs.length + ' image(s) locked at ' + TRACING_OPACITY * 100
-                + '% opacity for tracing; Image > Unlock images unlocks them');
-        }
-    }
-
-    unlockImages(): void {
-        const ids = [...this.ed.drawing.entities()].filter((e) => e.type === 'image' && e.locked).map((e) => e.id);
-        if (!ids.length) {
-            this.ed.message('No locked images');
-            this.ed.changed();
-            return;
-        }
-        if (this.ed.runChange('Unlock images', (tx) => { for (const id of ids) tx.updateEntity(id, { locked: false }); })) {
-            this.ed.setSelection(ids);
-            this.ed.message(ids.length + ' image(s) unlocked');
+                + '% opacity for tracing; a double-click opens its properties');
         }
     }
 

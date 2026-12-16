@@ -510,6 +510,17 @@ export class Drawing {
         return [...this.active.keys()].filter((k) => k.startsWith('constraint:')).map((k) => Number(k.slice(11)));
     }
 
+    // Points moved by the running transaction (new ones not included).
+    movedPoints(): Id[] {
+        const out: Id[] = [];
+        for (const [k, c] of this.active ?? []) {
+            if (!k.startsWith('point:') || c.before.kind !== 'point' || !c.before.v) continue;
+            const p = this.pts.get(c.before.v.id);
+            if (p && (p.x !== c.before.v.x || p.y !== c.before.v.y)) out.push(p.id);
+        }
+        return out;
+    }
+
     // Where a point was before the running transaction (undefined: it is new).
     pointBefore(id: Id): Readonly<Pt> | undefined {
         const c = this.active?.get('point:' + id);
@@ -727,6 +738,7 @@ export class Tx {
     addedConstraints(): Id[] { return this.d.addedConstraints(); }
     changedConstraints(): Id[] { return this.d.changedConstraints(); }
     pointBefore(id: Id): Readonly<Pt> | undefined { return this.d.pointBefore(id); }
+    movedPoints(): Id[] { return this.d.movedPoints(); }
 
     addPoint(x: number, y: number): Id {
         const id = this.d.allocId();

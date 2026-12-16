@@ -105,7 +105,6 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'S', label: 'Scale by two points', cmd: 'imagescale' },
             { key: 'T', label: 'Trace image', cmd: 'imagetrace' },
             { key: 'M', label: 'Set up manual tracing', cmd: 'imagetracing' },
-            { key: 'U', label: 'Unlock images', cmd: 'imageunlock' },
         ] },
     ] },
     { key: 'M', label: 'Modify', items: [
@@ -178,6 +177,10 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'B', label: 'Send to back', cmd: 'mb' },
         ] },
         { key: 'Y', label: 'Property painter', cmd: 'pi' },
+        { key: 'L', label: 'Lock', items: [
+            { key: 'L', label: 'Lock', cmd: 'lock' },
+            { key: 'U', label: 'Unlock all objects', cmd: 'unlockall' },
+        ] },
         { key: 'U', label: 'Clean up', items: [
             { key: 'D', label: 'Detect duplicates', cmd: 'md' },
             { key: 'Z', label: 'Detect zero-length', cmd: 'mz' },
@@ -229,7 +232,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'I', label: 'Invert', cmd: 'ti' },
         { key: 'R', label: 'Rectangular area', cmd: 'tr' },
         { key: 'P', label: 'Polygon', cmd: 'tp' },
-        { key: 'C', label: 'Contour', cmd: 'tc' },
+        { key: 'C', label: 'Connected', cmd: 'tc' },
         { key: 'X', label: 'Intersected', cmd: 'tx' },
         { key: 'L', label: 'By layer', cmd: 'tl' },
         { key: 'F', label: 'By color', cmd: 'tf' },
