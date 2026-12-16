@@ -179,9 +179,9 @@ describe('.p2d version 4', () => {
                 frozen: false, locked: true }] }] });
         });
         const text = writeP2d(ed.drawing);
-        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 6,/);
+        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 7,/);
         expect(text).toContain('"layerStates": [{"name": "Cut only"');
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v6.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v7.schema.json', 'utf8')) as object;
         expect(new Ajv2020({ allErrors: true }).compile(schema)(JSON.parse(text))).toBe(true);
         const d2 = parseP2d(text);
         expect(writeP2d(d2)).toBe(text);

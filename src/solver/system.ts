@@ -14,7 +14,7 @@ import { curveDeriv } from '../core/curve';
 import { domain, nurbsAt, type Nurbs } from '../core/nurbs';
 import { evalExpr, type ParamValues } from '../core/expr';
 import { FRAME_ROT_EQ, MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
-import { entityPointIds, type EllipseArcEnt, type EllipseEnt, type Entity, type Id, type Pt } from '../core/types';
+import { entityPointIds, isAxis, isReserved, RESERVED_POINTS, type EllipseArcEnt, type EllipseEnt, type Entity, type Id, type Pt } from '../core/types';
 
 const DEG = Math.PI / 180;
 
@@ -28,6 +28,7 @@ export interface Component {
     fixedPoints: Id[]; // Fixed points used by the component
     constraints: Id[]; // Constraints solved in this component (fix/fixent included)
     active: boolean; // Has constraints or fixed points: sent to the solver
+    axes?: Id[]; // Axes its constraints use (Phase 16): constant lines
     rigid?: RigidBody[]; // Closed groups in this component (Phase 13)
 }
 
@@ -118,7 +119,7 @@ function loopAreas(d: Drawing, comp: Component): Constraint[] {
 
 // Points kept constant: fix constraints and all points of fixed entities.
 export function fixedPoints(d: Drawing): Set<Id> {
-    const out = new Set<Id>();
+    const out = new Set<Id>(RESERVED_POINTS.keys()); // The origin and the axes
     for (const c of d.constraints()) {
         if (c.disabled) continue;
         if (c.type === 'fix') out.add(c.p);
@@ -159,7 +160,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: Clo
         if (!solvable(c)) continue;
         const node = 'c' + c.id;
         uf.find(node);
-        for (const e of constraintEntityRefs(c)) for (const x of elementIds(d, e)) uf.union(node, E(x));
+        for (const e of constraintEntityRefs(c)) if (!isAxis(e)) for (const x of elementIds(d, e)) uf.union(node, E(x));
         for (const p of constraintPointRefs(c)) if (!fixed.has(p)) uf.union(node, 'p' + p);
     }
     const byRoot = new Map<string, Component>();
@@ -200,6 +201,7 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: Clo
                 comp.points.push(p);
             }
         }
+        for (const x of constraintEntityRefs(c)) if (isAxis(x)) useAxis(d, comp, x);
     }
     for (const b of bodies.values()) {
         const comp = get(E(b.elements[0] ?? never()));
@@ -207,6 +209,14 @@ export function partition(d: Drawing, pins: ReadonlySet<Id> = NO_PINS, info: Clo
         comp.active = true;
     }
     return [...byRoot.values()];
+}
+
+// An axis in a component: a line through two fixed points.
+function useAxis(d: Drawing, comp: Component, id: Id): void {
+    const axes = comp.axes ??= [];
+    if (axes.includes(id)) return;
+    axes.push(id);
+    for (const p of entityPointIds(d.geo(id) ?? never())) if (!comp.fixedPoints.includes(p)) comp.fixedPoints.push(p);
 }
 
 // The inner part of each closed group: its member geometry and inner constraints, solved
@@ -300,6 +310,35 @@ function smoothPrims(id: string, a: Readonly<Entity>, b: Readonly<Entity>, v: Id
     return [];
 }
 
+const isEll = (e: Readonly<Entity>): e is Readonly<EllipseEnt | EllipseArcEnt> => e.type === 'ellipse' || e.type === 'ellipseArc';
+
+// Line l halves the angle between l1 and l2: the same (free) angle from l1 to l and from l
+// to l2, and l starts on both lines, at their corner. Lines have no direction here: l2 is
+// taken the way round that fits the present position.
+function bisectorPrims(d: Drawing, c: Readonly<Constraint & { type: 'bis' }>, id: string): SketchPrimitive[] {
+    const l = ent(d, c.l), a = ent(d, c.l1), b = ent(d, c.l2);
+    if (l.type !== 'line' || a.type !== 'line' || b.type !== 'line') return [];
+    const dir = (e: typeof l): number => {
+        const p = P(d, e.p1), q = P(d, e.p2);
+        return Math.atan2(q.y - p.y, q.x - p.x);
+    };
+    const wrap = (x: number): number => Math.atan2(Math.sin(x), Math.cos(x));
+    const t = wrap(dir(l) - dir(a));
+    const flip = Math.abs(wrap(dir(b) - dir(l) - t)) > Math.PI / 2;
+    const [b1, b2] = flip ? [b.p2, b.p1] : [b.p1, b.p2];
+    const ang = FREE + 't' + c.id;
+    const out: SketchPrimitive[] = [
+        { id: ang, type: 'param', value: t } as unknown as SketchPrimitive,
+        { id, type: 'l2l_angle_pppp', l1p1_id: PID(a.p1), l1p2_id: PID(a.p2), l2p1_id: PID(l.p1), l2p2_id: PID(l.p2), angle: ang },
+        { id: id + 'b', type: 'l2l_angle_pppp', l1p1_id: PID(l.p1), l1p2_id: PID(l.p2), l2p1_id: PID(b1), l2p2_id: PID(b2), angle: ang },
+    ];
+    [a, b].forEach((e, i) => {
+        if (entityPointIds(e).includes(l.p1)) return;
+        out.push({ id: id + 'p' + i, type: 'point_on_line_pl', p_id: PID(l.p1), l_id: EID(e.id) });
+    });
+    return out;
+}
+
 // Free solver parameter (name prefix): pushed unfixed before the primitives (runOnce).
 const FREE = 'free:';
 
@@ -366,6 +405,19 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (a.type === 'arc' && b.type === 'arc') return [{ id, type: 'equal_radius_aa', a1_id: EID(a.id), a2_id: EID(b.id) }];
             if (a.type === 'circle' && b.type === 'arc') return [{ id, type: 'equal_radius_ca', c1_id: EID(a.id), a2_id: EID(b.id) }];
             if (a.type === 'arc' && b.type === 'circle') return [{ id, type: 'equal_radius_ca', c1_id: EID(b.id), a2_id: EID(a.id) }];
+            if (isEll(a) && isEll(b)) {
+                // Both radii. The major one follows from mirrored centers and axis ends (Symmetric).
+                const out: SketchPrimitive[] = [{ id, type: 'equal', param1: { o_id: EID(a.id), prop: 'radmin' },
+                    param2: { o_id: EID(b.id), prop: 'radmin' } }];
+                const mirrored = (p: Id, q: Id): boolean => all.some((o) => o.type === 'sym' && !o.disabled
+                    && ((o.a === p && o.b === q) || (o.a === q && o.b === p)));
+                if (!(mirrored(a.c, b.c) && mirrored(a.m, b.m))) {
+                    out.push({ id: FREE + 'a' + c.id, type: 'param', value: ellShape(d, a).a } as unknown as SketchPrimitive,
+                        { id: id + 'a', type: 'p2p_distance', p1_id: PID(a.c), p2_id: PID(a.m), distance: FREE + 'a' + c.id },
+                        { id: id + 'b', type: 'p2p_distance', p1_id: PID(b.c), p2_id: PID(b.m), distance: FREE + 'a' + c.id });
+                }
+                return out;
+            }
             break;
         }
         case 'tan': {
@@ -431,6 +483,7 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
         }
         case 'sym': return [{ id, type: 'p2p_symmetric_ppl', p1_id: PID(c.a), p2_id: PID(c.b), l_id: EID(c.l) }];
         case 'symp': return [{ id, type: 'p2p_symmetric_ppp', p1_id: PID(c.a), p2_id: PID(c.b), p_id: PID(c.p) }];
+        case 'bis': return bisectorPrims(d, c, id);
         case 'fix': return [];
         case 'fixent': {
             const e = ent(d, c.e);
@@ -524,7 +577,7 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
         if (!p) throw new SolveError('Point ' + pid + ' missing', []);
         prims.push({ id: PID(pid), type: 'point', x: p.x, y: p.y, fixed: fixed.has(pid) });
     }
-    for (const id of comp.entities) {
+    for (const id of [...comp.axes ?? [], ...comp.entities]) {
         const e = ent(d, id);
         if (e.type === 'line') {
             prims.push({ id: EID(id), type: 'line', p1_id: PID(e.p1), p2_id: PID(e.p2) });
@@ -836,7 +889,10 @@ export class Solver {
                 for (const p of entityPointIds(e)) pts.add(p);
             }
             if (circle || pts.size === 0 || ![...pts].every((p) => fixed.has(p))) continue;
-            const mini: Component = { entities: ents, points: [...pts], fixedPoints: [], constraints: [cid], active: true };
+            const free = [...pts].filter((p) => !isReserved(p));
+            const mini: Component = { entities: ents.filter((e) => !isAxis(e)), points: free,
+                fixedPoints: [...pts].filter(isReserved), axes: ents.filter(isAxis), constraints: [cid], active: true };
+            if (free.length === 0) continue;
             let r: Pass;
             try {
                 r = runOnce(this.gcs, buildPrims(d, mini, values));

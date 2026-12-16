@@ -11,7 +11,9 @@ export const P2D_FORMAT = 'proper2d';
 // Version 2 (Phase 8): part definitions and part instances (partRef).
 // Version 3 (Phase 10): bitmaps (images table and image entities).
 // Version 6 (Phase 15): partRef "distort" (optional).
-export const P2D_VERSION = 6;
+// Version 7 (Phase 16): constraints on the axes and the origin (reserved ids -1 .. -5), bisector,
+// equal ellipses, nextId, layer "snap" and settings "axes" (all optional).
+export const P2D_VERSION = 7;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -42,6 +44,7 @@ function layerRec(l: Readonly<Layer>): Val {
     return {
         id: l.id, name: l.name, parent: l.parent, color: l.color, linetype: l.linetype, lineweight: l.lineweight,
         visible: l.visible, frozen: l.frozen, locked: l.locked, export: l.export, construction: l.construction,
+        ...(l.snap === false ? { snap: false } : {}),
     };
 }
 
@@ -171,9 +174,10 @@ export function writeP2d(d: Drawing, meta?: PartMeta): string {
         ...(meta ? [fmtString('part') + ': ' + fmtInline({ name: meta.name, description: meta.description,
             category: meta.category, tags: [...meta.tags], exposed: [...meta.exposed] })] : []),
         fmtString('settings') + ': ' + fmtInline({ precision: s.precision, anglePrecision: s.anglePrecision, unit: s.unit, grid: s.grid, currentLayer: s.currentLayer,
-            ltscale: s.ltscale, ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}),
+            ltscale: s.ltscale, ...(s.axes === false ? { axes: false } : {}), ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}),
             ...(s.layerStates.length ? { layerStates: s.layerStates.map((x) => ({ name: x.name, layers: x.layers.map((l) => ({
                 layer: l.layer, visible: l.visible, frozen: l.frozen, locked: l.locked })) })) } : {}) }),
+        ...(d.nextIdNeeded ? [fmtString('nextId') + ': ' + String(d.nextId)] : []),
         ...bodyBlocks({ layers: [...d.layers.values()], params: d.params, points: [...d.points.values()],
             entities: [...d.entities()], constraints: d.constraints(), groups: d.groups() }),
         parts.length ? fmtString('parts') + ': [\n' + parts.map(partBlock).join(',\n') + '\n]' : arrayBlock('parts', []),

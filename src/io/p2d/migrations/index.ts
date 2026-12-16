@@ -26,6 +26,9 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 5 -> 6 (Phase 15): part instances may have "distort" (changed proportions). Version 5
     // files have none, so the content stays as it is.
     5: (f) => ({ ...f }),
+    // 6 -> 7 (Phase 16): constraints on the axes and the origin, bisector, "nextId", layer
+    // "snap", settings "axes". All are optional, so the content stays as it is.
+    6: (f) => ({ ...f }),
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.

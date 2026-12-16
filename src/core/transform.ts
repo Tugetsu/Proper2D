@@ -132,7 +132,7 @@ export function classify(m: Readonly<Affine>): TransformKind {
 // ---- constraint policy ----
 
 // Constraints kept by any similarity transform (values of distance dimensions scale).
-const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'fix',
+const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'bis', 'fix',
     'fixent', 'ang', 'angx', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen']);
 // Constraints kept by any affine transform (an area scales by the determinant).
 const AFFINE_OK: ReadonlySet<string> = new Set(['angx', 'par', 'mid', 'symp', 'fix', 'fixent', 'area']);

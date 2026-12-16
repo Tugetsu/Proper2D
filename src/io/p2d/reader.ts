@@ -10,6 +10,7 @@ import {
 import type {
     Color, Entity, FontRef, Group, LayerState, ImageRec, Layer, Lineweight, Param, Part, PartContent, PolySeg, Pt, SolverPoint, SplineEnt,
 } from '../../core/types';
+import { isAxis, ORIGIN_PT } from '../../core/types';
 import { contentData } from '../../core/parts';
 import { checkNurbs } from '../../core/nurbs';
 import { migrate, type RawFile } from './migrations';
@@ -88,7 +89,7 @@ function lineweight(v: unknown, where: string): Lineweight {
 }
 
 const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', 'visible', 'frozen', 'locked', 'export',
-    'construction'];
+    'construction', 'snap'];
 const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'ltscale', 'construction', 'locked'];
 const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
@@ -174,6 +175,7 @@ function readLayer(o: Obj, where: string): Layer {
         linetype: linetype(str(o, 'linetype', where), where, false), lineweight: lw,
         visible: bool(o, 'visible', where), frozen: bool(o, 'frozen', where), locked: bool(o, 'locked', where),
         export: bool(o, 'export', where), construction: bool(o, 'construction', where),
+        ...('snap' in o && !bool(o, 'snap', where) ? { snap: false } : {}),
     };
 }
 
@@ -289,7 +291,13 @@ function readConstraint(o: Obj, where: string): Constraint {
     const extra = t === 'ang' ? ['sgn'] : [];
     onlyKeys(o, ['id', 'type', ...refs, ...extra, ...(dim ? ['expr', 'driving', 'label'] : []), 'disabled'], where);
     const c: Record<string, unknown> = { id: id(o, 'id', where), type: t };
-    for (const k of refs) c[k] = id(o, k, where);
+    // Points and lines may be the origin and the axes (reserved negative ids).
+    const points = CONSTRAINT_POINT_KEYS[t];
+    for (const k of refs) {
+        const v = o[k];
+        const reserved = points.includes(k) ? v === ORIGIN_PT : typeof v === 'number' && isAxis(v);
+        c[k] = reserved ? v : id(o, k, where);
+    }
     if (t === 'ang') {
         const sgn = o['sgn'];
         if (sgn !== 1 && sgn !== -1) fail(where, '"sgn" must be 1 or -1');
@@ -446,11 +454,11 @@ function readImage(o: Obj, where: string): ImageRec {
 }
 
 export function validate(f: RawFile): DrawingData {
-    onlyKeys(f, ['format', 'version', 'units', 'part', 'settings', ...BODY_KEYS, 'parts', 'images'], 'file');
+    onlyKeys(f, ['format', 'version', 'units', 'part', 'settings', 'nextId', ...BODY_KEYS, 'parts', 'images'], 'file');
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
-    onlyKeys(so, ['precision', 'anglePrecision', 'unit', 'grid', 'currentLayer', 'ltscale', 'fonts', 'layerStates'], 'settings');
+    onlyKeys(so, ['precision', 'anglePrecision', 'unit', 'grid', 'currentLayer', 'ltscale', 'axes', 'fonts', 'layerStates'], 'settings');
     const precision = num(so, 'precision', 'settings');
     if (!Number.isInteger(precision) || precision < 0 || precision > 9) fail('settings', '"precision" must be 0..9');
     const anglePrecision = num(so, 'anglePrecision', 'settings');
@@ -463,7 +471,8 @@ export function validate(f: RawFile): DrawingData {
     const layerStates = 'layerStates' in so
         ? arr(so, 'layerStates', 'settings').map((o, i) => readLayerState(o, `settings.layerStates[${i}]`)) : [];
     if (new Set(layerStates.map((x) => x.name)).size !== layerStates.length) fail('settings', 'duplicate layer state name');
-    const settings = { precision, anglePrecision, unit, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts, layerStates };
+    const settings = { precision, anglePrecision, unit, grid, currentLayer: id(so, 'currentLayer', 'settings'), ltscale, fonts, layerStates,
+        ...('axes' in so && !bool(so, 'axes', 'settings') ? { axes: false } : {}) };
 
     const body = readBody(f, '');
     const parts = arr(f, 'parts', 'file').map((o, i) => readPart(o, `parts[${i}]`));
@@ -474,7 +483,7 @@ export function validate(f: RawFile): DrawingData {
         if (seen.has(p.id)) fail('file', `duplicate id ${p.id}`);
         seen.add(p.id);
     }
-    const data = { settings, ...body, parts, images };
+    const data = { settings, ...body, parts, images, ...('nextId' in f ? { nextId: id(f, 'nextId', 'file') } : {}) };
     let d: Drawing;
     try {
         d = new Drawing(data); // Integrity check (references, layer 0, names, part cycles)

@@ -46,7 +46,7 @@ describe('phase 7 curve entities', () => {
         let ids: Id[] = [];
         d.transact('s', (tx) => { ids = sample(tx); });
         const text = writeP2d(d);
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v6.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v7.schema.json', 'utf8')) as object;
         const validate = new Ajv2020({ allErrors: true }).compile(schema);
         expect(validate(JSON.parse(text)), JSON.stringify(validate.errors)).toBe(true);
         const d2 = parseP2d(text);

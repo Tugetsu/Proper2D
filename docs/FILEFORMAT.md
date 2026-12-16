@@ -1,11 +1,11 @@
 # .p2d file format
 
-Version 6 (Phase 15: stretched part instances, angle from the X axis). Every format change
+Version 7 (Phase 16: constraints on the axes and the origin, bisector, next number). Every format change
 bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
-`src/io/p2d/p2d-v5.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
+`src/io/p2d/p2d-v7.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
 `tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts`, `tests/unit/area12.test.ts`,
 `tests/unit/units13.test.ts` and `tests/unit/closed13.test.ts`; the older schemas stay as
-`p2d-v1.schema.json` to `p2d-v4.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
+`p2d-v1.schema.json` to `p2d-v6.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -19,7 +19,7 @@ bumps the version and adds a migration (owner decision 2026-12-12). Machine-read
 The writer always produces the same text for the same drawing, so files diff well:
 
 - Top-level keys in this order: `format`, `version`, `units`, `part` (library part
-  files only), `settings`, `layers`, `params`, `points`, `entities`, `constraints`,
+  files only), `settings`, `nextId`, `layers`, `params`, `points`, `entities`, `constraints`,
   `groups`, `parts`, `images`.
 - Each top-level key starts a line. Arrays put one record per line; an empty array is
   written as `[]` on the key's line.
@@ -34,10 +34,11 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `5` |
+| `version` | integer | Format version, currently `7` |
 | `units` | `"mm"` | Unit of all stored lengths; always mm (the display unit is `settings.unit`) |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
+| `nextId` | integer | Only when needed: the first id never used in this drawing. Written when the newest records were deleted, so their numbers are not used again (version 7) |
 | `layers` | array | At least the layer named `"0"` |
 | `params` | array | Parameters `{name, expr}` in user order |
 | `points` | array | Solver points `{id, x, y}` shared by entities |
@@ -56,6 +57,8 @@ constraints, groups, parts and images in one file. The content of a part has its
 `{"precision": 3, "anglePrecision": 3, "unit": "mm", "grid": 0, "currentLayer": 1, "ltscale": 1}`
 
 - `ltscale`: drawing linetype scale > 0 (DXF `$LTSCALE`); missing means 1.
+- `axes` (optional, version 7): `false` when the X / Y axes and the origin are switched off in
+  this drawing; missing means on.
 - `fonts` (optional, Phase 7): font references `{name, kind, source, path}` loaded again
   on open; `kind` is `"outline"` or `"single"`, `source` `"file"` or `"system"`.
 - `layerStates` (optional, Phase 12; written only when not empty): saved layer states
@@ -74,8 +77,9 @@ constraints, groups, parts and images in one file. The content of a part has its
 ### layers
 
 Key order: `id, name, parent, color, linetype, lineweight, visible, frozen, locked,
-export, construction`.
+export, construction`, and `snap` when it is off.
 
+- `snap`: `false` when nothing snaps to the objects of the layer (version 7); missing means on.
 - `parent`: `null` for a top-level layer, else the id of its parent layer (Phase 12). No
   cycles. A sublayer is hidden, frozen, locked, not exported or construction when its
   parent is (inherited, not stored); color, linetype and lineweight are its own.
@@ -142,11 +146,12 @@ Key order: `id, type`, the point references, the entity references, then for `an
 | `horp`, `verp` | `a`, `b` | Two points level / plumb |
 | `par`, `perp` | `l1`, `l2` | Lines parallel / perpendicular |
 | `tan` | `e1`, `e2` | Tangent (line-circle/arc or circle/arc pairs) |
-| `eq` | `e1`, `e2` | Equal length (lines) or radius (circles, arcs) |
+| `eq` | `e1`, `e2` | Equal length (lines), radius (circles, arcs) or both radii (ellipses, version 7) |
 | `on` | `p`, `e` | Point on a line, circle or arc |
 | `mid` | `p`, `l` | Point at the middle of a line |
 | `sym` | `a`, `b`, `l` | Points symmetric about a line |
 | `symp` | `a`, `b`, `p` | Points symmetric about a point |
+| `bis` | `l`, `l1`, `l2` | Line `l` halves the angle of `l1` and `l2` and starts at their corner (version 7) |
 | `fix` | `p` | Point keeps its coordinates |
 | `fixent` | `e` | All points (and a circle's radius) of an entity fixed |
 | `dist` | `a`, `b` | Dimension: distance between two points |
@@ -158,6 +163,10 @@ Key order: `id, type`, the point references, the entity references, then for `an
 | `arclen` | `e` | Dimension: length of an arc or polyline arc segment (version 4) |
 | `angx` | `l` | Dimension: CCW angle of a line from the X axis in degrees (version 6) |
 | `ang` | `l1`, `l2`, `sgn` | Dimension: angle from `l1` to `l2` in degrees, CCW for `sgn` 1, CW for -1 |
+
+Constraints (and only they) can also refer to the axes and the origin of the drawing, which
+are not records (version 7): `-1` as a point is the origin, `-4` as a line the X axis and `-5`
+the Y axis.
 
 Dimension keys:
 
@@ -321,3 +330,6 @@ picked position.
 - Version 6 (2026-12-15, Phase 15): `distort` of `partRef` (`[shear, height factor]`, only
   when the instance is stretched or skewed) and the `angx` dimension. Migration 5 -> 6
   keeps the drawing as it is (neither could occur in version 5).
+- Version 7 (2026-12-16, Phase 16): constraints on the axes and the origin, `bis`, `eq` of
+  ellipses, `nextId`, layer `snap`, `settings.axes`. Migration 6 -> 7 keeps the drawing as it
+  is (none of these could occur in version 6).

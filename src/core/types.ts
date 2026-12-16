@@ -4,6 +4,16 @@ import type { Constraint } from './constraints';
 
 export type Id = number;
 
+// The X and Y axes and the origin of a drawing (Phase 16): not records, but constraints can
+// refer to them by these reserved ids. The axes are lines through the origin.
+export const ORIGIN_PT: Id = -1;
+export const AXIS_X_PT: Id = -2;
+export const AXIS_Y_PT: Id = -3;
+export const AXIS_X: Id = -4;
+export const AXIS_Y: Id = -5;
+export const isReserved = (id: Id): boolean => id < 0;
+export const isAxis = (id: Id): boolean => id === AXIS_X || id === AXIS_Y;
+
 export interface Pt {
     x: number;
     y: number;
@@ -201,6 +211,7 @@ export interface Layer {
     locked: boolean;
     export: boolean;
     construction: boolean;
+    snap?: boolean; // false: shown, but not snapped to (Phase 16); absent = true
 }
 
 // Group (SPEC 10): members are entity ids or group ids (nested groups). Each entity
@@ -262,6 +273,7 @@ export interface Settings {
     ltscale: number; // Drawing linetype scale (DXF $LTSCALE), > 0
     fonts: FontRef[]; // Fonts loaded from files or the system (bundled fonts are not listed)
     layerStates: LayerState[]; // Saved layer flags (SPEC 8, Phase 12)
+    axes?: boolean; // false: axes and origin not shown and not usable (Phase 16); absent = true
 }
 
 // Named layer state (SPEC 8): visibility, freeze and lock of each layer, restored together.
@@ -378,3 +390,20 @@ const BEZIER_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1];
 // Geometric elements: entities, with polylines replaced by their segment views.
 export type Element = PointEnt | LineEnt | ArcEnt | CircleEnt | EllipseEnt | EllipseArcEnt | SplineEnt | TextEnt | PartRefEnt
     | ImageEnt;
+
+const AXIS_LEN = 100; // mm: any length does, the lines are infinite
+
+export const RESERVED_POINTS: ReadonlyMap<Id, Readonly<SolverPoint>> = new Map([
+    [ORIGIN_PT, { id: ORIGIN_PT, x: 0, y: 0 }],
+    [AXIS_X_PT, { id: AXIS_X_PT, x: AXIS_LEN, y: 0 }],
+    [AXIS_Y_PT, { id: AXIS_Y_PT, x: 0, y: AXIS_LEN }],
+]);
+
+const axisLine = (id: Id, p2: Id): LineEnt => ({
+    id, type: 'line', p1: ORIGIN_PT, p2, layer: 0, color: 'bylayer', linetype: 'bylayer', lineweight: 'bylayer', ltscale: 1,
+    construction: true, locked: true,
+});
+
+export const RESERVED_ENTS: ReadonlyMap<Id, Readonly<LineEnt>> = new Map([
+    [AXIS_X, axisLine(AXIS_X, AXIS_X_PT)], [AXIS_Y, axisLine(AXIS_Y, AXIS_Y_PT)],
+]);

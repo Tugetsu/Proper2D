@@ -8,7 +8,7 @@ import {
 import {
     DEFAULT_ATTRS, entityPointIds, remapEntityPoints, segView, type Attrs, type Element, type Entity, type EntityType,
     type Group, type Id, type ImageEnt, type ImageRec, type Layer, type Param, type Part, type PartRefEnt, type PolylineEnt, type PolySeg, type Pt,
-    type Settings, type SolverPoint, type TextEnt,
+    RESERVED_ENTS, RESERVED_POINTS, type Settings, type SolverPoint, type TextEnt,
 } from './types';
 
 export const UNDO_LIMIT = 500;
@@ -90,6 +90,7 @@ export interface DrawingData {
     groups?: Group[];
     parts?: Part[];
     images?: ImageRec[];
+    nextId?: Id; // First id never used in this file (ids of deleted records are not used again)
 }
 
 export interface DrawingOptions {
@@ -162,7 +163,7 @@ export class Drawing {
                 for (const id of m.keys()) max = Math.max(max, id);
             }
             for (const id of this.segMap().keys()) max = Math.max(max, id);
-            this.nextIdValue = max + 1;
+            this.nextIdValue = Math.max(max + 1, data.nextId ?? 1);
             this.checkIntegrity();
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
@@ -179,15 +180,26 @@ export class Drawing {
     get settings(): Readonly<Settings> { return this.sets; }
     get nextId(): Id { return this.nextIdValue; }
 
+    // True when the next free id does not follow from the records (the newest ones were
+    // deleted): the file then stores it.
+    get nextIdNeeded(): boolean {
+        let max = 0;
+        for (const m of [this.pts, this.ents, this.lays, this.cons, this.grps, this.prts, this.segMap()]) {
+            for (const id of m.keys()) max = Math.max(max, id);
+        }
+        for (const m of this.usedImages()) max = Math.max(max, m.id);
+        return this.nextIdValue > max + 1;
+    }
+
     entity(id: Id): Readonly<Entity> | undefined { return this.ents.get(id); }
 
-    // Entity, or a polyline segment seen as a line or arc (what constraints refer to).
+    // Entity, a polyline segment seen as a line or arc, or an axis (what constraints refer to).
     geo(id: Id): Readonly<Entity> | undefined {
         const e = this.ents.get(id);
         if (e) return e;
         const s = this.segMap().get(id);
         const p = s ? this.ents.get(s.poly) : undefined;
-        return s && p?.type === 'polyline' ? segView(p, s.i) : undefined;
+        return s && p?.type === 'polyline' ? segView(p, s.i) : RESERVED_ENTS.get(id);
     }
 
     // Polyline and index of a segment id.
@@ -241,7 +253,8 @@ export class Drawing {
         for (const e of this.ents.values()) if (e.type === 'image') used.add(e.image);
         return [...this.imgs.values()].filter((m) => used.has(m.id)).sort((a, b) => a.id - b.id);
     }
-    point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id); }
+    // A point record, or the origin or a point of an axis (reserved ids).
+    point(id: Id): Readonly<SolverPoint> | undefined { return this.pts.get(id) ?? RESERVED_POINTS.get(id); }
     layer(id: Id): Readonly<Layer> | undefined { return this.lays.get(id); }
     constraint(id: Id): Readonly<Constraint> | undefined { return this.cons.get(id); }
     group(id: Id): Readonly<Group> | undefined { return this.grps.get(id); }
