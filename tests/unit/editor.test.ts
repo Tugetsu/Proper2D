@@ -167,9 +167,9 @@ describe('draw tools via command line', () => {
 // Since Phase 14 the canvas letters drive the key tree (owner 2026-12-14); the codes are
 // typed in the command line.
 describe('keys typed on the canvas (key tree)', () => {
-    it('D L L starts the line tool; D C 2 with a digit works; other text goes to the command line', () => {
+    it('D L L starts the polyline; D C 2 with a digit works; other text goes to the command line', () => {
         for (const k of 'dll') expect(ed.typeOnCanvas(k)).toBeNull();
-        expect(ed.tool?.id).toBe('li');
+        expect(ed.tool?.id).toBe('py');
         ed.escape();
         for (const k of 'dc2') expect(ed.typeOnCanvas(k)).toBeNull();
         expect(ed.tool?.id).toBe('c2');
@@ -231,10 +231,10 @@ describe('snaps', () => {
 
     it('snap radius setting limits the auto snap distance', () => {
         cmd('li');
-        moveTo(6, 0); // 6 px from the end point (0,0) at 1 px/mm
+        moveTo(9, 0); // 9 px from the end point (0,0) at 1 px/mm
         expect(ed.snapped?.type).toBe('end');
         expect(ed.setSnapRadius(4)).toBe(true);
-        moveTo(6, 0);
+        moveTo(9, 0);
         expect(ed.snapped?.type).not.toBe('end');
         expect(ed.setSnapRadius(0)).toBe(false);
         expect(ed.snapRadiusPx).toBe(4);

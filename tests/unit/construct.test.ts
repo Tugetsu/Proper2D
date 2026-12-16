@@ -47,6 +47,7 @@ const line = (ax: number, ay: number, bx: number, by: number): void => {
 };
 const circ = (x: number, y: number, r: number): void => { ed.drawing.transact('c', (tx) => { addCircle(tx, { x, y }, r); }); };
 function seg(e: Readonly<Entity> | undefined): [Pt, Pt] {
+    if (e?.type === 'polyline') return [P(ed.drawing, e.v[0] ?? 0), P(ed.drawing, e.v[1] ?? 0)]; // Lines are drawn so since Phase 16
     if (e?.type !== 'line') throw new Error('not a line: ' + e?.type);
     return [P(ed.drawing, e.p1), P(ed.drawing, e.p2)];
 }

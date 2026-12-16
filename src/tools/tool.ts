@@ -16,6 +16,7 @@ export interface ToolHost {
     exitTool(): void;
     // Values typed in the value boxes for the point being given (tools/typed.ts).
     typed?(): Typed | null;
+    isSelectable?(id: Id): boolean;
     readonly selection: ReadonlySet<Id>;
     setSelection(ids: Iterable<Id>): void;
     evalExpr(src: string): number;
@@ -167,6 +168,9 @@ export abstract class Tool {
     applyDialog(): string | null { return 'Nothing to apply'; }
 
     removeItem(_id: Id): void { /* Default: no list */ }
+
+    // Points of what is being drawn that snap as open ends (where a polyline closes).
+    ownEnds(): Pt[] { return []; }
 
     // Entities the snap engine must ignore (e.g. pasted preview).
     excluded(): ReadonlySet<Id> { return EMPTY; }

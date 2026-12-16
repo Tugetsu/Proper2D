@@ -1,6 +1,7 @@
 // Document model: single source of truth. Every change goes through transact(), which
 // records the before/after state of each touched record for undo/redo.
 
+import type { Grown } from './autoconstrain';
 import {
     constraintEntityRefs, constraintPointRefs, constraintProblem, remapConstraintPoints, type Constraint,
     type NewConstraint,
@@ -75,6 +76,7 @@ export type CommitHook = (tx: Tx, label: string, opts: TransactOptions) => void;
 export interface TransactOptions {
     hook?: boolean; // false: skip the commit hook (interactive drag previews)
     auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
+    grown?: Grown[]; // With auto: what the polyline tool drew (filled while the change runs)
     enable?: readonly Id[]; // Constraints enabled by this change (they win like new ones)
     pin?: readonly Id[]; // Points the solver must not move in this commit (transformed selection)
     keepSizes?: boolean; // With pin: circles, arcs and ellipses connected to them keep their size

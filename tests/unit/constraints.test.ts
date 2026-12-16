@@ -546,7 +546,7 @@ describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key h
         ed.keyTreeKey('d');
         ed.keyTreeKey('l');
         ed.keyTreeKey('l');
-        expect(ed.tool?.id).toBe('li');
+        expect(ed.tool?.id).toBe('py');
         ed.escape();
     });
 
@@ -555,7 +555,7 @@ describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key h
         expect(ed.typeOnCanvas('5')).toBe('5');
         expect(ed.keyPath).toBeNull();
         cmd('pl');
-        expect(ed.tool?.id).toBe('li');
+        expect(ed.tool?.id).toBe('py');
         ed.escape();
         cmd('pc');
         expect(ed.tool?.id).toBe('ci');

@@ -2,6 +2,7 @@
 // shape since Phase 5, tools/poly.ts).
 
 import { angleTo, arcFrom3, circleFrom3, dist, mid, polar, type Shape } from '../core/geom';
+import type { TransactOptions } from '../core/drawing';
 import type { Id, Pt } from '../core/types';
 import { lineAngle } from '../core/entities';
 import { addArc, addCircle, addLine, addPointEntity } from './create';
@@ -11,9 +12,10 @@ import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHos
 const DEG = Math.PI / 180;
 
 // Run a drawing transaction; report errors. Returns true on success.
-export function commit(host: ToolHost, label: string, fn: (tx: Parameters<Parameters<ToolHost['drawing']['transact']>[1]>[0]) => void): boolean {
+export function commit(host: ToolHost, label: string, fn: (tx: Parameters<Parameters<ToolHost['drawing']['transact']>[1]>[0]) => void,
+    opts: TransactOptions = {}): boolean {
     try {
-        host.drawing.transact(label, fn, { auto: true });
+        host.drawing.transact(label, fn, { auto: true, ...opts });
         return true;
     } catch (e) {
         host.message(e instanceof Error ? e.message : String(e), 'error');

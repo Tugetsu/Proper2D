@@ -349,6 +349,44 @@ export function appendNode(tx: Tx, id: Id, p: Pt, atStart: boolean): Id {
     return nv;
 }
 
+// Continue an open polyline with a drawn path (Phase 16): pts[0] is its end (or its start:
+// then it is turned around first), bulges[i] the segment from pts[i] to the next point. A
+// path that comes back to the other end closes it, as `close` does with a line. Returns the
+// new vertices and segments in drawn order, and the segment before them.
+export function appendPath(tx: Tx, id: Id, pts: readonly Pt[], bulges: readonly number[], atStart: boolean, close: boolean):
+    { points: Id[]; segs: Id[]; before: Id } {
+    if (polyOf(tx, id).closed) throw new Error('A closed polyline has no ends');
+    if (atStart) reversePoly(tx, id);
+    const e = polyOf(tx, id), d = tx.drawing, first = P(d, e.v[0] ?? 0);
+    const points: Id[] = [], segs: NewSeg[] = [];
+    let from: Pt = P(d, e.v.at(-1) ?? 0), closed = false;
+    const seg = (to: Pt, bulge: number): void => {
+        const arc = bulge === 0 ? null : bulgeArc(from, to, bulge);
+        segs.push(arc ? { k: 'arc', c: tx.addPoint(arc.c.x, arc.c.y), ccw: arc.ccw } : { k: 'line' });
+        from = to;
+    };
+    for (let i = 1; i < pts.length; i++) {
+        const p = pts[i];
+        if (!p || dist(from, p) < MIN_LENGTH) continue;
+        if (i === pts.length - 1 && dist(p, first) < MIN_LENGTH) {
+            seg(first, bulges[i - 1] ?? 0);
+            closed = true;
+            break;
+        }
+        seg(p, bulges[i - 1] ?? 0);
+        points.push(tx.addPoint(p.x, p.y));
+    }
+    if (close && !closed) {
+        seg(first, 0);
+        closed = true;
+    }
+    if (segs.length === 0) throw new Error('The polyline gets no new segment');
+    const n = e.segs.length;
+    rebuild(tx, e, [...e.v, ...points], [...e.segs.map(keepSeg), ...segs], closed);
+    const now = polyOf(tx, id);
+    return { points, segs: now.segs.slice(n).map((g) => g.id), before: now.segs[n - 1]?.id ?? 0 };
+}
+
 // Delete node (OD). Its two segments become one line segment (a new segment).
 export function deleteNode(tx: Tx, id: Id, vertex: Id): void {
     const e = polyOf(tx, id);

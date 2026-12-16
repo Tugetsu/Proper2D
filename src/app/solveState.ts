@@ -230,7 +230,7 @@ export class SolveState {
         const d = tx.drawing;
         keepLocked(tx);
         followFrames(tx);
-        let autoIds = opts.auto ? autoConstrain(tx, tx.addedEntities(), this.auto) : [];
+        let autoIds = opts.auto ? autoConstrain(tx, tx.addedEntities(), this.auto, opts.grown) : [];
         if (opts.soft) autoIds = tx.addedConstraints();
         this.softDropped = 0;
         if (!this.solver) return;

@@ -27,6 +27,7 @@ import { drawingIndex } from '../core/spatial';
 import { imageSource } from './imageCache';
 
 export const COLORS = {
+    openEnd: '#ff9a3c',
     lock: '#ffd24a',
     lockBack: 'rgba(20, 20, 20, 0.85)',
     background: '#000000',
@@ -702,6 +703,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     // halos and wide lines.
     const vb = v.visibleBox(), mg = v.px(CULL_MARGIN_PX);
     const inView = drawingIndex(d, 'entities').query({ minX: vb.minX - mg, minY: vb.minY - mg, maxX: vb.maxX + mg, maxY: vb.maxY + mg });
+    ctx.lineCap = ctx.lineJoin = 'round'; // As the PNG and SVG exports (Phase 16)
     for (const id of inView) {
         const e = ed.previewEnt?.id === id ? ed.previewEnt : d.entity(id); // Text dialog: as it will be
         if (!e || !ed.isVisible(e.id)) continue;
@@ -805,6 +807,8 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         }
     }
     ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
     drawLocks(ctx, ed, inView);
     for (const pid of picked.points) {
         const p = d.point(pid);
@@ -871,6 +875,13 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.moveTo(z.x, z.y - 7);
         ctx.lineTo(z.x, z.y + 7);
         ctx.stroke();
+        ctx.fillStyle = COLORS.openEnd; // Free ends near the cursor (Phase 16)
+        for (const e of ed.openEnds()) {
+            const p = v.toScreen(e.p);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI);
+            ctx.fill();
+        }
         if (ed.snapped) drawSnapMarker(ctx, v.toScreen(ed.snapped.p), ed.snapped.type);
     }
 

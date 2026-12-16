@@ -396,11 +396,13 @@ function splitPoly(tx: Tx, e: Readonly<PolylineEnt>, us: number[], keep: number)
     const cutV: Id[] = [];
     // Insert from the back so the earlier segment indexes stay valid.
     const sorted = [...us].sort((a, b) => b - a);
-    for (const u of sorted) {
+    for (const [k, u] of sorted.entries()) {
+        // The half that belongs to the kept piece keeps the segment's id (and constraints).
+        const c = sorted.length - 1 - k, second = e.closed ? keep === c : keep > c;
         const i = Math.min(poly.segs.length - 1, Math.max(0, Math.floor(u)));
         const t = u - i;
         const [va, vb] = segEnds(poly, i);
-        const q = pointAt(d, poly, u);
+        const q = pointAt(d, e, u); // On the uncut polyline: a later cut in this segment made it shorter
         if (t <= 1e-9 || dist(q, P(d, va)) <= MIN_LENGTH) {
             cutV.push(va);
             continue;
@@ -409,7 +411,7 @@ function splitPoly(tx: Tx, e: Readonly<PolylineEnt>, us: number[], keep: number)
             cutV.push(vb);
             continue;
         }
-        cutV.push(insertCut(tx, poly, i, q));
+        cutV.push(insertCut(tx, poly, i, q, second));
         const next = d.entity(e.id);
         if (next?.type !== 'polyline') throw new Error('Polyline ' + e.id + ' lost');
         poly = next;
@@ -455,14 +457,14 @@ function splitPoly(tx: Tx, e: Readonly<PolylineEnt>, us: number[], keep: number)
 }
 
 // New vertex on segment i at q (on the segment): the segment keeps its id for its first
-// part; an arc's second part shares its center point.
-function insertCut(tx: Tx, e: Readonly<PolylineEnt>, i: number, q: Pt): Id {
+// (or `second`) part; both parts of an arc share its center point.
+function insertCut(tx: Tx, e: Readonly<PolylineEnt>, i: number, q: Pt, second: boolean): Id {
     const g = e.segs[i];
     if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
     const nv = tx.addPoint(q.x, q.y);
-    const second: NewSeg = g.k === 'arc' ? { k: 'arc', c: g.c, ccw: g.ccw } : { k: 'line' };
+    const other: NewSeg = g.k === 'arc' ? { k: 'arc', c: g.c, ccw: g.ccw } : { k: 'line' };
     const v = [...e.v.slice(0, i + 1), nv, ...e.v.slice(i + 1)];
-    const segs: NewSeg[] = [...e.segs.slice(0, i + 1).map((s) => ({ ...s })), second,
+    const segs: NewSeg[] = [...e.segs.slice(0, i).map((s) => ({ ...s })), ...(second ? [other, { ...g }] : [{ ...g }, other]),
         ...e.segs.slice(i + 1).map((s) => ({ ...s }))];
     tx.updateEntity(e.id, { v, segs });
     if (g.k === 'line') disableLengthOf(tx, [g.id]);

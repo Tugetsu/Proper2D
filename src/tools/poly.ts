@@ -5,11 +5,12 @@
 import type { Tx } from '../core/drawing';
 import { commitTyped, typedLine, typedRect, type Typed } from './typed';
 import { lineAngle } from '../core/entities';
+import { curveDeriv, curveRange } from '../core/curve';
 import { angleTo, arcFrom3, dist, polar, type PathPart, type Shape } from '../core/geom';
 import { signedAngle } from '../core/constraints';
 import { bulgeArc } from '../core/poly';
 import {
-    appendNode, deleteBetween, deleteNode, insertNode, setStart, toggleSegType, trimSegments,
+    appendNode, appendPath, deleteBetween, deleteNode, insertNode, setStart, toggleSegType, trimSegments,
 } from '../core/polyedit';
 import {
     addShape, polygonFromCorner, polygonFromSide, polygonFromSideMiddle, polygonSideSide, rect3Corners, rectCorners,
@@ -17,6 +18,9 @@ import {
 } from '../core/shapes';
 import { MIN_LENGTH } from '../core/tolerance';
 import type { Id, Pt } from '../core/types';
+import { openPolylineAt } from '../core/connect';
+import type { Grown } from '../core/autoconstrain';
+import { segPart } from '../core/poly';
 import { addPolyline } from './create';
 import { commit } from './draw';
 import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
@@ -44,6 +48,17 @@ function partFor(a: Pt, b: Pt, bulge: number): PathPart {
     return { k: 'arc', c: arc.c, r, a0: angleTo(arc.c, start), sweep, rev: !arc.ccw };
 }
 
+// Direction (radians) a path part has at its end, or at its start.
+function partDir(p: PathPart, atStart: boolean): number {
+    if (p.k === 'seg') return angleTo(p.a, p.b);
+    if (p.k === 'arc') {
+        const a = atStart !== p.rev ? p.a0 : p.a0 + p.sweep;
+        return a + (p.rev ? -Math.PI / 2 : Math.PI / 2);
+    }
+    const v = curveDeriv(p, curveRange(p)[atStart ? 0 : 1]);
+    return Math.atan2(v.y, v.x);
+}
+
 // Signed sweep of a bulge.
 const sweepOf = (bulge: number): number => 4 * Math.atan(bulge);
 const bulgeOf = (sweep: number): number => Math.tan(sweep / 4);
@@ -67,11 +82,12 @@ export class PolylineTool extends Tool {
     private tangent: boolean[] = []; // Segment i was drawn as a tangent arc
     private typed: (Typed | null)[] = []; // Values typed for segment i
     private through: Pt | null = null; // Arc 3 points: the point on the arc
+    private cont: { id: Id; atStart: boolean; dir: number } | null = null; // Started at the end of this polyline
 
     get prompt(): string {
         if (this.pts.length === 0) return 'Specify start point';
         if (PL.mode === 'arc3' && !this.through) return 'Specify point on arc';
-        return 'Specify next point (Enter: finish, C: close, U: undo segment)';
+        return 'Specify next point (Enter or right click: finish' + (this.ownEnds().length ? ', first point: close)' : ')');
     }
     override base(): Pt | null { return this.pts[this.pts.length - 1] ?? null; }
     get vertices(): readonly Pt[] { return this.pts; }
@@ -80,7 +96,7 @@ export class PolylineTool extends Tool {
     private endDir(): number | null {
         const n = this.pts.length;
         const a = this.pts[n - 2], b = this.pts[n - 1];
-        if (!a || !b) return null;
+        if (!a || !b) return b && this.cont ? this.cont.dir : null;
         return angleTo(a, b) + sweepOf(this.bulges[n - 2] ?? 0) / 2;
     }
 
@@ -116,6 +132,7 @@ export class PolylineTool extends Tool {
         const last = this.base();
         if (!last) {
             this.pts.push(p);
+            this.cont = this.continued(p);
             this.host.setRelZero(p);
             return;
         }
@@ -132,12 +149,37 @@ export class PolylineTool extends Tool {
             this.host.message(b, 'error');
             return;
         }
-        this.tangent.push(PL.mode === 'tangent' && b !== 0 && this.pts.length >= 2);
+        this.tangent.push(PL.mode === 'tangent' && b !== 0 && (this.pts.length >= 2 || this.cont !== null));
         this.typed.push(PL.mode === 'line' ? this.host.typed?.() ?? null : null);
         this.bulges.push(b);
         this.pts.push(p);
         this.through = null;
         this.host.setRelZero(p);
+        const end = this.closingPoint();
+        if (end && dist(end, p) < MIN_LENGTH) this.make(true); // Back at the first point: closed and done
+    }
+
+    // Drawing from the open end of a polyline continues it (Phase 16).
+    private continued(p: Pt): { id: Id; atStart: boolean; dir: number } | null {
+        const d = this.host.drawing, c = openPolylineAt(d, p, (id) => this.host.isSelectable?.(id) ?? true);
+        const e = c ? d.entity(c.id) : undefined;
+        if (!c || e?.type !== 'polyline') return null;
+        const part = segPart(d, e, c.atStart ? 0 : e.segs.length - 1);
+        const t = partDir(part, c.atStart);
+        return { ...c, dir: c.atStart ? t + Math.PI : t };
+    }
+
+    // Where the path closes: its first point, or the other end of the continued polyline.
+    private closingPoint(more = 3): Pt | null {
+        if (!this.cont) return this.pts.length > 3 || (this.pts.length === 3 && this.bulges.some((b) => b !== 0)) ? this.pts[0] ?? null : null;
+        const e = this.host.drawing.entity(this.cont.id);
+        if (e?.type !== 'polyline') return null;
+        const q = this.host.drawing.point((this.cont.atStart ? e.v.at(-1) : e.v[0]) ?? 0);
+        return q && e.segs.length + this.pts.length > more ? { x: q.x, y: q.y } : null;
+    }
+    override ownEnds(): Pt[] {
+        const c = this.cont ? this.closingPoint(2) : this.pts.length >= 3 ? this.pts[0] : null;
+        return c ? [c] : [];
     }
 
     override value(v: number): boolean {
@@ -188,11 +230,12 @@ export class PolylineTool extends Tool {
         this.tangent.pop();
         this.typed.pop();
         const last = this.base();
-        if (last) this.host.setRelZero(last);
+        if (last) this.host.setRelZero(last); else this.cont = null;
     }
 
     close(): void {
-        if (this.pts.length < 3) {
+        const e = this.cont ? this.host.drawing.entity(this.cont.id) : undefined;
+        if (this.pts.length + (e?.type === 'polyline' ? e.segs.length : 0) < 3) {
             this.host.message('Closing needs at least 3 points', 'error');
             return;
         }
@@ -201,31 +244,46 @@ export class PolylineTool extends Tool {
 
     private make(closed: boolean): void {
         const pts = [...this.pts], bulges = [...this.bulges, 0], tangent = [...this.tangent], typed = [...this.typed];
+        const cont = this.cont && this.host.drawing.entity(this.cont.id) ? this.cont : null;
+        const grown: Grown[] = [];
         const build = (tx: Tx, withTyped: boolean): void => {
-            const id = addPolyline(tx, pts, bulges, closed);
-            const e = tx.drawing.entity(id);
-            if (!PL.cons || e?.type !== 'polyline') return;
+            grown.length = 0;
+            let segs: Id[], before: Id | undefined;
+            if (cont) {
+                const r = appendPath(tx, cont.id, pts, bulges, cont.atStart, closed);
+                segs = r.segs;
+                before = r.before;
+                grown.push({ id: cont.id, points: r.points, segs });
+            } else {
+                const id = addPolyline(tx, pts, bulges, closed);
+                const e = tx.drawing.entity(id);
+                if (e?.type !== 'polyline') return;
+                segs = e.segs.map((g) => g.id);
+                grown.push({ id, points: [...e.v], segs });
+            }
+            if (!PL.cons) return;
+            const prev = (i: number): Id | undefined => (i > 0 ? segs[i - 1] : before);
             tangent.forEach((t, i) => {
-                const a = e.segs[i - 1], b = e.segs[i];
-                if (t && a && b) tx.addConstraint({ type: 'tan', e1: a.id, e2: b.id });
+                const a = prev(i), b = segs[i];
+                if (t && a !== undefined && b !== undefined) tx.addConstraint({ type: 'tan', e1: a, e2: b });
             });
             if (withTyped) {
                 typed.forEach((t, i) => {
-                    const seg = e.segs[i], before = e.segs[i - 1];
-                    if (t && seg) typedLine(tx, t, seg.id, before?.k === 'line' ? before.id : null);
+                    const seg = segs[i], p = prev(i);
+                    if (t && seg !== undefined) typedLine(tx, t, seg, p !== undefined && tx.drawing.geo(p)?.type === 'line' ? p : null);
                 });
             }
         };
         let ok = false;
         if (typed.some((t) => t !== null) && PL.cons) {
             try {
-                this.host.drawing.transact('Polyline', (tx) => { build(tx, true); }, { auto: true });
+                this.host.drawing.transact('Polyline', (tx) => { build(tx, true); }, { auto: true, grown });
                 ok = true;
             } catch {
                 this.host.message('The typed values could not be kept as constraints');
             }
         }
-        ok ||= commit(this.host, 'Polyline', (tx) => { build(tx, false); });
+        ok ||= commit(this.host, 'Polyline', (tx) => { build(tx, false); }, { grown });
         if (ok) this.reset();
     }
 
@@ -235,6 +293,7 @@ export class PolylineTool extends Tool {
         this.tangent = [];
         this.typed = [];
         this.through = null;
+        this.cont = null;
     }
 
     override enter(): boolean {

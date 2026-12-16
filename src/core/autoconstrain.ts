@@ -16,6 +16,14 @@ export interface AutoOptions {
     hv: boolean;
 }
 
+// What the polyline tool drew (Phase 16): the new vertices and segments of a polyline, which
+// may have been there before (a continued one). They are handled like new entities.
+export interface Grown {
+    id: Id;
+    points: Id[];
+    segs: Id[];
+}
+
 export const AUTO_DEFAULTS: Readonly<AutoOptions> = { coincident: true, on: true, mid: true, hv: true };
 
 // Points of an entity that can attach to other geometry (ends, centers, the point).
@@ -41,9 +49,12 @@ function endPointsOf(e: Readonly<Entity>): Id[] {
 }
 
 // Adds the auto-constraints; returns the ids of constraints it created (merges are not
-// constraints). `added` are the new entities.
-export function autoConstrain(tx: Tx, added: readonly Id[], o: Readonly<AutoOptions>): Id[] {
+// constraints). `news` are the new entities.
+export function autoConstrain(tx: Tx, news: readonly Id[], o: Readonly<AutoOptions>, grown: readonly Grown[] = []): Id[] {
     const d = tx.drawing;
+    const grew = new Map(grown.map((g) => [g.id, { points: new Set(g.points), segs: new Set(g.segs) }]));
+    const added = [...new Set([...news, ...grew.keys()])];
+    const isNew = (eid: Id, p: Id): boolean => grew.get(eid)?.points.has(p) ?? true;
     const created: Id[] = [];
     const P = (id: Id): Pt => {
         const p = d.point(id);
@@ -58,12 +69,14 @@ export function autoConstrain(tx: Tx, added: readonly Id[], o: Readonly<AutoOpti
                 if (!e) break;
                 let merged = false;
                 for (const q of attachPoints(e)) {
+                    if (!isNew(eid, q)) continue;
                     const own = new Set(entityPointIds(e));
                     const target = findPointNear(tx, P(q), (pid) => !own.has(pid) && pid !== q);
                     if (target === null) continue;
                     try {
                         tx.mergePoints(target, q);
                         merged = true;
+                        grew.get(eid)?.points.delete(q);
                     } catch {
                         // Would degenerate an entity: leave the points apart.
                     }
@@ -85,7 +98,7 @@ export function autoConstrain(tx: Tx, added: readonly Id[], o: Readonly<AutoOpti
             const e = d.entity(eid);
             if (!e) continue;
             for (const q of endPointsOf(e)) {
-                if (usage(q) > 1) continue; // Shared with other geometry already
+                if (!isNew(eid, q) || usage(q) > 1) continue; // Shared with other geometry already
                 const qp = P(q);
                 for (const other of d.elements()) {
                     if (d.ownerOf(other.id) === eid || entityPointIds(other).includes(q)) continue;
@@ -108,10 +121,12 @@ export function autoConstrain(tx: Tx, added: readonly Id[], o: Readonly<AutoOpti
         for (const c of d.constraints()) for (const r of constraintEntityRefs(c)) constrained.add(r);
         for (const eid of added) {
             const e = d.entity(eid);
-            if (e?.type === 'polyline' && e.segs.some((g) => constrained.has(g.id))) continue;
+            const mine = grew.get(eid)?.segs; // Drawn segment by segment: each one by itself
+            if (!mine && e?.type === 'polyline' && e.segs.some((g) => constrained.has(g.id))) continue;
             const lines = e?.type === 'line' ? [e] : e?.type === 'polyline'
-                ? e.segs.map((_, i) => segView(e, i)).filter((s) => s.type === 'line') : [];
+                ? e.segs.map((_, i) => segView(e, i)).filter((s) => s.type === 'line' && (!mine || (mine.has(s.id) && !constrained.has(s.id)))) : [];
             for (const l of lines) {
+                if (l.type !== 'line') continue;
                 const a = P(l.p1), b = P(l.p2);
                 const ang = Math.abs(Math.atan2(b.y - a.y, b.x - a.x)); // 0..pi
                 const offH = Math.min(ang, Math.PI - ang);

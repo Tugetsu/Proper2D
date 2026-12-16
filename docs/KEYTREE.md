@@ -25,10 +25,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 ## D - Draw
 
 - P Point (po)
-- L Line: L 2 points (li), H horizontal (lh), V vertical (lv), A angle (la),
-  B bisector (lb), P parallel with distance (lp), T parallel through point (lg),
-  N tangent point-circle (lt1), C tangent two circles (lt2), O orthogonal / tangent (ln),
-  R relative angle (lr), G orthogonal (lo)
+- L Line: L polyline (py), B bisector (lb)
 - A Arc: C center, point, angles (ar), 3 three points (a3), R 2 points and radius (ad),
   A 2 points and angle (a2), L 2 points and length (al), H 2 points and height (ah),
   D concentric with distance (ao), P concentric through point (ag),
@@ -41,7 +38,6 @@ Letters are chosen from the name where possible. In brackets: the command code i
 - S Shape: R rectangle (re), S rectangle with size (rs), 3 rectangle 3 points (r3),
   P polygon center, corner (pg1), C polygon 2 corners of a side (pg2),
   E polygon center, side (pg3), D polygon side, side (pg4), T star (pt)
-- Y Polyline (py)
 - E Ellipse: P center, point, ratio (ep), A ellipse arc (ea), R with radii (ei),
   D with diameters (ed)
 - U Curve: C spline control points (sp), F spline fit points (sl), B Bezier pen (bp),

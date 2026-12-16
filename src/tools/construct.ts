@@ -13,7 +13,8 @@ import {
 } from '../core/geom';
 import { carrierOf, type Carrier } from '../core/round';
 import type { Entity, Id, Pt } from '../core/types';
-import { addArc, addCircle, addLine } from './create';
+import type { Tx } from '../core/drawing';
+import { addArc, addCircle, addPolyline } from './create';
 import { commit } from './draw';
 import type { Want } from './pick';
 import { Tool, type ToolHost, type ToolOption } from './tool';
@@ -296,6 +297,7 @@ export class ConstructTool extends Tool {
     readonly label: string;
     private ins: In[] = [];
     private choices: Shape[] | null = null;
+    private picked: Id[] = []; // Objects the shape being made comes from
     private readonly vals = new Map<string, string>();
 
     constructor(protected readonly kh: ConstructHost, private readonly spec: Spec) {
@@ -379,6 +381,7 @@ export class ConstructTool extends Tool {
         }
         if (this.ins.length < this.spec.steps.length) return;
         const cands = this.build(this.ins);
+        this.picked = this.ins.flatMap((i) => (i.kind === 'ent' ? [i.id] : []));
         if (cands.length === 0) {
             this.kh.message('No solution for these inputs', 'error');
             this.ins.pop();
@@ -393,9 +396,17 @@ export class ConstructTool extends Tool {
         this.kh.message(this.label + ': ' + this.prompt);
     }
 
+    // Lines are polylines with one segment (Phase 16); the bisector stays in the middle.
+    private line(tx: Tx, a: Pt, b: Pt, ids: readonly Id[]): void {
+        const e = tx.drawing.entity(addPolyline(tx, [a, b], [0], false));
+        const l = e?.type === 'polyline' ? e.segs[0]?.id : undefined, [l1, l2] = ids;
+        if (this.id === 'lb' && l !== undefined && l1 !== undefined && l2 !== undefined) tx.addConstraint({ type: 'bis', l, l1, l2 });
+    }
+
     private create(s: Shape): void {
+        const ids = this.picked;
         commit(this.kh, this.label, (tx) => {
-            if (s.k === 'seg') addLine(tx, s.a, s.b);
+            if (s.k === 'seg') this.line(tx, s.a, s.b, ids);
             else if (s.k === 'circle') addCircle(tx, s.c, s.r);
             else if (s.k === 'arc') addArc(tx, s.c, s.r, s.a0, s.a0 + s.sweep);
         });

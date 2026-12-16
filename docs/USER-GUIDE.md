@@ -6,7 +6,7 @@ and as a desktop app (Windows and Linux). This guide explains how to work with i
 full list of commands is in the menus and under Help > Command codes.
 
 Letters typed on the canvas open the key tree (see 1a): for example D L L draws a line
-and M T R rotates. Codes such as `LI` are typed in the command line (upper or lower
+or polyline and M T R rotates. Codes such as `CI` are typed in the command line (upper or lower
 case); they are the QCAD two-letter codes where QCAD has one.
 
 ## 1. The window
@@ -69,10 +69,15 @@ same letters work without the menu. The key panel opens next to the cursor.
 
 ## 2. Drawing
 
-Start a tool from the palette, a menu or by typing its code, for example `LI` for a
-line, `CI` for a circle, `RE` for a rectangle, `PY` for a polyline, `TE` for text. The
-command line says what the tool waits for. Esc goes back one step or leaves the tool;
+Start a tool from the palette, a menu or by typing its code, for example `PY` for a
+line or polyline, `CI` for a circle, `RE` for a rectangle, `TE` for text. The command line says what the tool waits for. Esc goes back one step or leaves the tool;
 Enter finishes a chain or repeats the last tool.
+
+Lines are drawn with the polyline: two clicks and Enter make a single line, more clicks a
+chain of lines and arcs. Click the first point to close it. A polyline that starts at the
+open end of another one continues it; open ends near the cursor are marked while you draw
+and the cursor snaps to them before the grid. Line tools and constraints work on every
+segment of a polyline.
 
 Points can be clicked (with snapping) or typed:
 

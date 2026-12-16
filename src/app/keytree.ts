@@ -25,18 +25,8 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
     { key: 'D', label: 'Draw', items: [
         { key: 'P', label: 'Point', cmd: 'po' },
         { key: 'L', label: 'Line', items: [
-            { key: 'L', label: '2 points', cmd: 'li' },
-            { key: 'H', label: 'Horizontal', cmd: 'lh' },
-            { key: 'V', label: 'Vertical', cmd: 'lv' },
-            { key: 'A', label: 'Angle', cmd: 'la' },
+            { key: 'L', label: 'Polyline', cmd: 'py' },
             { key: 'B', label: 'Bisector', cmd: 'lb' },
-            { key: 'P', label: 'Parallel with distance', cmd: 'lp' },
-            { key: 'T', label: 'Parallel through point', cmd: 'lg' },
-            { key: 'N', label: 'Tangent point-circle', cmd: 'lt1' },
-            { key: 'C', label: 'Tangent two circles', cmd: 'lt2' },
-            { key: 'O', label: 'Orthogonal / tangent', cmd: 'ln' },
-            { key: 'R', label: 'Relative angle', cmd: 'lr' },
-            { key: 'G', label: 'Orthogonal', cmd: 'lo' },
         ] },
         { key: 'A', label: 'Arc', items: [
             { key: 'C', label: 'Center, point, angles', cmd: 'ar' },
@@ -77,7 +67,6 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'D', label: 'Polygon side, side', cmd: 'pg4' },
             { key: 'T', label: 'Star', cmd: 'pt' },
         ] },
-        { key: 'Y', label: 'Polyline', cmd: 'py' },
         { key: 'E', label: 'Ellipse', items: [
             { key: 'P', label: 'Center, point, ratio', cmd: 'ep' },
             { key: 'A', label: 'Ellipse arc', cmd: 'ea' },

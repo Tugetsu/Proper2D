@@ -57,6 +57,7 @@ export interface SnapInput {
     snappable: (id: Id) => boolean; // Visible and not frozen
     exclude?: ReadonlySet<Id>; // Entities being edited / previewed
     refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
+    openEnds?: readonly { p: Pt; id: Id | null; r: number }[]; // Free ends, each with the distance it attracts from (auto snap)
     origin?: boolean; // The origin of the drawing is a snap point (axes switched on)
     distance?: number; // Distance snap (SD): mm from the nearer end along the entity
 }
@@ -224,7 +225,23 @@ function nearest(cs: Cand[], cursor: Pt, maxDist: number): Cand | null {
     return best;
 }
 
+// Free ends come before the grid, from a little farther than other points (Phase 16).
 export function snap(inp: SnapInput): SnapResult {
+    const s = snapMode(inp);
+    if (!inp.openEnds?.length || inp.mode !== 'auto') return s;
+    let best: { p: Pt; id: Id | null } | null = null, bd = Infinity;
+    for (const e of inp.openEnds) {
+        const d = dist(e.p, inp.cursor);
+        if (d <= e.r && d < bd) {
+            best = e;
+            bd = d;
+        }
+    }
+    if (!best || (s.type !== 'grid' && s.type !== 'free' && s.type !== 'on' && dist(s.p, inp.cursor) <= bd)) return s;
+    return { p: best.p, type: 'end', entity: best.id };
+}
+
+function snapMode(inp: SnapInput): SnapResult {
     if (inp.mode === 'free') return { p: inp.cursor, type: 'free', entity: null };
     if (inp.mode === 'grid') {
         const g = candidates('grid', inp, [])[0];

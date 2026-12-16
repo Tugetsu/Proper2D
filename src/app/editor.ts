@@ -10,13 +10,13 @@ import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../co
 import { PartCommands, type ScreenXf } from './partCmds';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
-import { arcGeom, entityBox, entityShape, lineAngle, P } from '../core/entities';
+import { arcGeom, effectiveLineweight, entityBox, entityShape, lineAngle, P } from '../core/entities';
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
 import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
 import { editTextDialog } from './textCmds';
 import { imageDialog } from './imageDialog';
-import { connectedIds, crossingIds } from '../core/connect';
+import { connectedIds, crossingIds, openEndsNear } from '../core/connect';
 import { selectionName } from '../core/names';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
@@ -148,6 +148,8 @@ const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
 const SHIFT_STEPS = { angle: ROTATE_SNAP, length: 0 }; // Shift while drawing or moving
 
 const TYPED_LABEL_PX = 28; // Labels of typed dimensions from the geometry
+
+const OPEN_ENDS_PX = 80; // Free ends this near the cursor are marked while drawing
 
 export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
@@ -769,6 +771,20 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.pointerMove(r.x, r.y, m);
     }
 
+    // Free ends near the cursor while a tool asks for a point (Phase 16): marked on the canvas
+    // and snapped to before the grid, from 1.5 snap radii, or the half line width more.
+    openEnds(): { p: Pt; id: Id | null; r: number }[] {
+        const c = this.cursorWorld, t = this.tool;
+        if (!c || !t?.wantsPoint || this.snapMode !== 'auto' || this.mods.ctrl) return [];
+        const r = this.view.px(this.snapRadiusPx), skip = t.excluded();
+        const out: { p: Pt; id: Id | null; r: number }[] = t.ownEnds().map((p) => ({ p, id: null, r: 1.5 * r }));
+        for (const e of openEndsNear(this.drawing, c, this.view.px(OPEN_ENDS_PX), (id) => this.snaps(id) && !skip.has(id))) {
+            const x = this.drawing.entity(e.id), w = x ? effectiveLineweight(x, this.layerOf(e.id)) : 0;
+            out.push({ ...e, r: Math.max(1.5 * r, r + w / 2) });
+        }
+        return out;
+    }
+
     private updateSnap(): void {
         if (!this.tool || !this.tool.wantsPoint || !this.cursorWorld) {
             this.snapped = null;
@@ -780,7 +796,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             drawing: this.drawing, cursor: this.cursorWorld, mode: this.mods.ctrl ? 'free' : this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
             snappable: (id) => this.snaps(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
-            distance: this.snapDistance, origin: this.axesOn,
+            distance: this.snapDistance, origin: this.axesOn, openEnds: this.openEnds(),
         });
         const hasBase = this.tool.base() !== null;
         const held = this.mods.shift; // Shift: 15 degree steps from the last point
@@ -2807,7 +2823,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             const t = this.commands.get(target);
             if (t) add(code, t.label, () => { this.runCommand(target); });
         };
-        place('pl', 'li');
+        place('pl', 'py');
         place('pa', 'ar');
         place('pc', 'ci');
         place('pr', 're');
