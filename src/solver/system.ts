@@ -592,6 +592,61 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
 export interface BuildOptions {
     drag?: readonly DragTarget[];
     fixEntity?: Id; // Per-entity DOF test: fix this entity's points (and radius)
+    hold?: Hold;
+}
+
+// A move keeps shapes (owner 2026-12-15, Phase 16): circles, arcs and ellipses keep their
+// size, `move` points keep their places relative to each other, and `stay` points stay.
+export interface Hold {
+    move: ReadonlySet<Id>;
+    stay?: ReadonlySet<Id>;
+}
+
+// A constraint among points that move together holds by itself (left out of the solve: the
+// solver does not follow a pull well with many redundant equations).
+function movesWhole(d: Drawing, c: Readonly<Constraint>, move: ReadonlySet<Id>): boolean {
+    return c.type !== 'fix' && c.type !== 'fixent' && constraintPointRefs(c).every((p) => move.has(p))
+        && constraintEntityRefs(c).every((e) => !isAxis(e) && elementPoints(d, e).every((p) => move.has(p)));
+}
+
+function elementPoints(d: Drawing, id: Id): Id[] {
+    const e = d.geo(id);
+    return e ? entityPointIds(e) : [];
+}
+
+function holdPrims(d: Drawing, comp: Component, h: Hold): SketchPrimitive[] {
+    const out: SketchPrimitive[] = [];
+    const [a, ...rest] = [...comp.points, ...comp.fixedPoints].filter((p) => h.move.has(p));
+    if (a !== undefined) {
+        const pa = P(d, a);
+        for (const p of rest) {
+            const q = P(d, p);
+            out.push({ id: 'hx' + p, type: 'difference', param1: { o_id: PID(a), prop: 'x' }, param2: { o_id: PID(p), prop: 'x' }, difference: q.x - pa.x },
+                { id: 'hy' + p, type: 'difference', param1: { o_id: PID(a), prop: 'y' }, param2: { o_id: PID(p), prop: 'y' }, difference: q.y - pa.y });
+        }
+    }
+    const rigid = new Set((comp.rigid ?? []).filter((b) => !b.points.every((p) => h.move.has(p))).flatMap((b) => b.elements));
+    for (const id of comp.entities) {
+        const e = d.geo(id);
+        if (!e || rigid.has(id)) continue;
+        if (e.type === 'circle') out.push({ id: 'hr' + id, type: 'circle_radius', c_id: EID(id), radius: e.r });
+        else if (e.type === 'arc' && !(h.move.has(e.c) && h.move.has(e.s) && h.move.has(e.e))) {
+            const c = P(d, e.c), s = P(d, e.s);
+            out.push({ id: 'hr' + id, type: 'arc_radius', a_id: EID(id), radius: Math.hypot(s.x - c.x, s.y - c.y) });
+        } else if (isEll(e)) {
+            out.push(radminFix('hr' + id, d, e));
+            if (h.move.has(e.c) && h.move.has(e.m)) continue;
+            const c = P(d, e.c), m = P(d, e.m);
+            out.push({ id: 'hm' + id, type: 'p2p_distance', p1_id: PID(e.c), p2_id: PID(e.m), distance: Math.hypot(m.x - c.x, m.y - c.y) },
+                { id: 'ha' + id, type: 'p2p_angle', p1_id: PID(e.c), p2_id: PID(e.m), angle: Math.atan2(m.y - c.y, m.x - c.x) });
+        }
+    }
+    for (const p of comp.points) {
+        if (!h.stay?.has(p)) continue;
+        const q = P(d, p);
+        out.push({ id: 'sx' + p, type: 'coordinate_x', p_id: PID(p), x: q.x }, { id: 'sy' + p, type: 'coordinate_y', p_id: PID(p), y: q.y });
+    }
+    return out;
 }
 
 // Minor radius of an ellipse held at its current value.
@@ -662,11 +717,12 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
     const all = d.constraints();
     for (const cid of comp.constraints) {
         const c = d.constraint(cid);
-        if (c) prims.push(...constraintPrims(d, c, values, all));
+        if (c && !(opts.hold && movesWhole(d, c, opts.hold.move))) prims.push(...constraintPrims(d, c, values, all));
     }
-    for (const b of comp.rigid ?? []) prims.push(...rigidPrims(d, b));
+    for (const b of comp.rigid ?? []) if (!opts.hold || !b.points.every((p) => opts.hold?.move.has(p))) prims.push(...rigidPrims(d, b));
     if (testEnt?.type === 'circle') prims.push({ id: 'tr', type: 'circle_radius', c_id: EID(testEnt.id), radius: testEnt.r });
     if (testEnt && (testEnt.type === 'ellipse' || testEnt.type === 'ellipseArc')) prims.push(radminFix('tr', d, testEnt));
+    if (opts.hold) prims.push(...holdPrims(d, comp, opts.hold));
     (opts.drag ?? []).forEach((t, i) => {
         if (t.kind === 'point') {
             prims.push({ id: 't' + i + 'x', type: 'coordinate_x', p_id: PID(t.id), x: t.x, temporary: true });
@@ -858,14 +914,14 @@ export class Solver {
         return r;
     }
 
-    private solveFresh(d: Drawing, comp: Component, values: ParamValues): CompResult {
+    private solveFresh(d: Drawing, comp: Component, values: ParamValues, hold?: Hold): CompResult {
         const fail = (error: string, ids: Id[] = []): CompResult => ({
             ok: false, status: -1, dof: 0, conflicting: ids, redundant: [], points: new Map(), radii: new Map(),
             entityFree: null, freePartial: new Map(), error,
         });
         let prims: SketchPrimitive[];
         try {
-            prims = buildPrims(d, comp, values);
+            prims = buildPrims(d, comp, values, hold ? { hold } : {});
         } catch (e) {
             if (e instanceof SolveError) return fail(e.message, e.ids);
             throw e;
@@ -993,7 +1049,8 @@ export class Solver {
     }
 
     // Analyze the whole drawing: solve every active component (cached).
-    analyze(d0: Drawing, values: ParamValues, pins?: ReadonlySet<Id>): Analysis {
+    // `keepSizes`: circles, arcs and ellipses keep their size (a moved selection; with pins).
+    analyze(d0: Drawing, values: ParamValues, pins?: ReadonlySet<Id>, keepSizes = false): Analysis {
         const a: Analysis = {
             components: [], compOf: new Map(), dof: 0, ok: true, errors: [], conflicting: new Set(), redundant: new Set(),
             frames: new Map(),
@@ -1013,7 +1070,7 @@ export class Solver {
                 a.dof += dof;
                 return;
             }
-            const r = this.solveComponent(d, comp, values);
+            const r = keepSizes ? this.solveFresh(d, comp, values, { move: pins ?? NO_PINS }) : this.solveComponent(d, comp, values);
             a.components.push({ comp, result: r, dof: r.dof });
             a.dof += r.dof;
             if (!r.ok) {
@@ -1066,7 +1123,7 @@ export class Solver {
 
     // Interactive drag: one pass with temporary pulls on the component(s) of the targets.
     // Returns the moved points and radii, or null when the solver failed.
-    solveDrag(d: Drawing, values: ParamValues, comps: Component[], targets: readonly DragTarget[]):
+    solveDrag(d: Drawing, values: ParamValues, comps: Component[], targets: readonly DragTarget[], hold?: Hold):
         { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
         const points = new Map<Id, Pt>();
         const radii = new Map<Id, number>();
@@ -1075,7 +1132,7 @@ export class Solver {
             if (mine.length === 0) continue;
             let prims: SketchPrimitive[];
             try {
-                prims = buildPrims(d, comp, values, { drag: mine });
+                prims = buildPrims(d, comp, values, hold ? { drag: mine, hold } : { drag: mine });
             } catch {
                 return null;
             }

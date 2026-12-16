@@ -235,7 +235,7 @@ export class SolveState {
         const before = this.analysis?.redundant ?? new Set<Id>();
         const values = (): ReadonlyMap<string, number> => evalParams(d.params).values;
         const pins = opts.pin?.length ? new Set(opts.pin) : undefined;
-        let a = this.solver.analyze(d, values(), pins);
+        let a = this.solver.analyze(d, values(), pins, opts.keepSizes === true);
         const newRedundant = (x: Analysis): Id[] => [...x.redundant].filter((id) => !before.has(id));
         // Auto-constraints that conflict or are redundant are dropped, not reported (the
         // auto-constrain command reports the count: softDropped). Named ones first, a few

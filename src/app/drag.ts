@@ -7,9 +7,10 @@
 
 import { isDim } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
-import { P } from '../core/entities';
-import { entityPointIds, type Id, type Pt } from '../core/types';
-import { fixedPoints, sizePatch, type Component, type DragTarget } from '../solver/system';
+import { ENTITY_LABEL, P } from '../core/entities';
+import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
+import { MOVE_EQ, STOP_EQ } from '../core/tolerance';
+import { fixedPoints, sizePatch, type Component, type DragTarget, type Hold } from '../solver/system';
 import type { SolveState } from './solveState';
 
 export type DragKind =
@@ -17,6 +18,8 @@ export type DragKind =
     | { kind: 'entities'; points: Id[] } // Translate these points together
     | { kind: 'radius'; e: Id }
     | { kind: 'label'; c: Id };
+
+const JUMP_STEPS = 16; // Of a move the solver does not find at once
 
 interface Base {
     start: Pt; // World cursor at the start
@@ -86,7 +89,8 @@ export class Drag {
             this.preview((tx) => { tx.updateConstraint(id, { label: lab }); });
             return true;
         }
-        const r = this.solveTo(this.targets(w));
+        this.target = { ...w };
+        const r = this.what.kind === 'entities' ? this.solveMove(this.targets(w)) : this.solveTo(this.targets(w));
         if (!r) return false;
         this.preview((tx) => {
             for (const [id, p] of r.points) tx.movePoint(id, p.x, p.y);
@@ -99,8 +103,101 @@ export class Drag {
         return true;
     }
 
+    private target: Pt | null = null;
+
+    // Moving keeps shapes (owner 2026-12-15): the moved objects are only moved, and circles,
+    // arcs and ellipses connected to them keep their size. First those stay where they are
+    // and only lines follow; when that does not reach the target they move along.
+    private solveMove(targets: DragTarget[]): { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
+        const move = new Set(this.base.pts.keys()), stay = new Set<Id>();
+        for (const comp of this.comps) {
+            const rigid = new Set((comp.rigid ?? []).flatMap((b) => b.points));
+            for (const id of comp.entities) {
+                const e = this.d.geo(id);
+                if (!e || e.type === 'line' || e.type === 'point') continue;
+                for (const p of entityPointIds(e)) if (!move.has(p) && !rigid.has(p)) stay.add(p);
+            }
+        }
+        const gap = (r: { points: Map<Id, Pt> } | null): number => {
+            if (!r) return Infinity;
+            let g = 0;
+            for (const t of targets) {
+                if (t.kind !== 'point') continue;
+                const p = r.points.get(t.id) ?? P(this.d, t.id);
+                g = Math.max(g, Math.hypot(p.x - t.x, p.y - t.y));
+            }
+            return g;
+        };
+        const still = stay.size ? this.solveTo(targets, { move, stay }) : null;
+        if (still && gap(still) <= MOVE_EQ) return still;
+        const along = this.solveTo(targets, { move });
+        return gap(along) < gap(still) - MOVE_EQ ? along : still;
+    }
+
+    // Positions for one jump (arrow keys, typed values): step by step when the solver does
+    // not find the way at once.
+    jump(w: Pt): void {
+        const s = this.base.start;
+        if (this.move(w) && this.left() <= MOVE_EQ) return;
+        this.rollback();
+        for (let i = 1; i <= JUMP_STEPS; i++) {
+            if (!this.move({ x: s.x + (w.x - s.x) * i / JUMP_STEPS, y: s.y + (w.y - s.y) * i / JUMP_STEPS })) break;
+        }
+        this.target = { ...w };
+    }
+
+    // How far the moved objects are from where they should be.
+    private left(): number {
+        const [first] = this.base.pts, t = this.target;
+        if (!first || !t) return 0;
+        const p = P(this.d, first[0]), s = this.base.start;
+        return Math.hypot(p.x - first[1].x - (t.x - s.x), p.y - first[1].y - (t.y - s.y));
+    }
+
+    // Why a move stopped before the target (null: it did not, or it slides along its
+    // constraints as it should). To be asked before finish().
+    stopped(): string | null {
+        if (this.what.kind !== 'entities' || !this.target) return null;
+        const gap = this.left(), [first] = this.base.pts;
+        if (!first || gap <= STOP_EQ) return null;
+        // Would it come nearer if sizes could change?
+        const free = this.solveTo(this.targets(this.target));
+        const q = free?.points.get(first[0]), s = this.base.start;
+        if (free && q && Math.hypot(q.x - first[1].x - (this.target.x - s.x), q.y - first[1].y - (this.target.y - s.y)) < gap - STOP_EQ) {
+            const what = this.resized(free);
+            if (what) return 'Moved as far as it goes: going on would change the size of ' + what;
+        }
+        const p = P(this.d, first[0]);
+        return Math.hypot(p.x - first[1].x, p.y - first[1].y) <= STOP_EQ
+            ? 'The selection cannot move there: its constraints hold it' : null;
+    }
+
+    // The first object whose size or shape a free solve would change.
+    private resized(r: { points: Map<Id, Pt>; radii: Map<Id, number> }): string | null {
+        const at = (id: Id): Pt => r.points.get(id) ?? P(this.d, id);
+        const len = (f: (id: Id) => Pt, a: Id, b: Id): number => Math.hypot(f(a).x - f(b).x, f(a).y - f(b).y);
+        const now = (id: Id): Pt => P(this.d, id);
+        const name = (id: Id, type: Entity['type']): string => ENTITY_LABEL[type].toLowerCase() + ' ' + this.d.ownerOf(id);
+        for (const comp of this.comps) {
+            for (const id of comp.entities) {
+                const e = this.d.geo(id);
+                if (!e) continue;
+                const grew = (a: Id, b: Id): boolean => Math.abs(len(at, a, b) - len(now, a, b)) > STOP_EQ;
+                if (e.type === 'circle' && Math.abs((r.radii.get(id) ?? e.r) - e.r) > STOP_EQ) return name(id, e.type);
+                if (e.type === 'arc' && grew(e.c, e.s)) return name(id, e.type);
+                if ((e.type === 'ellipse' || e.type === 'ellipseArc') && (grew(e.c, e.m)
+                    || Math.abs((r.radii.get(id) ?? e.ratio) * len(at, e.c, e.m) - e.ratio * len(now, e.c, e.m)) > STOP_EQ)) return name(id, e.type);
+                if (e.type === 'line' && this.base.pts.has(e.p1) && this.base.pts.has(e.p2)
+                    && Math.hypot(at(e.p2).x - at(e.p1).x - now(e.p2).x + now(e.p1).x, at(e.p2).y - at(e.p1).y - now(e.p2).y + now(e.p1).y) > STOP_EQ) {
+                    return name(id, e.type);
+                }
+            }
+        }
+        return null;
+    }
+
     // Positions for the targets: solved for constrained components, direct otherwise.
-    private solveTo(targets: DragTarget[]): { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
+    private solveTo(targets: DragTarget[], hold?: Hold): { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
         const fixed = fixedPoints(this.d);
         const live = targets.filter((t) => t.kind !== 'point' || !fixed.has(t.id));
         const inComp = (t: DragTarget): boolean => this.comps.some((c) => (t.kind === 'point' ? c.points.includes(t.id)
@@ -111,7 +208,7 @@ export class Drag {
         const solved = live.filter(inComp);
         if (solved.length > 0) {
             if (!solver) return null;
-            const r = solver.solveDrag(this.d, this.solve.params(this.d).values, this.comps, solved);
+            const r = solver.solveDrag(this.d, this.solve.params(this.d).values, this.comps, hold ? this.anchors(solved, hold) : solved, hold);
             if (!r) return null;
             for (const [k, v] of r.points) points.set(k, v);
             for (const [k, v] of r.radii) radii.set(k, v);
@@ -122,6 +219,16 @@ export class Drag {
             else radii.set(t.e, t.r);
         }
         return { points, radii };
+    }
+
+    // Points held together need one pull per component.
+    private anchors(targets: DragTarget[], hold: Hold): DragTarget[] {
+        const out: DragTarget[] = [];
+        for (const c of this.comps) {
+            const pts = new Set(c.points), mine = targets.filter((t) => t.kind === 'point' && pts.has(t.id) && hold.move.has(t.id));
+            if (mine[0]) out.push(mine[0]);
+        }
+        return out;
     }
 
     // At most one preview entry is on the undo stack (the solve above already started
@@ -140,7 +247,7 @@ export class Drag {
 
     // Finish: undo the previews and commit the end state as one change. Throws (with the
     // drawing back at the start) when the commit is refused.
-    finish(): void {
+    finish(name = 'Drag'): void {
         if (this.previews === 0) return;
         const pts = new Map<Id, Pt>();
         const rad = new Map<Id, number>();
@@ -175,7 +282,7 @@ export class Drag {
             if (label) this.d.transact('Move label', (tx) => { tx.updateConstraint(id, { label }); }, { hook: false });
             return;
         }
-        this.d.transact('Drag', (tx) => {
+        this.d.transact(name, (tx) => {
             for (const [id, p] of pts) {
                 const now = P(this.d, id);
                 if (now.x !== p.x || now.y !== p.y) tx.movePoint(id, p.x, p.y);

@@ -85,3 +85,8 @@ export const BOOL_APPROX = 0.01;
 // place (mm); smaller frame turns than FRAME_ROT_EQ (radians) are ignored.
 export const FRAME_FIT_EQ = 1e-6;
 export const FRAME_ROT_EQ = 1e-12;
+
+// Moving objects (Phase 16): a moved point has reached its place, and a size or place that
+// differs by more than this is told to the user (mm).
+export const MOVE_EQ = 1e-6;
+export const STOP_EQ = 1e-3;

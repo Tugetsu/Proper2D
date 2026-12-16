@@ -28,7 +28,12 @@ export interface TransformHost {
     message(text: string, level?: 'info' | 'warn' | 'error'): void;
     changed(): void;
     unitOf(id: Id): Id;
+    // Move points together as a drag does (connected objects follow, sizes stay). Null when
+    // the drawing has no solver; else what is left to tell the user ('' = done).
+    moveTogether(points: Id[], dx: number, dy: number, label: string): boolean | null;
 }
+
+const isTranslation = (m: Readonly<Affine>): boolean => m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1;
 
 export type AlignMode = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom';
 
@@ -153,10 +158,17 @@ export class Transformer {
             return this.copiesWith(ids, list, label);
         }
         const plan = planTransform(this.d, ids, m, opts);
+        if (isTranslation(m) && !plan.refused) { // Every way of moving works as a drag (owner 2026-12-15)
+            const ok = this.h.moveTogether(plan.points, m.e, m.f, label);
+            if (ok !== null) {
+                this.last = ok ? 'done' : 'failed';
+                return ok;
+            }
+        }
         const ch = await this.choices(plan);
         if (!ch) return false;
         const commit = (c: TransformChoices): Id[] => this.d.transact(label, (tx) => applyTransform(tx, m, plan, c),
-            { pin: plan.points });
+            { pin: plan.points, keepSizes: plan.similarity && Math.abs(plan.k - 1) < 1e-9 });
         let off: Id[];
         try {
             off = commit(ch);
@@ -269,7 +281,7 @@ export class Transformer {
         const run = (dropLinking: boolean): void => {
             this.d.transact(label, (tx) => {
                 for (const p of plans) applyTransform(tx, p.m, p.plan, { scaleDims: false, drop: false, dropLinking });
-            }, { pin: pins });
+            }, { pin: pins, keepSizes: true });
         };
         try {
             run(false);

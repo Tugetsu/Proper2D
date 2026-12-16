@@ -77,6 +77,7 @@ export interface TransactOptions {
     auto?: boolean; // Draw tool commit: the hook may add auto-constraints to new entities
     enable?: readonly Id[]; // Constraints enabled by this change (they win like new ones)
     pin?: readonly Id[]; // Points the solver must not move in this commit (transformed selection)
+    keepSizes?: boolean; // With pin: circles, arcs and ellipses connected to them keep their size
     soft?: boolean; // Auto-constrain command: added constraints that conflict or are redundant are dropped
 }
 

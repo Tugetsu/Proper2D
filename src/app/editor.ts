@@ -1152,15 +1152,30 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return { kind: 'entities', points: pointsOf(this.drawing, this.selection) };
     }
 
+    // Move points as a drag of the selection does, in one step (arrow keys, Move, X / Y boxes).
+    // Null: no constraints are involved, the caller moves the points itself.
+    moveTogether(points: Id[], dx: number, dy: number, label: string): boolean | null {
+        const a = this.solve.analysis, pts = new Set(points);
+        if (!this.solve.solver || !a?.components.some(({ comp }) => comp.active
+            && [...comp.points, ...comp.fixedPoints].some((p) => pts.has(p)))) return null;
+        this.drag = new Drag(this.drawing, this.solve, { kind: 'entities', points }, { x: 0, y: 0 });
+        this.drag.jump({ x: dx, y: dy });
+        return this.endDrag(false, label);
+    }
+
     // End a drag: commit (validated by the solver hook) or cancel.
-    endDrag(cancel: boolean): void {
+    endDrag(cancel: boolean, label?: string): boolean {
         const dr = this.drag;
-        if (!dr) return;
+        if (!dr) return false;
+        let ok = true;
         try {
+            const why = cancel ? null : dr.stopped();
             if (cancel) dr.cancel();
-            else dr.finish();
+            else dr.finish(label);
+            if (why) this.message(why, 'warn');
             this.followCenter();
         } catch (e) {
+            ok = false;
             this.message(e instanceof Error ? e.message : String(e), 'error');
         } finally {
             this.drag = null;
@@ -1171,6 +1186,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.pruneSelection();
         this.solve.refresh(this.drawing);
         this.changed();
+        return ok;
     }
 
     // A moved rotation center goes with the selection (owner 2026-12-15).
