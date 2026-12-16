@@ -37,7 +37,8 @@ Letters are chosen from the name where possible. In brackets: the command code i
   T 2 tangents and point (ct2), D 2 tangents and radius (ctr), 3 three tangents (ct3)
 - S Shape: R rectangle (re), S rectangle with size (rs), 3 rectangle 3 points (r3),
   P polygon center, corner (pg1), C polygon 2 corners of a side (pg2),
-  E polygon center, side (pg3), D polygon side, side (pg4), T star (pt)
+  E polygon center, side (pg3), D polygon side, side (pg4), T star (pt),
+  L Slot: S straight (sl1), C center, start, end (sl2), 3 three points (sl3)
 - E Ellipse: P center, point, ratio (ep), A ellipse arc (ea), R with radii (ei),
   D with diameters (ed)
 - U Curve: C spline control points (sp), F spline fit points (sl), B Bezier pen (bp),

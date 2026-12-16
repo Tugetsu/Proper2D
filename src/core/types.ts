@@ -322,10 +322,13 @@ export function entityPointIds(e: Entity): Id[] {
         case 'arc': return [e.c, e.s, e.e];
         case 'circle': return [e.c];
         case 'polyline': {
-            const out = [...e.v];
+            const out = [...e.v], centers = new Set<Id>(); // Arcs of one polyline may share a center (slots)
             for (const g of e.segs) {
-                if (g.k === 'arc') out.push(g.c);
-                else if (g.k === 'cubic') out.push(g.h1, g.h2);
+                if (g.k === 'arc' && !centers.has(g.c)) {
+                    centers.add(g.c);
+                    out.push(g.c);
+                }
+                if (g.k === 'cubic') out.push(g.h1, g.h2);
             }
             return out;
         }

@@ -66,6 +66,11 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'E', label: 'Polygon center, side', cmd: 'pg3' },
             { key: 'D', label: 'Polygon side, side', cmd: 'pg4' },
             { key: 'T', label: 'Star', cmd: 'pt' },
+            { key: 'L', label: 'Slot', items: [
+                { key: 'S', label: 'Straight', cmd: 'sl1' },
+                { key: 'C', label: 'Center, start, end', cmd: 'sl2' },
+                { key: '3', label: 'Three points', cmd: 'sl3' },
+            ] },
         ] },
         { key: 'E', label: 'Ellipse', items: [
             { key: 'P', label: 'Center, point, ratio', cmd: 'ep' },

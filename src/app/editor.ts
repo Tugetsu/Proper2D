@@ -59,6 +59,7 @@ import {
     AppendNodeTool, DeleteBetweenTool, DeleteNodeTool, InsertNodeTool, PolylineTool, PolyPickTool, SegmentTypeTool,
     ShapeTool, SHAPES, StartPointTool, TrimSegmentsTool, type PolyHost,
 } from '../tools/poly';
+import { SLOTS, SlotTool } from '../tools/slot';
 import {
     arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, simplifyPoly, type JoinReport,
 } from '../core/polyedit';
@@ -2795,6 +2796,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             const def = SHAPES[code];
             if (def) tool(code, 'shape', () => new ShapeTool(this, def));
         }
+        for (const def of SLOTS) tool(def.id, 'shape', () => new SlotTool(this, def));
         tool('py', 'polyline', () => new PolylineTool(this));
         tool('ci', 'circle', () => new CircleCPTool(this));
         tool('cr', 'circle', () => new CircleSizeTool(this, false));

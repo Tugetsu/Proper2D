@@ -19,8 +19,8 @@ export interface Typed {
 
 // Run a drawing step with the typed values as constraints; when they are refused (they
 // contradict what is there) the geometry is drawn without them, with a message.
-export function commitTyped(host: ToolHost, label: string, fn: (tx: Tx, t: Typed | null) => void): boolean {
-    const t = host.typed?.() ?? null;
+export function commitTyped(host: ToolHost, label: string, fn: (tx: Tx, t: Typed | null) => void,
+    t: Typed | null = host.typed?.() ?? null): boolean {
     if (t) {
         try {
             host.drawing.transact(label, (tx) => { fn(tx, t); }, { auto: true });
@@ -32,7 +32,7 @@ export function commitTyped(host: ToolHost, label: string, fn: (tx: Tx, t: Typed
     return ok;
 }
 
-const dim = (tx: Tx, c: object, expr: string, label: [number, number]): void => {
+export const dim = (tx: Tx, c: object, expr: string, label: [number, number]): void => {
     tx.addConstraint({ ...c, expr, driving: true, label } as unknown as NewConstraint);
 };
 

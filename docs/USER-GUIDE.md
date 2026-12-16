@@ -79,6 +79,10 @@ open end of another one continues it; open ends near the cursor are marked while
 and the cursor snaps to them before the grid. Line tools and constraints work on every
 segment of a polyline.
 
+The slot tools are in Draw > Shape > Slot (D S L): a straight slot from the centers of its
+ends, and circular slots from center, start and end or through three points. The last step
+is the width. A slot keeps its shape: the joints stay tangent and the ends equal.
+
 Points can be clicked (with snapping) or typed:
 
 | Input | Meaning |
