@@ -37,7 +37,7 @@ describe('property editor: read', () => {
         const ed = setup();
         const [l] = ed.drawing.entityIds();
         const fs = getProperties(ed.drawing, new Set([l ?? 0]));
-        expect(field(fs, 'type')?.value).toBe('Line');
+        expect(field(fs, 'type')?.value).toBe('Line ' + (l ?? 0));
         expect(field(fs, 'layer')?.value).toBe(String(ed.drawing.layer0().id));
         expect(field(fs, 'color')?.value).toBe('bylayer');
         expect(field(fs, 'linetype')?.value).toBe('bylayer');
@@ -52,7 +52,7 @@ describe('property editor: read', () => {
         const ed = setup();
         const ids = ed.drawing.entityIds();
         const fs = getProperties(ed.drawing, new Set([ids[1] ?? 0, ids[2] ?? 0]));
-        expect(field(fs, 'type')?.value).toBe('Circle (2)');
+        expect(field(fs, 'type')?.value).toBe('2 circles');
         expect(field(fs, 'cy')?.value).toBe('0');
         expect(field(fs, 'radius')?.value).toBeNull(); // *varies*
         expect(field(fs, 'color')?.value).toBe('bylayer');
@@ -61,7 +61,7 @@ describe('property editor: read', () => {
     it('mixed selection shows only attribute fields', () => {
         const ed = setup();
         const fs = getProperties(ed.drawing, new Set(ed.drawing.entityIds()));
-        expect(field(fs, 'type')?.value).toBe('Mixed (4)');
+        expect(field(fs, 'type')?.value).toBe('1 line, 2 circles, 1 arc');
         expect(field(fs, 'radius')).toBeUndefined();
         expect(field(fs, 'layer')).toBeDefined();
     });

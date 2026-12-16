@@ -10,8 +10,7 @@ How it works:
 - On the canvas a letter of the top level opens the key panel at that group. The panel
   lists the letters of the next level; Backspace goes up one level, Esc closes it.
   Clicking an entry in the panel works too. Help > Key tree opens it at the top level.
-  Other characters typed on the canvas (other letters, `=`, digits) go to the command
-  line, as before.
+  A press anywhere else closes it.
 - A leaf starts the command at once. Where a tool has options (rotate: angle, center,
   keep / delete original, copies) it opens its options dialog and the selection updates
   live while the values change (section "Option dialogs").
@@ -48,8 +47,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 - U Curve: C spline control points (sp), F spline fit points (sl), B Bezier pen (bp),
   I insert fit point (ni), A append fit point (na), R remove fit point (nr),
   S simplify spline (np)
-- T Text: T text (te), E edit text (mt), C text to curves (xp), F load font file (lf),
-  S load system font (fy)
+- T Text: T text (te), E edit text (mt), C text to curves (xp), F load font file (lf)
 - I Image: I insert image (im), S scale by two points (imagescale), T trace image
   (imagetrace), M set up manual tracing (imagetracing)
 
@@ -112,12 +110,9 @@ S store (ts), U use stored (tu)
 - Z set relative zero (rz), K lock relative zero (rl), S snap radius (snapradius),
   V snap values (snapvalues)
 
-## I - Info
+## I - Measure (measure)
 
-P position (io), R position relative (iv), O polar position (il), Q polar relative (it),
-D distance point-point (ip), E distance entity-point (ie), N distance entity-entity (in),
-A angle (ia), L total length (is), G polygon area (ir), C circle / arc area (ic),
-Y polyline area (ii)
+Starts the Measure tool at once (owner 2026-12-15, Phase 16; before: twelve Info tools).
 
 ## L - Layer
 

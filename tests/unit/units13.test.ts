@@ -61,7 +61,7 @@ describe('inch display unit', () => {
         expect(ed.formatLength(50.8)).toBe('2');
         expect(ed.formatAngle(Math.PI / 3)).toBe('60\u00b0');
         expect(ed.formatArea(25.4 * 25.4 * 3)).toBe('3');
-        expect(entityReadout(ed.drawing, l, 2)).toEqual(['Length: 2', 'Angle: 0\u00b0']);
+        expect(entityReadout(ed.drawing, l, 2)).toEqual(['Line ' + l.id, 'Length: 2', 'Angle: 0\u00b0']);
         const fs = getProperties(ed.drawing, new Set([l.id]));
         expect(fs.find((f) => f.key === 'length')?.value).toBe('2');
         expect(fs.find((f) => f.key === 'x2')?.value).toBe('2');

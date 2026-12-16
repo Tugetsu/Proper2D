@@ -151,7 +151,7 @@ describe('properties', () => {
         const ids = new Set([img]);
         const num = (s: string): number => Number(s);
         const val = (k: string): unknown => getProperties(d, ids).find((f) => f.key === k)?.value;
-        expect(val('type')).toBe('Image');
+        expect(val('type')).toBe('Image ' + img);
         expect(val('width')).toBe('100');
         expect(val('source')).toBe('shapes.png, 400 x 200 px, embedded');
         applyProperty(d, ids, 'width', '200', num);

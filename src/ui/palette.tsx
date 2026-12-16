@@ -91,7 +91,7 @@ export const CATEGORIES: Category[] = [
     category('dimension', 'Dimension', 'C D', [['C', 'D']]),
     category('constrain', 'Constrain', 'C', [['C', 'G'], ['C', 'A']]),
     category('modify', 'Modify', 'M', [...'TACOKFPBRYLUE'.split('').map(M), ['G']]),
-    category('info', 'Info', 'I', [['I']]),
+    category('measure', 'Measure', 'I', [['I']]),
     category('select', 'Select', 'S', [['S']]),
     category('snap', 'Snap', 'N', [['N']]),
 ];
@@ -99,7 +99,7 @@ export const CATEGORIES: Category[] = [
 // Categories whose button also starts a tool: always the first one (owner 2026-12-15: the
 // symbols and what they start do not change).
 // Not Dimension: its tools act on the selection at once, so a category click would add one.
-export const DRAW_CATEGORIES: ReadonlySet<string> = new Set(['point', 'line', 'arc', 'circle', 'ellipse', 'spline', 'shape', 'text']);
+export const DRAW_CATEGORIES: ReadonlySet<string> = new Set(['point', 'line', 'arc', 'circle', 'ellipse', 'spline', 'shape', 'text', 'measure']);
 
 const noFocus = (e: MouseEvent): void => { e.preventDefault(); };
 const letters = (keys: string): string => keys.split(' ').join('');

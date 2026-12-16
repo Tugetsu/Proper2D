@@ -20,9 +20,13 @@ const ROTATE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="2
     + '<path d="M5 15 A8 8 0 0 1 17 6" stroke="#fff" stroke-width="2"/>'
     + '<path d="M13 3 L18 6 L14 10" stroke="#fff" stroke-width="2"/></g></svg>';
 
+const REF_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="33" height="33"><g fill="none">'
+    + '<path d="M16.5 1v12M16.5 20v12M1 16.5h12M20 16.5h12" stroke="#000" stroke-width="4"/>'
+    + '<path d="M16.5 1v12M16.5 20v12M1 16.5h12M20 16.5h12" stroke="#ffcc00" stroke-width="2"/></g></svg>';
+
 // CSS cursor for each editor cursor kind (owner feedback 2026-12-13, Phase 11).
 export const CSS_CURSOR: Record<CursorKind, string> = {
-    draw: 'crosshair', pan: 'grabbing', move: 'move', center: 'move',
+    draw: 'crosshair', ref: 'url("data:image/svg+xml,' + encodeURIComponent(REF_SVG) + '") 16 16, crosshair', pan: 'grabbing', move: 'move', center: 'move',
     rotate: 'url("data:image/svg+xml,' + encodeURIComponent(ROTATE_SVG) + '") 12 12, alias',
     'skew-h': 'col-resize', 'skew-v': 'row-resize', 'scale-ns': 'ns-resize', 'scale-ew': 'ew-resize',
     'scale-nwse': 'nwse-resize', 'scale-nesw': 'nesw-resize',

@@ -33,6 +33,7 @@ export interface ToolOption {
     kind: 'number' | 'choice' | 'button' | 'text'; // button: setOption(key, '') runs an action; text: free text
     value: string; // Expression text (number) or choice id; unused for buttons
     choices?: readonly { id: string; label: string }[];
+    font?: boolean; // The choices are fonts: each name is written in its own
 }
 
 // Options dialog of a tool (Phase 14): the picture name (drawn by the UI), a hint, and
@@ -96,6 +97,9 @@ export abstract class Tool {
 
     // Current step instruction shown on the message line.
     abstract get prompt(): string;
+
+    // A reference point is asked for: the cursor is a yellow cross (owner 2026-12-15).
+    get asksRef(): boolean { return /\b(reference|base) point/i.test(this.prompt); }
 
     // Point used for relative coordinate entry, perpendicular/tangent snaps and readout.
     base(): Pt | null { return null; }

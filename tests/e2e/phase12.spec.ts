@@ -129,20 +129,20 @@ test('auto-constrain shows its marks while the dialog is open and applies in one
     expect(errors).toEqual([]);
 });
 
-test('info tools from the palette: distance point to point and entity to entity', async ({ page }) => {
+test('Measure from the palette: an object, two points, two objects; at the cursor and on the message line', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'li', '0,0', '100,0', '', '', 'ci', '50,40', '10');
     await page.keyboard.press('Escape');
-    await page.locator('[data-cat=info]').click();
-    await page.locator('[data-tool=ip]').click();
+    await page.locator('[data-cat=measure]').click();
     await click(page, 0, 0);
-    await click(page, 30, 40);
-    await expect.poll(() => log(page)).toContain('Distance: 50 (dX 30, dY 40, angle 53.13');
-    await page.locator('[data-tool=in]').click();
-    await click(page, 70, 0);
     await click(page, 60, 40);
-    await expect.poll(() => log(page)).toContain('Distance between entities: 30 (from X 50, Y 0 to X 50, Y 30)');
+    await page.keyboard.press('Escape');
+    await click(page, 60, 40);
+    await expect.poll(() => log(page)).toContain('Area: 314.159');
+    await click(page, 70, 0);
+    await expect.poll(() => log(page)).toContain('Distance: 30, dX: 0, dY: -30');
     await page.screenshot({ path: SHOTS + 'phase12-info.png' });
+    await expect(page.getByTestId('readout')).toContainText('Distance: 30');
     expect(errors).toEqual([]);
 });
 
@@ -161,7 +161,7 @@ test('select polygon; sublayer in the layer list; layer states dialog', async ({
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.selection.size)).toBe(1);
     await page.keyboard.press('Escape');
     await menu(page, 'Layer', /^Add sublayer/);
-    await expect(page.locator('tr[data-layer="0 sub"]')).toHaveAttribute('data-depth', '1');
+    await expect(page.locator('[data-layer="0 sub"]')).toHaveAttribute('data-depth', '1');
     await menu(page, 'Layer', /^Layer states/);
     const dlg = page.getByRole('dialog');
     await expect(dlg).toContainText('None saved yet.');

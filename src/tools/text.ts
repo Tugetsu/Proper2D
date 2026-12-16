@@ -2,7 +2,8 @@
 // text and its options are in a dialog (app/textCmds.ts).
 // No DOM.
 
-import { FALLBACK_FONT, fontNames, getFont } from '../core/fonts';
+import type { Tx } from '../core/drawing';
+import { chooseFont, FALLBACK_FONT, fontList, getFont, knownFont, withFontRef, type FontKind } from '../core/fonts';
 import type { Shape } from '../core/geom';
 import { layoutText } from '../core/text';
 import type { Id, Pt, TextEnt, TextHAlign, TextVAlign } from '../core/types';
@@ -37,16 +38,20 @@ export function textFromField(s: string): string {
 const H_CHOICES = [{ id: 'left', label: 'Left' }, { id: 'center', label: 'Center' }, { id: 'right', label: 'Right' }];
 const V_CHOICES = [{ id: 'baseline', label: 'Baseline' }, { id: 'middle', label: 'Middle' }, { id: 'top', label: 'Top' }];
 
+// The drawing remembers where a font of the computer came from, so that it loads again.
+export function keepFont(tx: Tx, s: { font: string; fontKind: FontKind }): void {
+    const refs = withFontRef(tx.drawing.settings.fonts, s.font, s.fontKind);
+    if (refs) tx.setSettings({ fonts: refs });
+}
+
 function fontChoices(current: string): { id: string; label: string }[] {
-    const names = fontNames().map((f) => f.name);
-    if (!names.includes(current)) names.push(current);
-    return names.sort().map((n) => ({ id: n, label: n + (getFont(n) ? '' : ' (missing)') }));
+    return fontList([current]).map((n) => ({ id: n, label: n + (getFont(n) || knownFont(n) ? '' : ' (missing)') }));
 }
 
 export function styleOptions(text: string, s: TextStyle, host: ToolHost): ToolOption[] {
     return [
         { key: 'text', label: 'Text', kind: 'text', value: textToField(text) },
-        { key: 'font', label: 'Font', kind: 'choice', value: s.font, choices: fontChoices(s.font) },
+        { key: 'font', label: 'Font', kind: 'choice', font: true, value: s.font, choices: fontChoices(s.font) },
         { key: 'height', label: 'Height', kind: 'number', value: host.lengthText(s.height) },
         { key: 'angle', label: 'Angle', kind: 'number', value: String(Math.round(s.angle / DEG * 1e6) / 1e6) },
         { key: 'spacing', label: 'Spacing', kind: 'number', value: host.lengthText(s.spacing) },
@@ -61,7 +66,7 @@ function setStyle(s: TextStyle, key: string, value: string, host: ToolHost): str
     try {
         switch (key) {
             case 'font': {
-                const f = fontNames().find((n) => n.name === value);
+                const f = chooseFont(value);
                 if (!f) return 'Font "' + value + '" is not loaded';
                 s.font = f.name;
                 s.fontKind = f.kind;
@@ -145,6 +150,7 @@ export class TextTool extends Tool {
         let id: Id = 0;
         if (commit(this.host, 'Text', (tx) => {
             id = tx.addEntity({ type: 'text', p: tx.addPoint(p.x, p.y), text, ...s });
+            keepFont(tx, s);
         })) this.host.setSelection([id]);
     }
     override takesText(): boolean { return this.text === ''; }

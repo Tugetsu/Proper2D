@@ -5,7 +5,7 @@
 
 import { parse as parseOpenType, type Font as OtFont, type Glyph as OtGlyph } from 'opentype.js';
 import { parsePathData, type Contour, type ContourPart } from './svgpath';
-import type { Pt } from './types';
+import type { FontRef, Pt } from './types';
 
 export type FontKind = 'outline' | 'single';
 
@@ -68,6 +68,49 @@ export function registerFont(f: TextFont): void {
 
 export function getFont(name: string): TextFont | undefined {
     return registry.get(name);
+}
+
+// Fonts of the computer by their full names, not loaded yet: choosing one loads it (Phase 16).
+export interface KnownFont {
+    name: string;
+    path: string; // Desktop: file path; browser: PostScript name
+    source: FontRef['source'];
+    symbol?: boolean; // Pictures instead of letters
+}
+
+const known = new Map<string, KnownFont>();
+let load: ((f: KnownFont) => void) | null = null;
+
+export function setKnownFonts(list: readonly KnownFont[]): void {
+    known.clear();
+    for (const f of list) if (!known.has(f.name)) known.set(f.name, f);
+}
+
+export function knownFont(name: string): KnownFont | undefined { return known.get(name); }
+
+// The app's loader; it registers the font when it has read it.
+export function onFontChosen(fn: ((f: KnownFont) => void) | null): void { load = fn; }
+
+// A font of the list by name; one that is not loaded yet starts loading (until then its
+// texts show the fallback font).
+export function chooseFont(name: string): { name: string; kind: FontKind } | null {
+    const own = registry.get(name);
+    if (own) return { name, kind: own.kind };
+    const k = known.get(name);
+    if (!k) return null;
+    load?.(k);
+    return { name, kind: 'outline' };
+}
+
+// Names for a font list: the loaded fonts and those of the computer.
+export function fontList(extra: Iterable<string> = []): string[] {
+    return [...new Set([...registry.keys(), ...known.keys(), ...extra])].sort((a, b) => a.localeCompare(b));
+}
+
+// The font references of a drawing with the one a text needs (a font of the computer).
+export function withFontRef(refs: readonly FontRef[], name: string, kind: FontKind): FontRef[] | null {
+    const k = known.get(name);
+    return k && !refs.some((r) => r.name === name) ? [...refs, { name, kind, source: k.source, path: k.path }] : null;
 }
 
 export function fontNames(): { name: string; kind: FontKind }[] {

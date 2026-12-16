@@ -2,7 +2,7 @@
 // files, and system fonts (desktop: font folders; browser: Local Font Access API where
 // it exists). Font references of a drawing are loaded again when it is opened.
 
-import { BUNDLED_FONTS, getFont, loadFontFile, registerFont, type TextFont } from '../core/fonts';
+import { BUNDLED_FONTS, getFont, loadFontFile, onFontChosen, registerFont, setKnownFonts, type KnownFont, type TextFont } from '../core/fonts';
 import type { FontRef } from '../core/types';
 import { isTauri } from './platform';
 
@@ -68,41 +68,68 @@ interface LocalFontData {
     blob(): Promise<Blob>;
 }
 
-export interface SystemFont {
-    name: string; // Shown in the list (file name on the desktop, full name in the browser)
-    path: string; // Desktop: file path; browser: PostScript name
-}
-
 export function systemFontsAvailable(): boolean {
     return isTauri() || (typeof window !== 'undefined' && 'queryLocalFonts' in window);
 }
 
-// List of system fonts; empty when there is no way to list them.
-export async function listSystemFonts(): Promise<SystemFont[]> {
+// The computer's fonts by their full names; empty when there is no way to list them. The
+// browser asks the user first (it needs a click or key press for that).
+export async function listSystemFonts(): Promise<KnownFont[]> {
     if (isTauri()) {
-        const files = await tauriInvoke<string[]>('system_fonts');
-        return files.map((p) => ({ name: p.replace(/^.*[\\/]/, ''), path: p }));
+        const list = await tauriInvoke<{ name: string; path: string; symbol: boolean }[]>('system_fonts');
+        return list.map((f) => ({ ...f, source: 'file' }));
     }
     const q = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
     if (!q) return [];
     const list = await q.call(window);
-    return list.map((f) => ({ name: f.fullName, path: f.postscriptName }));
+    return list.map((f) => ({ name: f.fullName, path: f.postscriptName, source: 'system' }));
 }
 
-// Load a system font from the list; registered under its family name (desktop) or full name.
-export async function loadSystemFont(sf: SystemFont): Promise<TextFont> {
-    if (isTauri()) {
-        const bytes = await tauriInvoke<ArrayBuffer>('read_bytes', { path: sf.path });
-        return loadUserFont(sf.path, bytes);
+// Puts the computer's fonts in the font list (Phase 16): at the start on the desktop and
+// where the browser has the permission already, else when the list is opened first.
+let listed: 'no' | 'asked' | 'yes' = 'no';
+export async function offerSystemFonts(changed: () => void, asked: boolean): Promise<void> {
+    if (listed === 'yes' || (listed === 'asked' && !asked) || !systemFontsAvailable()) return;
+    if (!isTauri() && !asked) {
+        const st = await navigator.permissions.query({ name: 'local-fonts' as PermissionName }).catch(() => null);
+        if (st?.state !== 'granted') return;
     }
-    const q = (window as unknown as { queryLocalFonts?: (o?: { postscriptNames: string[] }) => Promise<LocalFontData[]> })
-        .queryLocalFonts;
-    if (!q) throw new Error('System fonts are not available in this browser');
-    const [f] = await q.call(window, { postscriptNames: [sf.path] });
-    if (!f) throw new Error('Font not found: ' + sf.name);
-    const font = await loadFontFile(sf.name + '.ttf', await (await f.blob()).arrayBuffer(), f.fullName);
+    listed = 'yes';
+    const list = await listSystemFonts().catch(() => []); // Refused: the loaded fonts only
+    if (!list.length) {
+        listed = 'asked';
+        return;
+    }
+    setKnownFonts(list);
+    changed();
+}
+
+// Load a font of the computer; registered under its name in the list.
+export async function loadSystemFont(sf: KnownFont): Promise<TextFont> {
+    let font: TextFont;
+    if (isTauri()) {
+        font = await loadFontFile(sf.path, await tauriInvoke<ArrayBuffer>('read_bytes', { path: sf.path }), sf.name);
+    } else {
+        const q = (window as unknown as { queryLocalFonts?: (o?: { postscriptNames: string[] }) => Promise<LocalFontData[]> })
+            .queryLocalFonts;
+        if (!q) throw new Error('System fonts are not available in this browser');
+        const [f] = await q.call(window, { postscriptNames: [sf.path] });
+        if (!f) throw new Error('Font not found: ' + sf.name);
+        font = await loadFontFile(sf.name + '.ttf', await (await f.blob()).arrayBuffer(), sf.name);
+    }
     registerFont(font);
     return font;
+}
+
+// Loads what is chosen in a font list (once at a time) and redraws.
+export function loadChosenFonts(changed: () => void, failed: (text: string) => void): void {
+    const busy = new Set<string>();
+    onFontChosen((f) => {
+        if (busy.has(f.name)) return;
+        busy.add(f.name);
+        loadSystemFont(f).then(changed, (e: unknown) => { failed('Cannot load the font ' + f.name + ': ' + (e instanceof Error ? e.message : String(e))); })
+            .finally(() => { busy.delete(f.name); });
+    });
 }
 
 // Load the drawing's font references that are not loaded yet. Desktop: from their file
@@ -116,7 +143,7 @@ export async function loadFontRefs(refs: readonly FontRef[]): Promise<string[]> 
                 const bytes = await tauriInvoke<ArrayBuffer>('read_bytes', { path: r.path });
                 registerFont(await loadFontFile(r.path, bytes, r.name));
             } else if (r.source === 'system' && 'queryLocalFonts' in window) {
-                await loadSystemFont({ name: r.name, path: r.path });
+                await loadSystemFont({ name: r.name, path: r.path, source: 'system' });
             } else {
                 missing.push(r.name);
             }

@@ -16,7 +16,7 @@ import { ask } from '../ui/dialog';
 import type { Autosaver, RecoveryStore } from './autosave';
 import type { Editor } from './editor';
 import { LibraryCommands } from './libCmds';
-import { listSystemFonts, loadSystemFont, loadUserFont, systemFontsAvailable } from './fontLoader';
+import { loadUserFont } from './fontLoader';
 import { IoCommands } from './ioCmds';
 import { ImageCommands } from './imageCmds';
 import { P2D_KIND, type FileRef, type Platform } from './platform';
@@ -65,11 +65,10 @@ export class Actions {
         add('readout', 'Toggle cursor readout', () => { this.ed.readoutOn = !this.ed.readoutOn; });
         add('zoomin', 'Zoom in', () => { this.ed.zoomBy(1.25); });
         add('zoomout', 'Zoom out', () => { this.ed.zoomBy(1 / 1.25); });
-        add('ye', 'Rename current layer', () => { this.ed.message('Rename the layer in the layer list (double-click its name)'); });
+        add('ye', 'Rename current layer', () => { this.ed.message('Double-click the layer in the layer list to rename it'); });
         add('yr', 'Delete current layer', () => { later(this.deleteLayer(this.ed.drawing.settings.currentLayer)); });
         add('snapradius', 'Snap radius', () => { later(this.snapRadius()); });
         add('lf', 'Load font file', () => { later(this.loadFontFile()); });
-        add('fy', 'Load system font', () => { later(this.loadSystemFontDialog()); });
         add('snapvalues', 'Snap values', () => { later(this.snapValues()); });
         add('keytree', 'Key tree', () => { this.ed.openKeyTree(); });
         add('update', 'Check for updates', () => { later(this.checkForUpdates()); });
@@ -95,25 +94,6 @@ export class Actions {
         if (!r) return;
         const f = await loadUserFont(r.ref.name, r.bytes);
         this.useFont(f, { name: f.name, kind: f.kind, source: 'file', path: r.ref.path ?? r.ref.name });
-    }
-
-    async loadSystemFontDialog(): Promise<void> {
-        if (!systemFontsAvailable()) {
-            this.ed.message('This browser cannot list system fonts; load a font file (LF) instead', 'error');
-            return;
-        }
-        const list = await listSystemFonts();
-        if (!list.length) {
-            this.ed.message('No system fonts found', 'error');
-            return;
-        }
-        const r = await ask({ title: 'System font', text: 'Font to load (' + list.length + ' found).',
-            field: { label: 'Font', value: list[0]?.path ?? '', options: list.map((f) => ({ id: f.path, label: f.name })) },
-            buttons: [{ id: 'ok', label: 'Load' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
-        const sf = list.find((f) => f.path === r.value);
-        if (r.button !== 'ok' || !sf) return;
-        const f = await loadSystemFont(sf);
-        this.useFont(f, { name: f.name, kind: f.kind, source: this.platform.desktop ? 'file' : 'system', path: sf.path });
     }
 
     // Help > Check for updates (owner idea 2026-12-14, Phase 14): only when asked (owner).
@@ -181,9 +161,11 @@ export class Actions {
         if (d.usedImages().some((m) => m.data === null)) void this.images.loadLinked(d);
     }
 
+    emptyDrawing(): Drawing { return new Drawing(undefined, { axes: this.ed.prefs.axes }); }
+
     async newDrawing(): Promise<void> {
         if (!(await this.confirmDiscard())) return;
-        this.load(new Drawing(), 'untitled.p2d', null);
+        this.load(this.emptyDrawing(), 'untitled.p2d', null);
         await this.autosave.discard();
     }
 
@@ -213,7 +195,7 @@ export class Actions {
     // Close the drawing (Ctrl+W): ask to save, then an empty drawing.
     async closeDrawing(): Promise<void> {
         if (!(await this.confirmDiscard())) return;
-        this.load(new Drawing(), 'untitled.p2d', null);
+        this.load(this.emptyDrawing(), 'untitled.p2d', null);
         await this.autosave.discard();
         this.ed.message('Drawing closed');
         this.ed.changed();

@@ -24,8 +24,6 @@ function click(x: number, y: number): void {
     ed.pointerUp(s.x, s.y, 0, NO);
 }
 const last = (): string => ed.messages.at(-1)?.text ?? '';
-// Pick tools that repeat log the result, then the first prompt again.
-const result = (): string => ed.messages.at(-2)?.text ?? '';
 const all = (): Id[] => [...ed.drawing.entities()].map((e) => e.id);
 
 describe('point info tools', () => {
@@ -72,12 +70,12 @@ describe('entity info tools', () => {
         cmd('in');
         click(70, 0);
         click(60, 50);
-        expect(result()).toBe('Distance between entities: 40 (from X 50, Y 0 to X 50, Y 40)');
+        expect(last()).toBe('Distance between entities: 40 (from X 50, Y 0 to X 50, Y 40)');
         cmd('ci', '50,10', '10');
         cmd('in');
         click(70, 0);
         click(60, 10);
-        expect(result()).toMatch(/^Distance between entities: 0 \(they touch or cross at X 50, Y 0\)$/);
+        expect(last()).toMatch(/^Distance between entities: 0 \(they touch or cross at X 50, Y 0\)$/);
     });
 
     it('IA angle between two lines (acute and the other)', () => {
@@ -86,31 +84,31 @@ describe('entity info tools', () => {
         cmd('ia');
         click(50, 0);
         click(50, 60);
-        expect(result()).toBe('Angle: 45\u00b0 (other angle 135\u00b0)');
+        expect(last()).toBe('Angle: 45\u00b0 (other angle 135\u00b0)');
         cmd('li', '0,0', '-10,100', '', '');
         cmd('ia');
         click(50, 0);
         click(-5, 50);
-        expect(result()).toBe('Angle: 84.289\u00b0 (other angle 95.711\u00b0)');
+        expect(last()).toBe('Angle: 84.289\u00b0 (other angle 95.711\u00b0)');
     });
 
     it('IC circle and arc; II closed and open polylines', () => {
         cmd('ci', '0,0', '10');
         cmd('ic');
         click(10, 0);
-        expect(result()).toBe('Circle / arc area: area 314.159, circumference 62.832, radius 10');
+        expect(last()).toBe('Circle / arc area: area 314.159, circumference 62.832, radius 10');
         cmd('ar', '100,0', '110,0', '90,0'); // Half circle (center, start, end)
         cmd('ic');
         click(100, 10);
-        expect(result()).toBe('Circle / arc area: sector area 157.08, segment area 157.08, arc length 31.416, radius 10');
+        expect(last()).toBe('Circle / arc area: sector area 157.08, segment area 157.08, arc length 31.416, radius 10');
         cmd('re', '200,0', '240,30');
         cmd('ii');
         click(220, 0);
-        expect(result()).toBe('Polyline area: area 1200, perimeter 140');
+        expect(last()).toBe('Polyline area: area 1200, perimeter 140');
         cmd('py', '300,0', '340,0', '340,30', '');
         cmd('ii');
         click(320, 0);
-        expect(result()).toBe('Polyline area: area 600, length 70 (open: closed by a straight line for the area)');
+        expect(last()).toBe('Polyline area: area 600, length 70 (open: closed by a straight line for the area)');
     });
 
     it('IS sums the lengths of the selection; texts are skipped', () => {

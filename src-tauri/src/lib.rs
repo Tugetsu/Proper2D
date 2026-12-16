@@ -195,16 +195,74 @@ fn write_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
     fs::write(&path, bytes).map_err(|e| format!("{}: {}", path, e))
 }
 
-// TTF / OTF files in the system font folders, sorted.
-#[tauri::command]
-fn system_fonts() -> Vec<String> {
-    let mut out = Vec::new();
-    for d in font_dirs() {
-        collect_fonts(&d, 0, &mut out);
+// Full name of a font ("Arial Bold") and whether it is a symbol font, from its name and
+// cmap tables; the rest of the file is not read.
+fn font_name(path: &Path) -> Option<(String, bool)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(path).ok()?;
+    let mut part = |at: u64, len: usize| -> Option<Vec<u8>> {
+        let mut b = vec![0u8; len];
+        f.seek(SeekFrom::Start(at)).ok()?;
+        f.read_exact(&mut b).ok()?;
+        Some(b)
+    };
+    let u16_at = |b: &[u8], i: usize| -> Option<usize> { Some(usize::from(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?]))) };
+    let u32_at = |b: &[u8], i: usize| -> Option<usize> { Some((u16_at(b, i)? << 16) | u16_at(b, i + 2)?) };
+    let head = part(0, 12)?;
+    let n = u16_at(&head, 4)?;
+    let dir = part(12, n * 16)?;
+    let table = |tag: &[u8]| -> Option<(u64, usize)> {
+        (0..n).find(|i| dir[i * 16..i * 16 + 4] == *tag).and_then(|i| Some((u32_at(&dir, i * 16 + 8)? as u64, u32_at(&dir, i * 16 + 12)?)))
+    };
+    let (at, len) = table(b"name")?;
+    if len > 4_000_000 {
+        return None; // Not a real font
     }
+    let names = part(at, len)?;
+    let text = u16_at(&names, 4)?;
+    let mut best: Option<(u8, String)> = None;
+    for i in 0..u16_at(&names, 2)? {
+        let r = 6 + i * 12;
+        let (platform, lang) = (u16_at(&names, r)?, u16_at(&names, r + 4)?);
+        if u16_at(&names, r + 6)? != 4 {
+            continue;
+        }
+        let start = text + u16_at(&names, r + 10)?;
+        let Some(raw) = names.get(start..start + u16_at(&names, r + 8)?) else { continue };
+        let (rank, name) = if platform == 1 {
+            (1, raw.iter().map(|c| char::from(*c)).collect::<String>())
+        } else {
+            let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            (if platform == 3 && lang == 0x409 { 3 } else { 2 }, String::from_utf16_lossy(&units))
+        };
+        let name = name.trim().to_string();
+        if !name.is_empty() && best.as_ref().map_or(true, |b| rank > b.0) {
+            best = Some((rank, name));
+        }
+    }
+    let symbol = table(b"cmap")
+        .and_then(|(at, _)| {
+            let count = u16_at(&part(at, 4)?, 2)?;
+            let subs = part(at, 4 + count * 8)?;
+            Some((0..count).any(|i| u16_at(&subs, 4 + i * 8) == Some(3) && u16_at(&subs, 6 + i * 8) == Some(0)))
+        })
+        .unwrap_or(false);
+    Some((best?.1, symbol))
+}
+
+// TTF / OTF files in the system font folders with the names of the fonts, sorted by name
+// (Phase 16). Read outside the main thread: there can be a thousand.
+#[tauri::command(async)]
+fn system_fonts() -> Vec<serde_json::Value> {
+    let mut files = Vec::new();
+    for d in font_dirs() {
+        collect_fonts(&d, 0, &mut files);
+    }
+    let mut out: Vec<(String, bool, String)> =
+        files.into_iter().filter_map(|p| font_name(Path::new(&p)).map(|(name, symbol)| (name, symbol, p))).collect();
     out.sort();
-    out.dedup();
-    out
+    out.dedup_by(|a, b| a.0 == b.0);
+    out.into_iter().map(|(name, symbol, path)| serde_json::json!({ "name": name, "symbol": symbol, "path": path })).collect()
 }
 
 // First command-line argument that is an existing file (file association: the OS
@@ -354,10 +412,24 @@ mod tests {
         assert!(missing.is_err());
     }
 
-    // This machine's font folders exist and hold fonts (Windows, macOS, Linux desktops).
+    // This machine's font folders exist and hold fonts (Windows, macOS, Linux desktops),
+    // listed by their names, not by their files.
     #[test]
     fn system_fonts_lists_fonts() {
         assert!(!font_dirs().is_empty());
-        assert!(system_fonts().iter().any(|p| p.to_lowercase().ends_with(".ttf") || p.to_lowercase().ends_with(".otf")));
+        let list = system_fonts();
+        assert!(!list.is_empty());
+        assert!(list.iter().all(|f| f["name"].as_str().is_some_and(|n| !n.is_empty() && !n.to_lowercase().ends_with(".ttf"))));
+        if cfg!(windows) {
+            assert!(list.iter().any(|f| f["name"] == "Arial") && list.iter().any(|f| f["name"] == "Arial Bold"));
+            assert!(list.iter().any(|f| f["name"] == "Wingdings" && f["symbol"] == true));
+        }
+    }
+
+    #[test]
+    fn font_name_of_bundled_fonts() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/fonts");
+        assert_eq!(font_name(&dir.join("liberation/LiberationSans-Regular.ttf")), Some(("Liberation Sans".into(), false)));
+        assert_eq!(font_name(&dir.join("hershey/rowmans.jhf")), None);
     }
 }

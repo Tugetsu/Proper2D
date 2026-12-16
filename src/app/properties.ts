@@ -3,14 +3,14 @@
 // ("*varies*"). Geometry fields appear when all selected entities have the same type.
 
 import type { Drawing, Tx } from '../core/drawing';
-import { arcGeom, ellShape, ENTITY_LABEL, lineAngle, P, splineNurbs } from '../core/entities';
+import { arcGeom, ellShape, lineAngle, P, splineNurbs } from '../core/entities';
 import { curveLength } from '../core/curve';
 import { ellSpecOf, setEllipse } from '../core/ellipse';
 import { nurbsLength } from '../core/nurbs';
 import { validFit } from '../core/spline';
-import { fontNames } from '../core/fonts';
+import { chooseFont, fontList } from '../core/fonts';
 import { textFont } from '../core/text';
-import { textFromField, textToField } from '../tools/text';
+import { keepFont, textFromField, textToField } from '../tools/text';
 import { add, dist, polar } from '../core/geom';
 import { isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
@@ -22,7 +22,8 @@ import { evalParams } from '../core/params';
 import { instanceAngle, instanceEval, overrideValues } from '../core/parts';
 import { partLength } from '../core/geom';
 import { polyArea, polyLength, segPart } from '../core/poly';
-import { entityName } from '../core/names';
+import { entityName, selectionName } from '../core/names';
+import { outlineArea, totalLength } from '../core/outline';
 import { setClosed } from '../core/polyedit';
 import { fmtDegPlain, fmtNum } from './format';
 import { unitScale } from '../core/units';
@@ -49,10 +50,11 @@ const GEO_FIELDS: Record<EntityType, { key: string; label: string; readonly?: bo
         { key: 'a0', label: 'Start angle' }, { key: 'a1', label: 'End angle' }, { key: 'sweep', label: 'Sweep' },
         { key: 'arclength', label: 'Length', readonly: true }],
     circle: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'radius', label: 'Radius' },
-        { key: 'diameter', label: 'Diameter' }],
+        { key: 'diameter', label: 'Diameter' }, { key: 'length', label: 'Circumference', readonly: true },
+        { key: 'area', label: 'Area', readonly: true }],
     ellipse: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'ra', label: 'Major radius' },
         { key: 'rb', label: 'Minor radius' }, { key: 'rot', label: 'Rotation' },
-        { key: 'arclength', label: 'Length', readonly: true }],
+        { key: 'arclength', label: 'Length', readonly: true }, { key: 'area', label: 'Area', readonly: true }],
     ellipseArc: [{ key: 'cx', label: 'Center X' }, { key: 'cy', label: 'Center Y' }, { key: 'ra', label: 'Major radius' },
         { key: 'rb', label: 'Minor radius' }, { key: 'rot', label: 'Rotation' }, { key: 't0', label: 'Start parameter' },
         { key: 't1', label: 'End parameter' }, { key: 'arclength', label: 'Length', readonly: true }],
@@ -88,9 +90,9 @@ function choicesOf(key: string, d: Drawing): { id: string; label: string }[] {
     if (key === 'halign') return [{ id: 'left', label: 'Left' }, { id: 'center', label: 'Center' }, { id: 'right', label: 'Right' }];
     if (key === 'valign') return [{ id: 'baseline', label: 'Baseline' }, { id: 'middle', label: 'Middle' }, { id: 'top', label: 'Top' }];
     if (key === 'part') return d.parts().map((p) => ({ id: String(p.id), label: p.name }));
-    const names = new Set(fontNames().map((f) => f.name));
-    for (const e of d.entities()) if (e.type === 'text') names.add(e.font);
-    return [...names].sort().map((n) => ({ id: n, label: n }));
+    const used: string[] = [];
+    for (const e of d.entities()) if (e.type === 'text') used.push(e.font);
+    return fontList(used).map((n) => ({ id: n, label: n }));
 }
 
 // Fields that hold a length: shown and typed in the drawing's display unit (Phase 13).
@@ -136,6 +138,8 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'cx': return L(c.x);
                 case 'cy': return L(c.y);
                 case 'radius': return L(e.r);
+                case 'length': return L(2 * Math.PI * e.r);
+                case 'area': return fmtNum(Math.PI * e.r * e.r / (k * k), prec);
                 default: return L(2 * e.r);
             }
         }
@@ -150,6 +154,7 @@ function geoValue(d: Drawing, e: Readonly<Entity>, key: string, prec: number): s
                 case 'rot': return fmtDegPlain(norm(g.rot), aprec);
                 case 't0': return fmtDegPlain(norm(g.t0), aprec);
                 case 't1': return fmtDegPlain(norm(g.t0 + g.sweep), aprec);
+                case 'area': return fmtNum(Math.PI * g.a * g.b / (k * k), prec);
                 default: return L(curveLength(g));
             }
         }
@@ -274,8 +279,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
     const types = new Set(ents.map((e) => e.type));
     const fields: PropField[] = [];
     fields.push({ key: 'type', label: 'Type', kind: 'text', readonly: true,
-        value: types.size === 1 ? ENTITY_LABEL[ents[0]?.type ?? 'line'] + (ents.length > 1 ? ' (' + ents.length + ')' : '')
-            : 'Mixed (' + ents.length + ')' });
+        value: selectionName(d, ents.map((e) => e.id)) }); // With its number: "Line 59"
     fields.push({ key: 'layer', label: 'Layer', kind: 'choice', value: common(ents.map((e) => String(e.layer))),
         choices: [...d.layers.values()].map((l) => ({ id: String(l.id), label: l.name })) });
     fields.push({ key: 'color', label: 'Color', kind: 'text', value: common(ents.map((e) => colorText(e.color))) });
@@ -316,6 +320,13 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
                 value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
         }
         if (ents.length === 1 && first?.type === 'partRef') fields.push(...overrideFields(d, first));
+    }
+    // Several objects: their total length, and the area when together they close.
+    const total = ents.length > 1 ? totalLength(d, ents.map((e) => e.id)) : null;
+    if (total !== null) {
+        const k = unitScale(d.settings.unit), area = outlineArea(d, ents.map((e) => e.id));
+        fields.push({ key: 'sum', label: 'Total length', kind: 'text', readonly: true, value: fmtNum(total / k, prec) });
+        if (area !== null) fields.push({ key: 'sumarea', label: 'Enclosed area', kind: 'text', readonly: true, value: fmtNum(area / (k * k), prec) });
     }
     return fields;
 }
@@ -413,8 +424,9 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
                 tx.updateEntity(e.id, { text: textFromField(str) });
                 return;
             case 'font': {
-                const f = fontNames().find((n) => n.name === str);
+                const f = chooseFont(str);
                 tx.updateEntity(e.id, f ? { font: f.name, fontKind: f.kind } : { font: str });
+                if (f) keepFont(tx, { font: f.name, fontKind: f.kind });
                 return;
             }
             case 'halign':

@@ -7,8 +7,8 @@ approval; record them in `docs/DECISIONS.md`.
 
 Proper2D is a 2D CAD program for making laser and CNC parts. Goals:
 
-- Precise drafting like QCAD: snaps, coordinate entry, command line with QCAD
-  two-letter shortcuts, layers, rich draw and modify tools.
+- Precise drafting like QCAD: snaps, coordinate entry, value boxes at the cursor, short
+  key paths for every command, layers, rich draw and modify tools.
 - Parametric design: geometric constraints, driving dimensions and a named parameter
   table, solved by FreeCAD's PlaneGCS.
 - Fast object handling like LightBurn: selection box with scale/rotate handles,
@@ -46,19 +46,18 @@ Default layout (dark theme, black drawing area like QCAD's default):
 
     +--------------------------------------------------------------------------+
     | Menu bar: File Edit View Select Draw Constrain Dimension Modify Snap      |
-    |           Info Layer Arrange Part Image Help                              |
+    |           Layer Arrange Part Image Help                                   |
     +--------------------------------------------------------------------------+
     | Main toolbar: New Open Save | Undo Redo | Cut Copy Paste | Snap toggles   |
     | Transform bar: X [ ] Y [ ] W [ ] H [ ] lock-aspect | Angle [ ] | anchor   |
-    | Tool options bar: options of the active tool (e.g. length, radius, N)    |
     +----------------+----------------------------------------+----------------+
     | LEFT DOCK      |                                        | RIGHT DOCK     |
     | Tool palette   |            Drawing area                | Property editor|
-    | (draw and      |                                        | Layer list     |
-    |  constraint    |                                        | Parameters     |
+    | (draw and      |  value boxes and the tool's card next  | Layer list     |
+    |  constraint    |  to the cursor                         | Parameters     |
     |  categories)   |                                        | Constraints    |
     +----------------+----------------------------------------+----------------+
-    | Command line (history + input)                                           |
+    | Message line: step of the tool, last message (click: older ones)         |
     | Status bar: abs X,Y | rel @dx,dy | polar @r<a | selection info | DOF | snap |
     +--------------------------------------------------------------------------+
 
@@ -66,8 +65,9 @@ Default layout (dark theme, black drawing area like QCAD's default):
 
 - Tool palette (left): QCAD-style grid of category buttons (Point, Line, Arc,
   Circle, Ellipse, Spline/Bezier, Polyline, Shape, Text, Image, Dimension, Constrain,
-  Modify, Info, Select, Snap). Clicking a category shows its tools in a sub-palette;
-  the last used tool of each category is shown on the category button.
+  Modify, Measure, Select, Snap). Clicking a category shows its tools in a sub-palette; a
+  category of Draw starts its basic tool. The symbol of a category never changes, shows
+  its key letters, and the pane never scrolls sideways (Phase 16).
 - Property editor (left): shows and edits the properties of the selection:
   layer, color, linetype, lineweight (each "ByLayer" or explicit), construction flag,
   and geometry fields (line: start, end, length, angle; arc: center, radius, start and
@@ -95,8 +95,9 @@ the edges). Toggle with F8 and in View menu.
   nothing is under the cursor):
   - line or polyline line segment: length, angle (deg, 0 = +X, CCW positive)
   - arc or polyline arc segment: radius, diameter, sweep angle, arc length
-  - circle: radius, diameter, circumference
-  - ellipse: major and minor radius, rotation
+  - circle: radius, diameter, circumference, area
+  - ellipse: major and minor radius, rotation, area
+  - first the name with the number of the object ("Line 59"), as everywhere (Phase 16)
   - spline / bezier segment: length
   - polyline segment readouts also show the total polyline length
 - While drawing: length and angle from the last point (line), radius/diameter
@@ -104,19 +105,24 @@ the edges). Toggle with F8 and in View menu.
 - While transforming: dx, dy (move), scale factors (scale), angle (rotate).
 - Number format: up to 3 decimals by default (setting), trailing zeros removed.
 
-### 3.2 Command line and keyboard
+### 3.2 Keyboard and typed values
 
-- QCAD-compatible two-letter shortcuts typed on the canvas (e.g. `li` line, `ci`
-  circle, `re` rectangle, `mv` move, `ro` rotate, `rm` trim, `of` offset, `se` snap
-  end). Full table in `docs/ROADMAP.md` appendix. Single keys are not used as tool
-  shortcuts, so two-letter codes never collide.
-- Coordinate entry while a tool waits for a point:
-  `x,y` absolute, `@dx,dy` relative to the last point, `r<a` polar absolute,
-  `@r<a` polar relative, plain number = distance along the cursor direction.
-  All numbers can be expressions with parameters: `@w/2,0`, `@len<30+ang`.
-- Tool options (length, radius, number of sides, etc.) can be typed in the tool
-  options bar or in the command line (`r=5`).
-- Parameter assignment from the command line: `name = expression`.
+There is no command line (owner 2026-12-15, Phase 16). QCAD's two-letter codes are only
+names in the program.
+
+- Letters on the canvas go through the key tree (`docs/KEYTREE.md`): D L L draws a polyline.
+  T, while a tool is on, opens what that tool can do.
+- A digit while a tool waits for a point opens the boxes of the step next to the cursor: X
+  and Y, or length and angle. `@` opens X and Y relative to the last point. Tab: next
+  box, Enter: give the point, Esc: close the boxes.
+- All numbers can be expressions with parameters (`w/2`). Parameters, functions and
+  constants are suggested while typing, in every field that takes an expression.
+- `name=expression` in a value box adds a parameter and uses it. A name in use turns red,
+  and Enter only tells the reason.
+- Numbers of a tool (radius, number of sides) are boxes next to the cursor, its choices
+  are on its card, or the tool has a dialog.
+- A digit with no tool on asks for an object's number; the object is selected and zoomed to.
+- Tab with a selection expands it: connected objects, objects crossing it, and so on (section 5).
 - Standard keys: Esc (cancel step / leave tool / clear selection), Enter (finish
   chain), Del, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A,
   Ctrl+G group, Ctrl+Shift+G ungroup, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, arrow keys
@@ -182,8 +188,9 @@ Two font kinds:
 - Bundled outline fonts: a small OFL / permissive set (e.g. Liberation Sans, Serif and
   Mono; DejaVu Sans), shipped as separate font files with their license files.
 - User fonts: load a TTF/OTF/SVG/JHF file from disk (stored by reference in the
-  drawing settings). Desktop app: also list system fonts. Browser: system fonts only
-  where the Local Font Access API exists (Chromium); otherwise load from file.
+  drawing settings). The fonts of the computer are in the font list by their names, each
+  name in its own font, and are loaded when chosen. Browser: only where the Local Font
+  Access API exists (Chromium), after the user allows it.
 - A text entity stores the font name and kind; if the font is missing on open, the
   text is shown with a fallback font and flagged in the property editor.
 - Text options: height (cap height in mm), angle, letter spacing, line spacing,
@@ -201,9 +208,14 @@ constraints the solver sees each arc segment as an arc with its own center point
   (touching). Box color shows the mode.
 - Clicking a member of a group selects the whole group. Double-click a group to edit
   inside it (other entities dimmed); Esc leaves the group.
-- Select menu: Select all, Deselect all, Invert, Select contour (connected chain),
+- Select menu: Select all, Deselect all, Invert, Select connected,
   Select intersected entities (fence line), Select by layer, Select by color,
   Select same type, Store/Use selection.
+- Tab expands the selection: everything connected (ends that meet, an end on an object), then
+  what crosses it, and so on until nothing new is found; then the first selection again.
+- Double-click on a line or curve selects everything connected and shows its vertices.
+- A locked object cannot be selected and is marked with a lock; double-click unlocks it. A
+  double-click on an image opens its properties, locked or not.
 - Points (endpoints, centers, vertices) are selectable when the cursor is on them;
   they are drawn as small squares only when hovered or when their entity is selected.
 
@@ -246,8 +258,9 @@ Geometric: coincident (merges points), point on object (line, circle, arc, ellip
 polyline segment, spline), horizontal, vertical (line, two points, polyline line
 segment), parallel, perpendicular, tangent (line/arc/circle/ellipse combinations;
 endpoint tangency uses a single non-degenerate equation), smooth joint (G1) between
-polyline/bezier segments, equal (length or radius), midpoint, symmetric (about a line
-or a point), fix (lock point coordinates), fix entity (lock all points and radii of an entity).
+polyline/bezier segments (made by the Tangent command where two curves share an end), equal
+(length or radius), midpoint, symmetric (two objects of one type about a line or an axis),
+bisector (made by the bisector tool), fix (lock point coordinates), fix entity (lock all points and radii of an entity).
 
 Dimensional (value = expression): distance point-point, horizontal distance, vertical
 distance, point-line distance, line-line distance (parallel lines), radius, diameter,
@@ -266,6 +279,17 @@ new geometric constraint (or one enabled again) that conflicts with older ones o
 them redundant wins: the older ones are disabled, with a message; they can be enabled
 again or deleted in the Constraints panel. Points (nodes of selected entities) are
 selectable and are used by the constraint and dimension commands.
+
+The X and Y axes and the origin can be used by constraints and dimensions and are snapped
+to. They have reserved numbers and are no objects: not selected, exported or deleted. A
+drawing setting switches them off.
+
+Moving never changes a shape (Phase 16): sizes of circles, arcs and ellipses hold, also of
+connected ones, and a moved line keeps its length and direction. A move that would need a
+size to change stops at the last possible place and tells why.
+
+Measure is one tool (Phase 16): an object (sizes, and the area of its closed outline), or
+two objects or points (distance, or angle of two lines). Nothing is added.
 
 ### 7.2 Parameters
 
@@ -305,7 +329,9 @@ selectable and are used by the constraint and dimension commands.
 - Layer tree with sublayers (QCAD-like). Properties: name, color, linetype,
   lineweight, visible, frozen (hidden and not selectable), locked (visible, not
   selectable), exportable (included in DXF/SVG/PDF/PNG export), construction (never
-  exported, drawn dashed).
+  exported, drawn dashed), snappable (off: seen, not snapped to).
+- The layer list shows color, name, current mark, shown and locked; the rest is in a dialog
+  (double-click). Delete is beside Add and deletes the current layer.
 - One current layer; new entities go to it. Layer "0" always exists.
 - Entity color/linetype/lineweight are "ByLayer" by default and can be overridden per
   entity. "Set attributes by layer" resets overrides.

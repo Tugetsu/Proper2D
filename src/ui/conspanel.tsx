@@ -5,7 +5,7 @@ import type { Editor } from '../app/editor';
 import {
     constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDimShown, type Constraint,
 } from '../core/constraints';
-import { ENTITY_LABEL } from '../core/entities';
+import { constraintObjects } from '../core/names';
 import { evalParams } from '../core/params';
 import { entityPointIds, type Id } from '../core/types';
 
@@ -36,18 +36,6 @@ function CommitInput({ value, onCommit, label, testid, placeholder }: {
                 }
             }} />
     );
-}
-
-function refsText(ed: Editor, c: Readonly<Constraint>): string {
-    const d = ed.drawing;
-    const ents = constraintEntityRefs(c).map((id) => {
-        const sg = d.segment(id);
-        if (sg) return 'Segment ' + (sg.i + 1) + ' of polyline ' + sg.poly.id;
-        const e = d.geo(id);
-        return (e ? ENTITY_LABEL[e.type] : 'Entity') + ' ' + id;
-    });
-    const pts = constraintPointRefs(c).map((id) => 'P' + id);
-    return [...pts, ...ents].join(', ');
 }
 
 // Constraints touching an entity (directly or through its points).
@@ -102,7 +90,7 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                                     ed.selectConstraints([c.id]);
                                 }
                             }}>
-                                <td class="cname" title={refsText(ed, c)}>{CONSTRAINT_LABEL[c.type]}<span class="refs">{refsText(ed, c)}</span></td>
+                                <td class="cname" title={constraintObjects(ed.drawing, c)}>{CONSTRAINT_LABEL[c.type]}<span class="refs">{constraintObjects(ed.drawing, c)}</span></td>
                                 <td class="cval">
                                     {isDim(c) && (c.driving
                                         ? <CommitInput value={c.expr} label={'Value of ' + CONSTRAINT_LABEL[c.type] + ' ' + c.id}

@@ -103,6 +103,7 @@ export interface DrawingOptions {
     // This drawing is the content of that part (being edited): instances of it, or of
     // parts that contain it, would be a cycle.
     editingPart?: Id;
+    axes?: boolean; // A new drawing: false = without the axes and the origin (application preference)
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -171,7 +172,8 @@ export class Drawing {
         } else {
             const l0 = defaultLayer0(this.nextIdValue++);
             this.lays.set(l0.id, l0);
-            this.sets = { precision: 3, anglePrecision: 3, unit: 'mm', grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [], layerStates: [] };
+            this.sets = { precision: 3, anglePrecision: 3, unit: 'mm', grid: 0, currentLayer: l0.id, ltscale: 1, fonts: [], layerStates: [],
+                ...(opts.axes === false ? { axes: false } : {}) };
         }
     }
 

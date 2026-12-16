@@ -2,6 +2,7 @@
 // and resolves with the pressed button id and the field value.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { FontSelect } from './fontselect';
 
 export interface DialogSpec {
     title: string;
@@ -11,9 +12,9 @@ export interface DialogSpec {
     field?: { label: string; options: { id: string; label: string }[]; value: string };
     // More fields (text inputs, or choices with options), returned in `values` by key.
     // `check`: a check box, 'yes' or 'no'; `color`: a color (#rrggbb); `expr`: an expression
-    // (suggestions while typing).
+    // (suggestions while typing); `font`: the options are fonts.
     fields?: { key: string; label: string; value: string; options?: readonly { id: string; label: string }[]; multiline?: boolean;
-        check?: boolean; color?: boolean; expr?: boolean }[];
+        check?: boolean; color?: boolean; expr?: boolean; font?: boolean }[];
     // Called with the field values when the dialog opens and after every change (live
     // preview); the text it returns (if any) is shown under the fields.
     onChange?: (values: Record<string, string>) => string | undefined;
@@ -128,7 +129,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
         <div class={s.side ? 'dlg-back dlg-side' : 'dlg-back'} onKeyDown={onKey}>
             <div class="dlg" role="dialog" aria-label={s.title}>
                 <div class="dlg-title">{s.title}</div>
-                <div class="dlg-text">{s.text}</div>
+                {s.text ? <div class="dlg-text">{s.text}</div> : <div class="dlg-gap" />}
                 {s.field && (
                     <label class="dlg-field">{s.field.label}{' '}
                         <select value={value} onChange={(e) => { setValue((e.target as HTMLSelectElement).value); }}>
@@ -145,6 +146,9 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                                 onChange={(e) => { set(f.key, (e.target as HTMLInputElement).checked ? 'yes' : 'no'); }} />
                                 : f.color ? <input type="color" data-field={f.key} value={values[f.key] ?? '#ffffff'}
                                     onInput={(e) => { set(f.key, (e.target as HTMLInputElement).value); }} />
+                            : f.options && f.font
+                                ? <FontSelect value={values[f.key] ?? ''} data={{ 'data-field': f.key }}
+                                    onChange={(v) => { set(f.key, v); }} />
                             : f.options
                                 ? <select data-field={f.key} value={values[f.key] ?? ''}
                                     onChange={(e) => { set(f.key, (e.target as HTMLSelectElement).value); }}>

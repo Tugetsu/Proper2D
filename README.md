@@ -5,7 +5,7 @@ It combines QCAD-style precise drafting with a parametric constraint solver (Fre
 PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
 app for Windows 11 and Linux.
 
-Status: early development (version 0.2.0). Phases 0 to 15 of the
+Status: early development (version 0.3.0). Phases 0 to 16 of the
 [roadmap](docs/ROADMAP.md) are built; a few boxes still wait for manual checks (the
 installers and file association of Phase 3, DXF export in LightBurn of Phase 9).
 
@@ -29,8 +29,8 @@ installers yourself, see [Desktop app](#desktop-app-windows-and-linux) below.
 
 - **Drafting:** lines, arcs, circles, ellipses, splines, Bezier curves, polylines,
   rectangles, polygons, text (outline and single-line fonts) and dimensions; snaps,
-  coordinate entry and a command line with QCAD two-letter codes (for example `LI` for
-  a line).
+  value boxes next to the cursor and short key paths for every command (D L L draws a
+  line).
 - **Constraints:** horizontal, vertical, parallel, perpendicular, tangent, equal,
   midpoint, symmetric, fix, distances, radius, diameter and angle; driving dimensions
   and a named parameter table with expressions.
@@ -137,8 +137,8 @@ installers on GitHub. To publish a new release:
 2. Tag the commit with the same version and push the tag:
 
    ```
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
 The workflow builds the installers and publishes them as a GitHub Release. It stops if

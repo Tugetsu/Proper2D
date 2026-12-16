@@ -123,11 +123,7 @@ export class PickTool extends Tool {
             return;
         }
         this.picks.push(p);
-        if (this.flow.step(this.picks)) {
-            this.host.message(this.label + ': ' + this.prompt);
-            return;
-        }
-        this.complete();
+        if (!this.flow.step(this.picks)) this.complete();
     }
 
     // Enter: complete the picks when the current step is optional.
@@ -146,7 +142,6 @@ export class PickTool extends Tool {
         }
         this.picks = [];
         if (!this.flow.repeat) this.host.exitTool();
-        else this.host.message(this.label + ': ' + this.prompt);
     }
 
     point(_p: Pt): void { /* Picks come through pick() */ }

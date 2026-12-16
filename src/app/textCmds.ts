@@ -3,7 +3,7 @@
 // it will be; only OK changes the drawing.
 
 import type { Id, TextEnt } from '../core/types';
-import { styleOptions, textFromField, textToField, textWithValues } from '../tools/text';
+import { keepFont, styleOptions, textFromField, textToField, textWithValues } from '../tools/text';
 import { ask } from '../ui/dialog';
 import type { Editor } from './editor';
 
@@ -17,7 +17,7 @@ export async function newTextDialog(ed: Editor): Promise<void> {
         const r = await ask({
             title: 'Text', text: 'Ctrl+Enter = OK. Then click the place of the text.', side: true, cancel: 'cancel',
             fields: opts.map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value, ...(o.kind === 'number' ? { expr: true } : {}),
-                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}) })),
+                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
         });
         if (ed.tool !== tool) return;
@@ -51,7 +51,7 @@ export async function editTextDialog(ed: Editor, id: Id): Promise<boolean> {
             title: 'Edit text', text: 'Ctrl+Enter = OK.', side: true, cancel: 'cancel',
             fields: styleOptions(e.text, e, ed).map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value,
                 ...(o.kind === 'number' ? { expr: true } : {}),
-                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}) })),
+                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
             onChange: (v) => {
                 const t = read(v);
@@ -68,6 +68,7 @@ export async function editTextDialog(ed: Editor, id: Id): Promise<boolean> {
                 && ed.runChange('Edit text', (tx) => {
                     tx.updateEntity(id, { text: t.text, font: t.font, fontKind: t.fontKind, height: t.height, angle: t.angle,
                         spacing: t.spacing, lineSpacing: t.lineSpacing, halign: t.halign, valign: t.valign });
+                    keepFont(tx, t);
                 });
             ed.changed();
             return ok;

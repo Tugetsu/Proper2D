@@ -145,7 +145,7 @@ export class PasteDrawingTool extends Tool {
         super(host);
         this.shapes = [...src.entities()].map((e) => (e.type === 'partRef' ? instanceShape(src, e) : entityShape(src, e)));
     }
-    get prompt(): string { return 'Specify position of the ' + this.what + ' (reference point), Esc to finish'; }
+    get prompt(): string { return 'Specify position of the ' + this.what + ', Esc to finish'; }
     point(p: Pt): void {
         try {
             const r = this.host.drawing.transact('Paste', (tx) => pasteDrawing(tx, this.src, p));

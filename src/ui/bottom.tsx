@@ -68,8 +68,9 @@ export function StatusBar({ ed, solver }: { ed: Editor; solver: string }) {
         polar = '@' + n(Math.hypot(dx, dy)) + ' < ' + fixed(a, Math.min(ap, 3)) + '\u00B0';
     }
     const info = ed.selectionInfo();
-    let sel = info.count ? info.count + ' selected' : 'No selection';
+    let sel = info.name || 'No selection';
     if (info.length !== null) sel += ', length ' + fmtNum(info.length / k, prec);
+    if (info.area !== null) sel += ', area ' + fmtNum(info.area / (k * k), prec);
     if (info.angle !== null) sel += ', angle ' + fmtDegPlain(info.angle, ap) + '\u00B0';
     const snap = SNAP_LABEL[ed.snapMode] + (ed.restriction !== 'none' ? ' / ' + ed.restriction : '');
     const width = 2 * (prec + 7) + 2; // Characters for "x, y" with room for sign and 5 digits
@@ -79,7 +80,7 @@ export function StatusBar({ ed, solver }: { ed: Editor; solver: string }) {
             <span class="coord" data-status="rel" title="Relative to the relative zero" style={{ width: (width + 1) + 'ch' }}>{rel}</span>
             <span class="coord" data-status="polar" title="Polar, relative to the relative zero"
                 style={{ width: (width + 3) + 'ch' }}>{polar}</span>
-            <span data-status="sel">{sel}</span>
+            <span data-status="sel" class="sel" title={sel}>{sel}</span>
             <span data-status="dof" title="Degrees of freedom">{ed.dofText()}</span>
             <span data-status="snap">Snap: {snap}</span>
             <span class="grow" />

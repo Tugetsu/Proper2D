@@ -11,7 +11,7 @@ import { S } from '../ui/strings';
 import { Actions } from './actions';
 import { Autosaver, IdbStore, MemoryStore, type RecoveryStore } from './autosave';
 import { Editor } from './editor';
-import { loadBundledFonts } from './fontLoader';
+import { loadBundledFonts, loadChosenFonts, offerSystemFonts } from './fontLoader';
 import { keepLayout, loadLayout } from './layoutStore';
 import { loadPrefs, savePrefs } from './prefs';
 import { BrowserPlatform, isTauri, type Platform } from './platform';
@@ -53,6 +53,7 @@ async function start(): Promise<void> {
         const ls = localStorage;
         const p = loadPrefs(ls);
         ed.setPrefs(p.prefs, p.keys, false);
+        if (!p.prefs.axes) ed.setDrawing(actions.emptyDrawing(), ed.fileName);
         ed.onPrefs(() => {
             savePrefs(ls, ed.prefs, ed.keys);
             startAutosave(autosave, ed.prefs.autosaveMin);
@@ -62,7 +63,12 @@ async function start(): Promise<void> {
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
     ed.message('Ready. Type letters on the canvas (e.g. D L L for a line; Help > Key tree) or pick a tool.');
     ed.changed();
+    loadChosenFonts(() => { ed.changed(); }, (text) => {
+        ed.message(text, 'error');
+        ed.changed();
+    });
     void loadBundledFonts(() => { ed.changed(); }).then(() => { ed.checkFonts(); });
+    void offerSystemFonts(() => { ed.changed(); }, false);
     void actions.library.init().catch((e: unknown) => {
         ed.message('Libraries: ' + (e instanceof Error ? e.message : String(e)), 'warn');
         ed.changed();

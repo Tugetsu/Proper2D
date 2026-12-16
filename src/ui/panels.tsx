@@ -1,18 +1,20 @@
 // Left dock: property editor and layer list (SPEC 3, 8).
 
 import { layerTree } from '../core/layers';
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { applyProperty, getProperties, type PropField } from '../app/properties';
-import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
+import { layerDialog } from '../app/layerDialog';
 import type { Id, Layer } from '../core/types';
+import { FontSelect } from './fontselect';
+import { Icon } from './icons';
 
 const VARIES = '*varies*';
 
 function TextField({ ed, f }: { ed: Editor; f: PropField }) {
     const shown = f.value === null ? '' : String(f.value);
     const [text, setText] = useState(shown);
-    useEffect(() => { setText(shown); }, [shown]);
+    useLayoutEffect(() => { setText(shown); }, [shown]); // Before the user can type in it
     const commit = (): void => {
         if (text === shown || text.trim() === '') {
             setText(shown);
@@ -57,6 +59,10 @@ function Field({ ed, f }: { ed: Editor; f: PropField }) {
                 onChange={(e) => { set((e.target as HTMLInputElement).checked); }} />
         );
     }
+    if (f.key === 'font') {
+        return <FontSelect value={f.value === null ? '' : String(f.value)} empty={VARIES}
+            data={{ 'data-prop': 'font' }} onChange={set} />;
+    }
     if (f.kind === 'choice') {
         return (
             <select data-prop={f.key} value={f.value === null ? '' : String(f.value)}
@@ -91,101 +97,58 @@ export function PropertyEditor({ ed }: { ed: Editor }) {
     );
 }
 
-function LayerName({ ed, l }: { ed: Editor; l: Readonly<Layer> }) {
-    const [editing, setEditing] = useState(false);
-    const [text, setText] = useState(l.name);
-    if (!editing) {
-        return (
-            <span class="lname" data-layer-name={l.name} title="Double-click to rename"
-                onDblClick={() => {
-                    setText(l.name);
-                    setEditing(true);
-                }}>{l.name}</span>
-        );
-    }
-    const commit = (): void => {
-        setEditing(false);
-        if (text !== l.name) ed.updateLayer(l.id, { name: text }, 'Rename layer');
-        ed.changed();
-    };
+// A layer row (owner 2026-12-15, Phase 16): the mark of the current layer, color, name, shown
+// and locked. A click makes the layer current, a double-click opens its dialog.
+function LayerRow({ ed, l, depth, current }: { ed: Editor; l: Readonly<Layer>; depth: number; current: boolean }) {
+    const flag = (key: 'visible' | 'locked', label: string, icon: string) => (
+        <button type="button" class={'lflag' + (l[key] ? ' on' : '')} data-flag={key} role="switch" aria-checked={l[key]}
+            aria-label={label + ' ' + l.name} title={label}
+            onDblClick={(e) => { e.stopPropagation(); }}
+            onClick={(e) => {
+                e.stopPropagation();
+                ed.updateLayer(l.id, { [key]: !l[key] });
+                ed.changed();
+            }}><Icon name={icon} /></button>
+    );
     return (
-        <input class="lname-edit" value={text} ref={(el) => { el?.focus(); }}
-            onInput={(e) => { setText((e.target as HTMLInputElement).value); }} onBlur={commit}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter') commit();
-                else if (e.key === 'Escape') setEditing(false);
-            }} />
+        <div role="row" class={'lrow' + (current ? ' current' : '')} data-layer={l.name} data-depth={depth} aria-selected={current}
+            title="Click: current layer, double-click: its properties"
+            onClick={() => {
+                if (!current) ed.setCurrentLayer(l.id);
+                ed.changed();
+            }}
+            onDblClick={() => { void layerDialog(ed, l.id); }}>
+            <span class="lcur" aria-label={current ? 'Current layer' : undefined}>{current ? '\u25CF' : ''}</span>
+            <span class="lcolor" style={{ background: l.color }} />
+            <span class="lname" data-layer-name={l.name} style={{ paddingLeft: String(depth * 12) + 'px' }}>{l.name}</span>
+            {flag('visible', l.visible ? 'Shown' : 'Hidden', l.visible ? 'eye' : 'eye-off')}
+            {flag('locked', l.locked ? 'Locked' : 'Not locked', l.locked ? 'padlock' : 'padlock-open')}
+        </div>
     );
 }
 
-type Flag = 'visible' | 'frozen' | 'locked' | 'export' | 'construction';
-const FLAGS: { key: Flag; label: string; short: string }[] = [
-    { key: 'visible', label: 'Visible', short: 'V' },
-    { key: 'frozen', label: 'Frozen', short: 'F' },
-    { key: 'locked', label: 'Locked', short: 'L' },
-    { key: 'export', label: 'Exportable', short: 'E' },
-    { key: 'construction', label: 'Construction', short: 'C' },
-];
-
-export function LayerList({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: Id) => void }) {
-    const d = ed.drawing;
-    const layers = layerTree(d); // Sublayers under their parents (Phase 12)
-    const cur = d.settings.currentLayer;
-    const upd = (id: Id, patch: Partial<Omit<Layer, 'id'>>): void => {
-        ed.updateLayer(id, patch);
-        ed.changed();
-    };
+export function LayerList({ ed }: { ed: Editor }) {
+    const d = ed.drawing; // Sublayers stand under their parents (Phase 12)
     return (
-        <div class="panel-body layers">
-            <table>
-                <thead>
-                    <tr>
-                        <th title="Current layer">Cur</th><th>Name</th><th title="Color">Col</th>
-                        {FLAGS.map((f) => <th key={f.key} title={f.label}>{f.short}</th>)}
-                        <th>Linetype</th><th>Weight</th><th />
-                    </tr>
-                </thead>
-                <tbody>
-                    {layers.map(({ l, depth }) => (
-                        <tr key={l.id} data-layer={l.name} data-depth={depth} class={l.id === cur ? 'current' : ''}>
-                            <td><input type="radio" name="curlayer" aria-label={'Current layer ' + l.name} checked={l.id === cur}
-                                onChange={() => {
-                                    ed.setCurrentLayer(l.id);
-                                    ed.changed();
-                                }} /></td>
-                            <td style={{ whiteSpace: 'nowrap', ...(depth ? { paddingLeft: String(depth * 12) + 'px' } : {}) }}>
-                                <LayerName ed={ed} l={l} /></td>
-                            <td><input type="color" aria-label={'Color of ' + l.name} value={l.color}
-                                onChange={(e) => { upd(l.id, { color: (e.target as HTMLInputElement).value }); }} /></td>
-                            {FLAGS.map((f) => (
-                                <td key={f.key}><input type="checkbox" data-flag={f.key} aria-label={f.label + ' ' + l.name}
-                                    checked={l[f.key]} onChange={(e) => {
-                                        upd(l.id, { [f.key]: (e.target as HTMLInputElement).checked });
-                                    }} /></td>
-                            ))}
-                            <td><select aria-label={'Linetype of ' + l.name} value={l.linetype}
-                                onChange={(e) => { upd(l.id, { linetype: (e.target as HTMLSelectElement).value }); }}>
-                                {LINETYPE_NAMES.map((n) => <option key={n} value={n}>{n}</option>)}
-                            </select></td>
-                            <td><select aria-label={'Lineweight of ' + l.name} value={String(l.lineweight)}
-                                onChange={(e) => { upd(l.id, { lineweight: Number((e.target as HTMLSelectElement).value) }); }}>
-                                {LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)}</option>)}
-                            </select></td>
-                            <td>{l.name !== '0' && (
-                                <button class="small" title={'Delete layer ' + l.name} data-testid={'layer-del-' + l.name}
-                                    onClick={() => { deleteLayer(l.id); }}>x</button>
-                            )}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+        <div class="panel-body layers" role="grid" aria-label="Layers">
+            {layerTree(d).map(({ l, depth }) => <LayerRow key={l.id} ed={ed} l={l} depth={depth} current={l.id === d.settings.currentLayer} />)}
         </div>
+    );
+}
+
+// Beside Add: deletes the current layer (asks about its objects).
+export function LayerDeleteButton({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: Id) => void }) {
+    const l = ed.drawing.layer(ed.drawing.settings.currentLayer);
+    const ok = l !== undefined && l.name !== '0';
+    return (
+        <button class="small" data-testid="layer-delete" disabled={!ok} title={ok ? 'Delete layer ' + l.name : 'Layer 0 cannot be deleted'}
+            onClick={() => { if (ok) deleteLayer(l.id); }}>{'\u2212'}</button>
     );
 }
 
 export function LayerAddButton({ ed }: { ed: Editor }) {
     return (
-        <button class="small" data-testid="layer-add" title="Add layer (YA)" onClick={() => {
+        <button class="small" data-testid="layer-add" title="Add layer (L A)" onClick={() => {
             const id = ed.addLayer();
             ed.setCurrentLayer(id);
             ed.changed();

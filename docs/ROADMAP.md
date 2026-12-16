@@ -434,88 +434,87 @@ and gesture everywhere, in the browser and the desktop app alike.
 - [x] File menu lists the last four files directly (now only File > Recent files...
       opens a dialog)
 
-## Phase 16 - Owner test notes on 0.2.0 (collecting, 2026-12-15)
+## Phase 16 - Owner test notes on 0.2.0 (2026-12-15, built 2026-12-16)
 
-The owner is still testing and adds notes here; the list is analyzed and planned (tests,
-order) when the owner says it is complete. The owner's answers are in DECISIONS.md (Phase 16).
+The owner's answers are in DECISIONS.md (Phase 16).
 "Now" notes tell what the code does today (checked 2026-12-15).
 
 ### Parameters and value boxes
 
-- [ ] `L1=10` typed in a value box creates the parameter and uses it for that value: the
+- [x] `L1=10` typed in a value box creates the parameter and uses it for that value: the
       line gets the length L1 (a dimension with the expression L1). Now the parameter is
       created but the box is cleared and the line does not get it
-- [ ] A value box can only add a parameter: when the typed name is already in use
+- [x] A value box can only add a parameter: when the typed name is already in use
       (`L1=30` with an L1 in the drawing) the text turns red, and Enter writes the reason
       on the message line and changes nothing. Values are changed in the Parameters panel
-- [ ] Suggestions while typing an expression, as code editors do: `s` offers the
+- [x] Suggestions while typing an expression, as code editors do: `s` offers the
       drawing's parameters (sideLeft) and the functions and constants (sqrt, sin, pi).
       The same list in every field that takes an expression: value boxes, dialogs,
       dimensions, constraints and parameters
-- [ ] Polygon and star: the number of corners also in the box next to the cursor. Now it
+- [x] Polygon and star: the number of corners also in the box next to the cursor. Now it
       is only in the options bar at the top
-- [ ] Bug (seen in the owner's polygon picture): the value boxes cover the snap label
+- [x] Bug (seen in the owner's polygon picture): the value boxes cover the snap label
       ("Snap: ...") next to the cursor
 
 ### Text input bar
 
-- [ ] Remove the text input bar at the bottom: it takes the keyboard focus and the owner
+- [x] Remove the text input bar at the bottom: it takes the keyboard focus and the owner
       sees no use for it. Now a key on the canvas that starts no key tree group (a digit
       or a sign, for example) moves the focus there, and the next letters go there too
-- [ ] A message line stays: messages, errors, results of the info tools (total length,
+- [x] A message line stays: messages, errors, results of the info tools (total length,
       area, ...) and the instruction of the current step ("Specify next point"). Nothing
       is typed there and given commands are not listed; a click opens the older messages
-- [ ] Everything else that is only in the bar now moves next to the cursor or to a dialog:
-      - [ ] typed coordinates (10,20 and @5<30), also for the first point, which has no
+- [x] Everything else that is only in the bar now moves next to the cursor or to a dialog:
+      - [x] typed coordinates (10,20 and @5<30), also for the first point, which has no
             value boxes: for example X and Y boxes that open when a digit is typed
-      - [ ] values for tools without boxes or a dialog, and the text of the Text tool
-      - [ ] the automated UI tests start tools with typed codes: they need another way in
+      - [x] values for tools without boxes or a dialog, and the text of the Text tool
+      - [x] the automated UI tests start tools with typed codes: they need another way in
 
 ### Line and polyline
 
-- [ ] One drawing tool: polyline. A single line is a polyline with one segment, saved as
+- [x] One drawing tool: polyline. A single line is a polyline with one segment, saved as
       such. Lines of older drawings and imported files stay lines and keep working
-- [ ] Hidden from the menus, palette and key tree: horizontal, vertical, angle and
+- [x] Hidden from the menus, palette and key tree: horizontal, vertical, angle and
       relative angle lines
-- [ ] Also hidden (code kept): parallel (offset does it), tangent and orthogonal lines
+- [x] Also hidden (code kept): parallel (offset does it), tangent and orthogonal lines
       (constraints do it)
-- [ ] The bisector stays, for quick construction lines, and gets a constraint that keeps
+- [x] The bisector stays, for quick construction lines, and gets a constraint that keeps
       it in the middle of the angle. Now it gets none, and no present constraint type
       says this: probably a new type (.p2d version bump and migration)
-- [ ] Every tool and constraint for lines works the same on a polyline segment, with a
+- [x] Every tool and constraint for lines works the same on a polyline segment, with a
       test for each. Picking already sees a segment as a line; to go through: the cut
       tools, and commands that work on a selection (a selected polyline is not a line)
 
 ### Options next to the cursor
 
-- [ ] Nothing is set in the options bar at the top any more: the options of every tool
+- [x] Nothing is set in the options bar at the top any more: the options of every tool
       (for example the radius of "Circle from 2 points and radius") are in the boxes next
       to the cursor, or in a dialog of their own as for text. The X, Y, W, H, Angle bar of
       the selection stays for now (owner has no opinion yet)
 
 ### Fonts
 
-- [ ] Installed system fonts are in the font list itself, no loading one by one first. Now
+- [x] Installed system fonts are in the font list itself, no loading one by one first. Now
       Draw > Text > Load system font loads one font at a time, and the desktop app lists
       file names (arial.ttf), not font names
-- [ ] Each name in the font list is written in its own font, so the owner sees how it looks
+- [x] Each name in the font list is written in its own font, so the owner sees how it looks
 
 ### Images and locking
 
-- [ ] Double-click an image, locked or not: it is selected and a dialog opens with its
+- [x] Double-click an image, locked or not: it is selected and a dialog opens with its
       properties: transparency and a Locked switch. Now a double-click does
       nothing for an image; Opacity % is only in the Properties panel, and a locked image
       cannot be selected to get there
-- [ ] Any object can be locked and unlocked, and a small lock symbol marks a locked one.
+- [x] Any object can be locked and unlocked, and a small lock symbol marks a locked one.
       Now only Image > Set up manual tracing locks (it fades the image to 50 % and locks
       it), and Unlock images leaves it faded. The file format already has the lock for
       every object
-- [ ] A double-click on any other locked object unlocks it at once. With objects on top of each other a
+- [x] A double-click on any other locked object unlocks it at once. With objects on top of each other a
       double-click always edits the one that is not locked
 
 ### Moving connected objects
 
-- [ ] Moving an object never changes its shape: circles, arcs and ellipses keep their size
+- [x] Moving an object never changes its shape: circles, arcs and ellipses keep their size
       (ellipses also both radii and the angle), for the moved object and for the ones
       connected to it. A line between them follows by turning and changing its length.
       Now the solver may change sizes to keep the constraints. Tried 2026-12-15 with the
@@ -525,154 +524,154 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       same (r 11.03 to 9.01, ellipse b 9.0 to 9.9), and dragging both ellipses and the
       line together changes them a little (20.005 to 20.020). With radius dimensions on
       both circles the same drag keeps both sizes, so the solver can do this
-- [ ] A moved line keeps its length and direction too (it is only moved). Now it does not:
+- [x] A moved line keeps its length and direction too (it is only moved). Now it does not:
       in the owner's file (tests/fixtures/phase16/move-line.p2d, tried 2026-12-15; line 59
       starts on line 58 and is equal to the vertical line 60) a drag of line 59 by 60 to
       the right makes it 458.85 long instead of 427.70, turns it by 1.2 deg and stretches
       line 60 as well. With its length and angle held the same drags work: the line slides
       along line 58 and line 60 stays as it is
-- [ ] The same for every way of moving: drag, arrow keys, the Move tool and the X, Y boxes
-- [ ] When the move is not possible without changing a size, the object stops at the last
+- [x] The same for every way of moving: drag, arrow keys, the Move tool and the X, Y boxes
+- [x] When the move is not possible without changing a size, the object stops at the last
       possible place and the message line tells why
 
 ### Tab expands the selection
 
-- [ ] With objects selected and the focus not in a field, each Tab expands the selection
+- [x] With objects selected and the focus not in a field, each Tab expands the selection
       one step: (1) everything connected to it, (2) what crosses the selected objects,
       (3) everything connected to those, (4) what crosses those, and so on. When a Tab
       finds nothing new, it returns to the original selection. A step of one kind that
       adds nothing is skipped when the other kind still adds something. The message line
       tells the step and the number of objects. Now Tab on the canvas moves the focus to
       the first button or panel of the window
-- [ ] Connected: ends that meet, an end that lies on another object (the tangent line of
+- [x] Connected: ends that meet, an end that lies on another object (the tangent line of
       the owner's circles). All object types. Now Select connected (TC) and the double-click
       know only lines, arcs and points: in the owner's circle drawing it finds nothing,
       and polylines are never included
-- [ ] Double-click on any curve or line selects everything connected to it and shows the
+- [x] Double-click on any curve or line selects everything connected to it and shows the
       vertices of all, as the first Tab does for the selection: connected pieces work like
       one polyline. Now it fails in the owner's file (tests/fixtures/phase16/connected.p2d,
       tried 2026-12-15): a polyline that was cut into 8 pieces (they share their end
       points) gives only the piece under the cursor, and an ellipse gives only itself.
       Expected there: all 8 pieces; both ellipses and the line between them. Nothing
       crosses in that file: the crossing steps need a test drawing of their own
-- [ ] Nothing selected and no focus: Tab does nothing. In a field of a panel, the value
+- [x] Nothing selected and no focus: Tab does nothing. In a field of a panel, the value
       boxes or a dialog Tab moves to the next field, as now. A click on the canvas already
       takes the focus out of a panel
 
 ### Tools pane
 
-- [ ] The symbol of a category never changes: Line always shows the plain line. A click on it
+- [x] The symbol of a category never changes: Line always shows the plain line. A click on it
       starts the basic tool of the category. Now the symbol and the click take the tool
       that was used last
-- [ ] A category with several groups (Modify: Transform, Align, Copy, Cut, ...) shows one
+- [x] A category with several groups (Modify: Transform, Align, Copy, Cut, ...) shows one
       symbol per group; a click on a group shows only its tools. Same groups as the key tree
-- [ ] No scroll bars in the pane, horizontal never: the pane is wider, and the groups keep it
+- [x] No scroll bars in the pane, horizontal never: the pane is wider, and the groups keep it
       short enough. Now the pane is just as wide as four symbols, so the vertical bar of
       Modify (927 px of content in a 619 px pane at 1400 x 900) takes the room of the symbols
       and a horizontal bar appears. Test: every category and group, at every interface size
       and at a small window
 
-- [ ] The key letters on the symbols are easy to read: another color, a dark background of
+- [x] The key letters on the symbols are easy to read: another color, a dark background of
       their own and larger. Now they are 9 px yellow (at 100 %) and drawn over the white lines
       of the symbol. Choose from screenshots with the owner
 
 ### Axes and origin
 
-- [ ] The X and Y axes are infinite construction lines and the origin is a point: dimensions
+- [x] The X and Y axes are infinite construction lines and the origin is a point: dimensions
       and constraints can use them, and the origin can be snapped to. They are not objects:
       not exported, not deleted, not in Select all. Now they are only two 20 px marks, and a
       dimension needs a real object. Constraints refer to objects by number, so the file
       needs reserved ones (.p2d version bump, together with the bisector constraint)
-- [ ] On / off in the application preferences (new drawings) and the drawing preferences
+- [x] On / off in the application preferences (new drawings) and the drawing preferences
 
 ### Dimensions and constraints
 
-- [ ] Smart dimension stays on after a value is entered with Enter: the next dimension can be
+- [x] Smart dimension stays on after a value is entered with Enter: the next dimension can be
       picked at once, Esc ends it. The same for every dimension tool. Now they end after
       one, while the constraint tools go on
-- [ ] Line-to-line and point-to-line distance: a thin dashed line goes from the dimension
+- [x] Line-to-line and point-to-line distance: a thin dashed line goes from the dimension
       arrow to the object it measures, when the arrow is not on the object. Now the arrow of
       the owner's 150 mm dimension ends in the air beside the lower line
-- [ ] The line of these two dimensions can be dragged along the object, as the other distance
+- [x] The line of these two dimensions can be dragged along the object, as the other distance
       dimensions can be placed. Now it always sits at the start of the second line
-- [ ] Angle between two lines: an arc with arrows from one line to the other, through the
+- [x] Angle between two lines: an arc with arrows from one line to the other, through the
       label, and dashed lines where a line does not reach the arc. Now there is only a dot
       at the corner and a dotted line to the value (the angle from the X axis has its arc)
-- [ ] Symmetric: pick the symmetry axis first (a line, or the X or Y axis), then the object
+- [x] Symmetric: pick the symmetry axis first (a line, or the X or Y axis), then the object
       that stays, then the object that becomes its mirror image. Both of the same type:
       points, lines, arcs, circles, ellipses, polylines (same number of segments), splines.
       The second one takes the size and shape of the first. Now only two points and then a
       line or a center point can be picked. The center point goes from the tool; old files
       with it keep working
-- [ ] Symmetric objects stay mirrored afterwards: either one can be moved or changed, and the
+- [x] Symmetric objects stay mirrored afterwards: either one can be moved or changed, and the
       other one follows
-- [ ] One command, Tangent, for both: two curves that share an end point get the smooth joint
+- [x] One command, Tangent, for both: two curves that share an end point get the smooth joint
       (also splines), all others the tangent constraint. One mark on the drawing (now T and
       G1). Smooth joint goes from the menus, palette and key tree; its constraint type stays
       in the code and the file, so older drawings keep working
 
 ### Status bar
 
-- [ ] The status bar names what is selected: "Line 59", "3 lines, 1 circle", and for a
+- [x] The status bar names what is selected: "Line 59", "3 lines, 1 circle", and for a
       constraint its type and objects: "Parallel: line 59, line 60". Now it shows only the
       number of objects, and "No selection" when only a constraint is selected
 
 ### Measure
 
-- [ ] One tool, Measure, in place of the 12 Info tools. It picks as Smart dimension does: one
+- [x] One tool, Measure, in place of the 12 Info tools. It picks as Smart dimension does: one
       object (length; circle and arc also radius and area; closed outline also area), two
       points, a point and an object, or two objects (distance; two lines that are not
       parallel: angle). The result is shown at the cursor and on the message line, and
       nothing is added to the drawing. It stays on until Esc
-- [ ] The Info tools go from the menus, palette and key tree (code kept). Positions are in the
+- [x] The Info tools go from the menus, palette and key tree (code kept). Positions are in the
       status bar, the length of the whole selection too: it must count every type of curve
       (now only lines, arcs and circles). The area of freely clicked points has no
       replacement
 
 ### Area
 
-- [ ] Area of a circle and an ellipse in the Properties panel and in the text at the cursor.
+- [x] Area of a circle and an ellipse in the Properties panel and in the text at the cursor.
       Now only with Info > Circle / arc area (circle) or an Area dimension
-- [ ] Area of an outline made of connected pieces that closes, when all of it is selected.
+- [x] Area of an outline made of connected pieces that closes, when all of it is selected.
       Now only one closed polyline has an area (tried: 600 for a 40 x 30 triangle, right);
       for an open one Properties shows "-". The outline in the owner's test.p2d is open:
       its ends are at (-32, 114) and (-102, 110)
 
 ### Layers
 
-- [ ] A row shows only: color, name, a mark on the current layer, show / hide, lock / unlock.
+- [x] A row shows only: color, name, a mark on the current layer, show / hide, lock / unlock.
       A click on the row makes the layer current
-- [ ] Double-click on a layer: a dialog with name, parent layer, color, line weight, line
+- [x] Double-click on a layer: a dialog with name, parent layer, color, line weight, line
       type, exportable, snappable, frozen and construction. Now a double-click renames, and
       the rest is in the row. Snappable is new (the layer is seen but not snapped to)
-- [ ] Delete layer is a button beside Add layer and deletes the selected layer; the question
+- [x] Delete layer is a button beside Add layer and deletes the selected layer; the question
       about its objects stays. Now every row has its own x
 
 ### Copy and paste
 
-- [ ] Copy and Cut: a yellow crosshair at the cursor while the reference point is asked for,
+- [x] Copy and Cut: a yellow crosshair at the cursor while the reference point is asked for,
       from the first moment. Now the cursor is the same thin crosshair as with no tool, so
       nothing tells that a point is wanted. The same cursor in every tool that asks for a
       reference point
 
 ### Object numbers
 
-- [ ] Every object shows its number: Properties ("Line 59"), the text at the cursor, the
+- [x] Every object shows its number: Properties ("Line 59"), the text at the cursor, the
       Constraints panel and messages. Typing the number selects the object and zooms to it.
       Now every object, point, layer and constraint already has a number that is unique in
       the file and saved in it, and pasted objects get new ones; it is only not shown
-- [ ] A number is never used again in the same file. Now the highest number can be given again
+- [x] A number is never used again in the same file. Now the highest number can be given again
       when its object was deleted and the file opened again: the file must save the next
       number (with the same .p2d version bump)
 
 ### Tracing with the polyline
 
-- [ ] Drawing that starts at the open end of a polyline continues that polyline (one
+- [x] Drawing that starts at the open end of a polyline continues that polyline (one
       object). Now it makes a new one that is joined to it
 
-- [ ] Round line ends and corners on the canvas. Now they are cut straight there, but round
+- [x] Round line ends and corners on the canvas. Now they are cut straight there, but round
       in the PNG and SVG exports
-- [ ] A segment drawn while tracing was not connected to the previous one (owner's picture:
+- [x] A segment drawn while tracing was not connected to the previous one (owner's picture:
       two polylines with a gap of about 19 px). Tried 2026-12-15: ends that are snapped
       together stay together, also with a horizontal constraint and when dragged. A click
       more than the snap radius (10 px) from the end goes to the grid and leaves a gap
@@ -682,18 +681,20 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
 
 ### Menus, shortcut letters, slot, parts (owner 2026-12-16)
 
-- [ ] The right-click menu looks as the key panel does (the owner likes it): the letters in
+- [x] The right-click menu looks as the key panel does (the owner likes it): the letters in
       front in yellow, dark blue panel, title row. A letter runs its item
-- [ ] A click or press anywhere else closes the right-click menu and the key panel
-- [ ] The category symbols of the tools pane show their shortcut letters too (now only the
+- [x] A click or press anywhere else closes the right-click menu and the key panel
+- [x] The category symbols of the tools pane show their shortcut letters too (now only the
       tools below them do)
-- [ ] Slot tool, as in Alibre: straight slot, circular slot (center, start, end) and
+- [x] Slot tool, as in Alibre: straight slot, circular slot (center, start, end) and
       circular slot (three points). The result is fully constrained as a slot: tangent
       joints and equal ends, so only its size and place are free
-- [ ] Bug: a part made from a selection with a fixed line does not move as one, the fixed
+- [x] Bug: a part made from a selection with a fixed line does not move as one, the fixed
       line stays behind. Constraints among the selected objects go into the part and move
       with it. Constraints to anything outside the selection (also to the origin and the
-      axes) are dropped, and the message tells how many
+      axes) are dropped, and the message tells how many. Done 2026-12-16: with a part the
+      fault could not be made to happen (tests/unit/partfix16.test.ts); a *closed group* with
+      a fixed line does leave the line behind, see Phase 18
 
 ## Phase 17 - Several files in tabs (owner 2026-12-15, after Phase 16)
 
@@ -709,6 +710,9 @@ order) when the owner says it is complete. The owner's answers are in DECISIONS.
       it. Now a part is kept inside the drawing and the library is optional
 - [ ] Groups live only inside the drawing, and can be used as parts are: similar behaviour
       and options
+- A closed group with a fixed line inside does not move as one: the fixed line stays (earlier
+  decision, `innerGroupOf` in src/core/closedGroups.ts). If groups are to work as parts do, the
+  line should move with the group
 - Open questions for the owner: what a drawing shows when the library file is missing or
   changed (a copy in the drawing, or a warning); what happens to parts inside older
   drawings; whether copies of a group follow each other when one is edited; and if groups

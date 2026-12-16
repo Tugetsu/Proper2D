@@ -191,6 +191,7 @@ button.ghost:hover { background: var(--bg3); }
 .ctxmenu hr { border: 0; border-top: 1px solid #4a6a9a; margin: calc(3px * var(--ui)) 0; }
 .ctxmenu .menu-item.on { background: #3d7bd988; }
 .statusbar .coord { text-align: right; overflow: hidden; }
+.statusbar .sel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .statusbar .decimals select { background: var(--bg); border: 1px solid var(--line); font: inherit; }
 .statusbar .decimals { padding: 0 calc(10px * var(--ui)); }
 .drawing {
@@ -237,16 +238,48 @@ button.ghost:hover { background: var(--bg3); }
     padding: 1px calc(4px * var(--ui));
 }
 .props input::placeholder { color: var(--fg2); font-style: italic; }
-.layers table { width: 100%; border-collapse: collapse; }
-.layers th { font-weight: normal; color: var(--fg2); padding: 0 calc(2px * var(--ui)); }
-.layers td { padding: 1px calc(2px * var(--ui)); text-align: center; }
-.layers td:nth-child(2) { text-align: left; width: 100%; }
-.layers tr.current { background: #2d4f8655; }
-.layers select { background: var(--bg); border: 1px solid var(--line); max-width: calc(80px * var(--ui)); }
-.layers input[type=color] { width: calc(22px * var(--ui)); height: calc(18px * var(--ui)); padding: 0; border: 0; background: none; }
-.lname { cursor: text; }
-.lname-edit { width: 100%; background: var(--bg); border: 1px solid var(--accent); }
+.lrow { display: flex; align-items: center; gap: calc(5px * var(--ui)); padding: 0 calc(2px * var(--ui)); cursor: default; user-select: none; }
+.lrow:hover { background: var(--bg3); }
+.lrow.current { background: #2d4f8655; }
+.lcur { flex: none; width: calc(10px * var(--ui)); color: var(--accent); text-align: center; }
+.lcolor { flex: none; width: calc(14px * var(--ui)); height: calc(14px * var(--ui)); border: 1px solid var(--line); }
+.lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lflag { display: flex; flex: none; border: 0; background: none; padding: calc(2px * var(--ui)); color: var(--fg2); }
+.lflag:hover { background: var(--bg3); }
+.lflag.on { color: var(--fg); }
+.lflag .icon svg { width: calc(16px * var(--ui)); height: calc(16px * var(--ui)); display: block; }
 button.small { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 0 calc(6px * var(--ui)); }
+
+/* Font list: each name in its own font */
+.font-select { display: inline-block; min-width: calc(170px * var(--ui)); }
+.props .font-select { display: block; min-width: 0; }
+.font-select > button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: calc(24px * var(--ui));
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 0 calc(4px * var(--ui));
+    overflow: hidden;
+}
+.font-arrow { margin-left: auto; padding-left: calc(4px * var(--ui)); }
+.font-list { position: fixed; z-index: 200; overflow: hidden auto; background: var(--bg2); border: 1px solid var(--accent); text-align: left; }
+.font-list > div {
+    display: flex;
+    align-items: center;
+    height: calc(26px * var(--ui));
+    padding: 0 calc(8px * var(--ui));
+    content-visibility: auto;
+    contain-intrinsic-height: calc(26px * var(--ui));
+    cursor: default;
+}
+.font-list > div.on, .font-list > div:hover { background: #2d4f86; color: #fff; }
+.font-name { flex: 0 1 auto; min-width: 0; font-size: calc(15px * var(--ui)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+svg.font-name { flex: none; height: calc(20px * var(--ui)); fill: currentColor; stroke: none; }
+svg.font-name.single { fill: none; stroke: currentColor; stroke-linecap: round; }
+svg.font-name.single path { vector-effect: non-scaling-stroke; stroke-width: 1.2px; }
+.font-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: calc(6px * var(--ui)); color: var(--fg2); }
 
 /* Palette */
 .palette { padding: calc(4px * var(--ui)); overflow-y: auto; min-height: 0; flex: 1; }
@@ -322,13 +355,16 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 }
 .dlg {
     min-width: calc(340px * var(--ui));
-    max-width: calc(520px * var(--ui));
+    max-width: min(100%, calc(520px * var(--ui)));
+    max-height: 100%; /* A small window: the fields scroll, title and buttons stay */
+    overflow: hidden auto;
     background: var(--bg2);
     border: 1px solid var(--line);
     box-shadow: 0 8px 30px #000a;
 }
-.dlg-title { padding: calc(6px * var(--ui)) calc(10px * var(--ui)); background: var(--bg3); font-weight: 600; }
+.dlg-title { padding: calc(6px * var(--ui)) calc(10px * var(--ui)); background: var(--bg3); font-weight: 600; position: sticky; top: 0; z-index: 1; }
 .dlg-text { padding: calc(12px * var(--ui)) calc(10px * var(--ui)); white-space: pre-line; max-width: calc(560px * var(--ui)); }
+.dlg-gap { height: calc(10px * var(--ui)); }
 .dlg-field { display: block; padding: 0 calc(10px * var(--ui)) calc(10px * var(--ui)); }
 .dlg-field select, .dlg-field input { background: var(--bg); border: 1px solid var(--line); }
 .dlg-field textarea { display: block; width: calc(100% - calc(10px * var(--ui))); background: var(--bg); color: var(--fg); border: 1px solid var(--line); font: inherit; }
@@ -336,7 +372,7 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .edit-banner button { margin-left: calc(10px * var(--ui)); }
 .lib-editing { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: calc(4px * var(--ui)); padding: calc(5px * var(--ui)); border: 1px solid var(--accent); border-radius: calc(3px * var(--ui)); }
 .dlg-field input { padding: 1px calc(4px * var(--ui)); }
-.dlg-buttons { display: flex; justify-content: flex-end; gap: calc(6px * var(--ui)); padding: calc(8px * var(--ui)) calc(10px * var(--ui)); border-top: 1px solid var(--line); }
+.dlg-buttons { display: flex; justify-content: flex-end; gap: calc(6px * var(--ui)); padding: calc(8px * var(--ui)) calc(10px * var(--ui)); border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--bg2); }
 .dlg-buttons button { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: calc(3px * var(--ui)) calc(12px * var(--ui)); }
 .dlg-buttons button:focus { outline: 1px solid var(--accent); }
 /* Phase 13: preferences dialog */
@@ -360,7 +396,7 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .pref-combo { color: #ffd479; }
 
 /* Phase 10: a dialog at the right edge with a clear backdrop (live preview on the canvas) */
-.dlg-back.dlg-side { background: transparent; justify-content: flex-end; align-items: flex-start; padding: calc(60px * var(--ui)) calc(12px * var(--ui)); }
+.dlg-back.dlg-side { background: transparent; justify-content: flex-end; align-items: flex-start; padding: calc(60px * var(--ui)) calc(12px * var(--ui)) calc(12px * var(--ui)); }
 
 /* Phase 2: inline dimension editor, constraints and parameters panels */
 .dim-editor-box {

@@ -67,9 +67,9 @@ async function tool(page: Page, cat: string, id: string): Promise<void> {
 
 // Bundled fonts are loaded in the background; the font choice lists them when ready.
 async function fontsReady(page: Page): Promise<void> {
-    // Preact sets an option's value as a property: match the label text.
-    await expect(page.locator('[data-field=font] option', { hasText: 'Hershey Roman Simplex' })).toHaveCount(1, { timeout: 15000 });
-    await expect(page.locator('[data-field=font] option', { hasText: 'Liberation Sans' })).toHaveCount(1);
+    await page.locator('button[data-field=font]').click();
+    await expect(page.locator('[data-font="Hershey Roman Simplex"] svg')).toHaveCount(1, { timeout: 15000 });
+    await expect(page.locator('[data-font="Liberation Sans"] svg')).toHaveCount(1);
 }
 
 test('curves: ellipse, fit point spline and Bezier pen from the palette; screenshot', async ({ page }) => {
@@ -110,12 +110,15 @@ test('text: TE with outline and single-line fonts, MT, text to curves; screensho
     await cmd(page, 'sf');
     await category(page, 'text'); // Starts the tool: its dialog opens
     await fontsReady(page);
+    await page.screenshot({ path: SHOTS + 'phase16-font-list.png' });
+    await page.keyboard.press('Escape'); // Closes the list only
     await page.locator('[data-field=text]').fill('Proper2D\noutline text');
     await page.locator('[data-field=height]').fill('8');
     await page.locator('[data-dlg=ok]').click();
     await click(page, 0, 40);
     await tool(page, 'text', 'te');
-    await page.locator('[data-field=font]').selectOption('Hershey Roman Simplex');
+    await page.locator('button[data-field=font]').click();
+    await page.locator('[data-font="Hershey Roman Simplex"]').click();
     await page.locator('[data-field=text]').fill('Single-line strokes');
     await page.locator('[data-dlg=ok]').click();
     await click(page, 0, 10);
@@ -151,6 +154,6 @@ test('production build: bundled fonts load', async ({ page }) => {
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15000 });
     await page.keyboard.type('dtt'); // The production build has no test hook
     await fontsReady(page);
-    await expect(page.locator('[data-field=font] option')).toHaveCount(17);
+    await expect(page.locator('[data-font]')).toHaveCount(17);
     expect(failed).toEqual([]);
 });

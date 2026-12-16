@@ -85,7 +85,7 @@ test('layout: menus, toolbars, palette left, panels right, message line and stat
     const errors = await boot(page);
     const menus = page.locator('.menubar .menu-title');
     await expect(menus).toHaveText(['File', 'Edit', 'View', 'Select', 'Draw', 'Constrain', 'Dimension', 'Modify', 'Snap',
-        'Info', 'Layer', 'Arrange', 'Part', 'Image', 'Help']);
+        'Layer', 'Arrange', 'Part', 'Image', 'Help']);
     const box = async (sel: string): Promise<{ x: number; y: number; width: number; height: number }> => {
         const b = await page.locator(sel).first().boundingBox();
         if (!b) throw new Error('missing ' + sel);
@@ -188,21 +188,21 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     await page.keyboard.press('Escape');
     // Click selects; property editor shows the circle.
     await clickWorld(page, 60, 60);
-    await expect(page.locator('[data-prop=type]')).toHaveText('Circle');
+    await expect(page.locator('[data-prop=type]')).toHaveText(/^Circle \d+$/);
     await page.locator('input[data-prop=radius]').fill('2*10');
     await page.locator('input[data-prop=radius]').press('Enter');
     expect((await ents(page))[1]?.r).toBe(20);
     // Shift adds the line; mixed selection shows attributes only.
     await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
-    await expect(page.locator('[data-prop=type]')).toHaveText('Mixed (2)');
-    await expect(page.locator('[data-status=sel]')).toHaveText(/^2 selected,/);
+    await expect(page.locator('[data-prop=type]')).toHaveText('1 circle, 1 line');
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 circle, 1 line, length /);
     await page.locator('input[data-prop=color]').fill('1');
     await page.locator('input[data-prop=color]').press('Enter');
     expect(await page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].map((x) => x.color)))
         .toEqual([1, 1]);
     // Shift on a selected object removes it; click on empty space clears.
     await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
-    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected,/);
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^Circle \d+, length /);
     await clickWorld(page, -150, -150);
     await expect(page.locator('[data-status=sel]')).toHaveText('No selection');
     // Crossing box (right to left) touching only the line.
@@ -213,7 +213,7 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     await page.mouse.move(b.x, b.y);
     await page.screenshot({ path: SHOTS + 'phase1-crossing-box.png' });
     await page.mouse.up();
-    await expect(page.locator('[data-prop=type]')).toHaveText('Line');
+    await expect(page.locator('[data-prop=type]')).toHaveText(/^Line \d+$/);
     // Ctrl+C asks for the reference point; Ctrl+V places by it.
     await page.keyboard.press('Control+c');
     await expect(page.getByTestId('prompt')).toContainText('reference point');
@@ -278,33 +278,41 @@ test('pan, zoom at cursor, zoom extents and previous view', async ({ page }) => 
     expect(errors).toEqual([]);
 });
 
-test('layers: add, rename, current, flags, delete with move', async ({ page }) => {
+test('layers: add, dialog, current, eye and lock, delete with move', async ({ page }) => {
     const errors = await boot(page);
     await page.getByTestId('layer-add').click();
-    await page.locator('[data-layer-name="Layer"]').dblclick();
-    await page.locator('.lname-edit').fill('Cut');
-    await page.locator('.lname-edit').press('Enter');
-    const row = page.locator('tr[data-layer=Cut]');
+    const dlg = page.getByRole('dialog');
+    await page.locator('[data-layer="Layer"]').dblclick();
+    await dlg.locator('[data-field=name]').fill('Cut');
+    await dlg.locator('[data-field=linetype]').selectOption('DASHED');
+    await dlg.locator('[data-field=export]').uncheck();
+    await dlg.locator('[data-field=snap]').uncheck();
+    await page.screenshot({ path: SHOTS + 'phase1-layer-dialog.png' });
+    await page.locator('[data-dlg=ok]').click();
+    const row = page.locator('[data-layer=Cut]');
+    await expect(row).toHaveClass(/current/);
+    const l = await page.evaluate(() => window.__proper2d?.editor.drawing.layerByName('Cut'));
+    expect(l).toMatchObject({ locked: false, export: false, snap: false, linetype: 'DASHED' });
+    // A click makes a layer the current one; layer 0 cannot be deleted.
+    await page.locator('[data-layer="0"]').click();
+    await expect(row).not.toHaveClass(/current/);
+    await expect(page.getByTestId('layer-delete')).toBeDisabled();
+    await row.click();
     await expect(row).toHaveClass(/current/);
     await cmd(page, 'ci', '0,0', '5');
     await page.keyboard.press('Escape');
     expect((await ents(page))[0]?.layer).toBe('Cut');
-    await row.locator('[data-flag=locked]').check();
-    await row.locator('[data-flag=export]').uncheck();
-    await row.locator('select[aria-label="Linetype of Cut"]').selectOption('DASHED');
-    const l = await page.evaluate(() => window.__proper2d?.editor.drawing.layerByName('Cut'));
-    expect(l).toMatchObject({ locked: true, export: false, linetype: 'DASHED' });
-    await row.locator('[data-flag=locked]').uncheck();
-    await page.keyboard.press('Control+a'); // Focus is on a checkbox: still selects entities
-    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected,/);
-    await row.locator('[data-flag=locked]').check();
+    await page.keyboard.press('Control+a'); // Focus is in the panel: still selects entities
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^Circle \d+,/);
+    await row.locator('[data-flag=locked]').click();
     await page.keyboard.press('Control+a');
     await expect(page.locator('[data-status=sel]')).toHaveText('No selection'); // Locked
     expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
-    await row.locator('[data-flag=visible]').uncheck();
+    await row.locator('[data-flag=visible]').click();
+    await expect(row.locator('[data-flag=visible]')).toHaveAttribute('aria-checked', 'false');
     await page.screenshot({ path: SHOTS + 'phase1-layers.png' });
-    await page.getByTestId('layer-del-Cut').click();
-    await expect(page.getByRole('dialog')).toContainText('has 1 entities');
+    await page.getByTestId('layer-delete').click();
+    await expect(dlg).toContainText('has 1 entities');
     await page.locator('[data-dlg=move]').click();
     await expect(row).toHaveCount(0);
     expect((await ents(page))[0]?.layer).toBe('0');

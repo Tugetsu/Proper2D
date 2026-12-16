@@ -35,7 +35,8 @@ function parseDoc(text: string): KeyNode[] {
     };
     return body.split('\n## ').slice(1).map((sec) => {
         const nl = sec.indexOf('\n');
-        const head = /^([A-Z]) - (.+)$/.exec(sec.slice(0, nl));
+        const head = /^([A-Z]) - (.+?)(?: \(([a-z]+)\))?$/.exec(sec.slice(0, nl));
+        if (head?.[3]) return { key: head[1] ?? '', label: head[2] ?? '', cmd: head[3] }; // Starts its command at once
         const lines = sec.slice(nl + 1).trim().replace(/\n {2}/g, ' ').split('\n');
         const items = lines[0]?.startsWith('- ') ? lines.flatMap((l) => parse(l.slice(2))) : parse(lines.join(' '));
         return { key: head?.[1] ?? '', label: head?.[2] ?? '', items };
@@ -67,7 +68,7 @@ describe('key tree (Phase 14)', () => {
             }
         };
         check(KEY_TREE, 'top');
-        for (const g of KEY_TREE.items) expect(isGroup(g) && /^[A-Z]$/.test(g.key)).toBe(true); // Letters open groups
+        for (const g of KEY_TREE.items) expect((isGroup(g) || g.cmd === 'measure') && /^[A-Z]$/.test(g.key)).toBe(true); // Letters open groups
     });
 
     it('every menu command is reachable; every leaf is a registered command', () => {

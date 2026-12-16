@@ -1,7 +1,7 @@
 # CLAUDE.md - Proper2D
 
 Proper2D is a 2D CAD program for laser and CNC parts. It works like QCAD (precise
-drafting, snaps, layers, command line) and adds a geometric constraint solver,
+drafting, snaps, layers) and adds a geometric constraint solver,
 driving dimensions and a named parameter table. Transform handling (selection box
 with scale/rotate handles, numeric X/Y/W/H/angle) follows LightBurn.
 
@@ -53,7 +53,7 @@ Read these before working:
       snap/      snap engine and restrictions
       tools/     interactive tools as state machines (draw, modify, select, transform)
       render/    canvas renderer, hit testing, overlays (cursor readout, handles)
-      ui/        layout, docks, tool palette, property editor, layer list, command line
+      ui/        layout, docks, tool palette, property editor, layer list, value boxes
       app/       startup, wiring, settings
     tests/unit/  vitest
     tests/e2e/   Playwright (drives the real UI, takes screenshots)
@@ -73,7 +73,7 @@ Key rules:
   constraints but must report how many.
 - Renderer reads the model; it never owns state.
 - UI layout: tool palette (draw tools and constraint tools) on the LEFT, property
-  editor, layer list and the other panels on the RIGHT, command line and status bar at
+  editor, layer list and the other panels on the RIGHT, message line and status bar at
   the bottom (owner decision 2026-12-11, replaces palette right / panels left). Panels
   in the right dock can be reordered by drag, hidden and collapsed; the dock can be
   minimized.
@@ -111,7 +111,7 @@ done. Run `npm run test:e2e` when UI or tools changed.
   `tolerance.ts`). File formats: round-trip tests (write -> read -> compare).
 - DXF/DWG import: keep small sample files in `tests/fixtures/`. Exported DXF must be
   re-read by the importer and by `ezdxf` (Python) in CI.
-- Tools: e2e tests drive the mouse and command line like a user, then assert on the
+- Tools: e2e tests drive the mouse and keyboard like a user, then assert on the
   document model through the test hook `window.__proper2d` (exposed only in dev/test
   builds) and save a screenshot to `tests/e2e/screenshots/`.
 - Look at the screenshots of changed UI before reporting done.

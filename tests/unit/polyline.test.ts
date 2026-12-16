@@ -535,7 +535,7 @@ describe('readout and property editor', () => {
         const id = d.transact('p', (tx) => addPolyline(tx, [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }], [0,
             0, 0], true));
         const r = entityReadout(d, poly(d, id), 3, { x: 30, y: 20 });
-        expect(r[0]).toBe('Segment 2 / 3');
+        expect(r.slice(0, 2)).toEqual(['Polyline ' + id, 'Segment 2 / 3']);
         expect(r).toContain('Length: 40');
         expect(r).toContain('Total length: 120');
         expect(r).toContain('Area: 600');
@@ -547,7 +547,7 @@ describe('readout and property editor', () => {
             0], false));
         const fs = getProperties(d, new Set([id]));
         const val = (k: string): unknown => fs.find((f) => f.key === k)?.value;
-        expect(val('type')).toBe('Polyline');
+        expect(val('type')).toBe('Polyline ' + id);
         expect(val('vertices')).toBe('3');
         expect(val('v2x')).toBe('30');
         applyProperty(d, new Set([id]), 'v3y', '50', ev);

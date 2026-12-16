@@ -1,5 +1,5 @@
 // Main toolbar (New Open Save | Undo Redo | Cut Copy Paste | snaps | restrictions | view)
-// and the tool options bar of the active tool.
+// (the options of a tool are next to the cursor or on its card, Phase 16).
 
 import type { Editor } from '../app/editor';
 import { RESTRICT_CODES, type Restriction } from '../snap/restrict';

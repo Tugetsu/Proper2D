@@ -3,33 +3,36 @@
 Proper2D is a 2D CAD program for precise drawings: lines, arcs, curves, text and
 dimensions, held in shape by constraints and named parameters. It runs in the browser
 and as a desktop app (Windows and Linux). This guide explains how to work with it; the
-full list of commands is in the menus and under Help > Command codes.
+full list of commands is in the menus and under Help > Key tree.
 
 Letters typed on the canvas open the key tree (see 1a): for example D L L draws a line
-or polyline and M T R rotates. Codes such as `CI` are typed in the command line (upper or lower
-case); they are the QCAD two-letter codes where QCAD has one.
+or polyline and M T R rotates. Nothing else needs typing to start a command; there is no
+command line. Digits open boxes next to the cursor (see 2).
 
 ## 1. The window
 
 - **Menu bar** (top): every command, grouped as File, Edit, View, Select, Draw,
-  Constrain, Dimension, Modify, Snap, Info, Layer, Arrange, Part, Image and Help. A menu
+  Constrain, Dimension, Modify, Snap, Layer, Arrange, Part, Image and Help. A menu
   item shows its shortcut key when it has one, otherwise its letters in the key tree
   (for example M T R).
 - **Main toolbar**: new, open, save, undo, redo, cut, copy, paste and the snap modes.
 - **Transform bar**: X, Y, W, H and angle of the selection, an anchor grid that picks
   which point X and Y refer to, lock aspect, rotate and mirror buttons.
-- **Tool palette** (left): tool categories; a category shows its tools below it, in the
-  same groups as the key tree, each tool with its letters (hover for the full path). The
-  Library tab holds the part library.
+- **Tools pane** (left): one symbol per category, with its key letters. A click on a
+  category of Draw starts its basic tool; the other tools are below. A category with
+  several groups (Modify) has a symbol for each group too. The Library tab holds the part
+  library.
 - **Drawing area** (middle): wheel zooms at the cursor; middle drag or Space + drag pans.
 - **Right dock**: Layers, Groups, Properties, Constraints and Parameters panels. Drag a
   panel's title to reorder, "-" collapses it, "x" hides it (View menu shows it again),
   ">" folds the dock to a strip.
-- **Command line** (bottom): messages, the prompt of the active tool and the input box.
-- **Status bar**: cursor position, selection, degrees of freedom (DOF), snap mode,
+- **Message line** (bottom): what the active tool waits for, and the last message. A click
+  opens the older messages. Nothing is typed there.
+- **Status bar**: cursor position, what is selected ("Line 59", "3 lines, 1 circle",
+  "Parallel: line 59, line 60") with its length, area or angle, degrees of freedom (DOF), snap mode,
   display decimals and the solver state.
 
-The cursor readout (F8) shows length, angle, radius and similar values next to the
+The cursor readout (F8) shows the name, length, area, angle, radius and similar values next to the
 cursor while you hover, draw or transform.
 
 ### 1a. The key tree
@@ -38,13 +41,16 @@ Every command has a short letter path. Type the first letter on the drawing area
 key panel shows that group's entries with their letters; each letter goes one level
 down until a command starts. For example M (Modify), T (Transform), R (Rotate):
 
-- D Draw, M Modify, C Constrain and dimension, S Select, N Snap, I Info, L Layer,
+- D Draw, M Modify, C Constrain and dimension, S Select, N Snap, I Measure, L Layer,
   G Group, P Part, V View, F File, E Edit, H Help.
-- Backspace goes one level up; Esc closes the panel. Entries can also be clicked.
+- T, while a tool is on: what the tool can do now. The letters are on the tool's card.
+- Backspace goes one level up; Esc or a press anywhere else closes the panel. Entries can
+  also be clicked.
 - Help > Key tree opens the panel at the top; the menus and the palette show the same
   letters. The full list is in `docs/KEYTREE.md`.
-- Digits and other characters typed on the canvas go to the command line, so values
-  and two-letter codes can still be typed there.
+- A digit with no tool on opens the box **Object number**: every object, point and
+  constraint has a number that is never used again in the file. Enter selects the object
+  and zooms to it.
 
 ### 1b. Option dialogs
 
@@ -64,13 +70,15 @@ to its target point while you pick.
 ### 1c. Right-click menu
 
 A right click with no tool active opens a menu: first what fits the selection, then the
-groups of the key tree as submenus. The underlined letter of an entry picks it, and the
-same letters work without the menu. The key panel opens next to the cursor.
+groups of the key tree as submenus. The digits 1 to 9 pick an entry for the selection, the
+letters are those of the key tree. A press anywhere else closes the menu and does nothing
+else.
 
 ## 2. Drawing
 
-Start a tool from the palette, a menu or by typing its code, for example `PY` for a
-line or polyline, `CI` for a circle, `RE` for a rectangle, `TE` for text. The command line says what the tool waits for. Esc goes back one step or leaves the tool;
+Start a tool from the tools pane, a menu or with its letters, for example (D L L) for a
+line or polyline, (D C C) for a circle, (D S R) for a rectangle, (D T T) for text. The
+message line says what the tool waits for. Esc goes back one step or leaves the tool;
 Enter finishes a chain or repeats the last tool.
 
 Lines are drawn with the polyline: two clicks and Enter make a single line, more clicks a
@@ -83,18 +91,16 @@ The slot tools are in Draw > Shape > Slot (D S L): a straight slot from the cent
 ends, and circular slots from center, start and end or through three points. The last step
 is the width. A slot keeps its shape: the joints stay tangent and the ends equal.
 
-Points can be clicked (with snapping) or typed:
+Points can be clicked (with snapping) or typed. A digit opens the boxes X and Y next to the
+cursor (or the length and angle of the next segment); `@` opens X and Y measured from the
+last point. Tab goes to the next box, Enter gives the point. An empty box follows the
+cursor. Numbers of the tool (radius, corners of a polygon) have boxes there too, and its
+choices are on the tool's card: click them, or T and their letter.
 
-| Input | Meaning |
-|---|---|
-| `30,20` | absolute X, Y |
-| `@10,0` | relative to the relative zero (normally the last point) |
-| `50<30` | polar from the origin: length 50 at 30 degrees |
-| `@50<30` | polar from the relative zero |
-| `25` | a distance along the cursor direction |
-| `r=5` | a tool option (radius, length, number of sides...) |
-
-Every number can be an expression with parameters: `@w/2,0`, `@len<30+ang`.
+Every number can be an expression with parameters: `w/2`, `len*sin(30)`. While you type,
+names that fit are suggested: the arrow keys and Enter take one. `L1=10` in a box makes the
+parameter L1 and uses it at once. A name that is in use already turns red: change its value
+in the Parameters panel.
 
 While you draw a line or a polyline its length and angle show beside the segment, with an
 arc from the X axis (or from the previous segment: press Tab, then click X
@@ -104,25 +110,36 @@ height of a rectangle. An angle along an axis becomes a horizontal or vertical c
 
 **Snaps** (Snap menu and toolbar): free, grid, end, middle, center, on entity,
 intersection, perpendicular, tangential and auto, plus restrictions (orthogonal,
-horizontal, vertical) and manual snaps (distance from end, coordinate, polar...). `RZ`
-sets the relative zero.
+horizontal, vertical) and manual snaps (distance from end, coordinate, polar...). (N Z)
+sets the relative zero. A layer can be left out of snapping (see 8).
 
-**Draw menu**: points; lines (2 points, horizontal, vertical, angle, bisector,
-parallel, tangent, orthogonal); arcs and circles in many ways; rectangles, polygons,
-stars and polylines; ellipses and elliptic arcs; splines (control or fit points) and
-the Bezier pen; text with outline or single-line (engraving) fonts.
+**Axes**: the dashed X and Y axes are endless construction lines and the origin is a point.
+They can be used for dimensions and constraints and the origin is snapped to, but they are
+never selected, exported or deleted. Drawing preferences switch them off.
+
+**Draw menu**: points; polylines and the bisector (a construction line that stays in the
+middle of its angle); arcs and circles in many ways; rectangles, polygons,
+stars and slots; ellipses and elliptic arcs; splines (control or fit points) and
+the Bezier pen; text with outline or single-line (engraving) fonts. The font list has the
+fonts of the computer too, each name in its own font (a browser asks first).
 
 ## 3. Selecting
 
 - Click selects; Shift + click adds, or removes what is selected already.
 - Drag from left to right selects what is fully inside the box; right to left also
   selects what the box touches.
-- The Select menu adds polygon, contour (connected chain), intersected, by layer, by
+- The Select menu adds polygon, connected, intersected, by layer, by
   color, same type, invert, and stored selections.
-- **Double-click edits.** Lines, arcs and circles: the connected chain is selected and its
-  points show, to drag them or to pick them for constraints and dimensions. Polylines,
-  curves and shapes show their own points. Text opens the text dialog, a part opens part
-  editing, a group opens from the inside. Esc goes back.
+- **Tab grows the selection**: first everything connected to it, then what crosses it, then
+  what is connected to those, and so on. When nothing new is found the first selection
+  comes back.
+- **Double-click edits.** Lines and curves of every kind: all that is connected is selected
+  and its points show, to drag them or to pick them for constraints and dimensions. Text
+  opens the text dialog, an image its properties, a part opens part editing, a group opens
+  from the inside. Esc goes back.
+- **Lock** (M L L, or Properties) keeps an object where it is: it cannot be selected or
+  changed and shows a small lock. A double-click unlocks it (an image opens its dialog).
+  (M L U) unlocks all.
 
 ## 4. Moving and transforming
 
@@ -135,6 +152,10 @@ the Bezier pen; text with outline or single-line (engraving) fonts.
 - F5 / F6 rotate by 90 degrees; the Modify menu has move / copy, rotate, scale, mirror,
   flip, align and more.
 - Arrange: align, distribute, grid array and circular array.
+- Moving never changes a shape: circles, arcs and ellipses keep their size, a moved line its
+  length and direction. Lines connected to them follow. Where that is not possible the
+  object stops and the message line tells why.
+- Copy and cut ask for a reference point: the cursor is a yellow cross then.
 
 Constraints follow a transform where they can. When one cannot (for example a
 horizontal constraint after a 30 degree turn, or a dimension that a scale would change),
@@ -164,13 +185,19 @@ The Modify menu also has divide, break out, clip, stretch, explode, join, polyli
 Constraints keep the drawing's intent when something changes.
 
 - **Constrain menu**: coincident, point on object, horizontal, vertical, parallel,
-  perpendicular, tangent, smooth joint, equal, midpoint, symmetric, fix point, fix
-  entity. Pick the geometry (entities or points) after starting the command.
-- **Dimension menu**: smart dimension `D` (adapts to what you pick), distance,
+  perpendicular, tangent (smooth where two curves share an end), equal, midpoint,
+  symmetric, fix point, fix entity. Pick the geometry (entities or points) after starting
+  the command. Symmetric: the axis, the object that stays, then the one that becomes its
+  mirror image.
+- **Dimension menu**: smart dimension (C D S; adapts to what you pick, stays on until Esc), distance,
   horizontal, vertical, point-line, line-line, radius, diameter, angle, angle from the
   X axis, arc length and area. A dimension drives the geometry; a dimension on geometry that is already fixed
-  becomes a reference (it only measures). `KD` switches a dimension between the two.
+  becomes a reference (it only measures). (C D M) switches a dimension between the two.
 - Double-click a dimension to type its value; it can be an expression such as `w/2`.
+- **Measure** (I, also in the Dimension menu): one object shows its sizes (length, radius,
+  area, also of the closed outline it belongs to), a second object or point the distance, or
+  the angle of two lines. The result is at the cursor and on the message line; nothing is
+  added to the drawing. Esc ends it.
 - Colors: green = fully constrained, red = conflict, orange = redundant. The status bar
   shows the degrees of freedom left.
 - A change that the constraints cannot follow is undone, and the constraints involved
@@ -178,20 +205,22 @@ Constraints keep the drawing's intent when something changes.
   disabled, and the Constraints panel can enable or delete them.
 - Auto-constraints while drawing (coincident, point on entity, midpoint, horizontal /
   vertical) are switched in Constrain menu or in Application preferences.
-- Auto-constrain `KA` adds constraints to imported geometry, with a preview.
+- Auto-constrain (C A) adds constraints to imported geometry, with a preview.
 
 ## 7. Parameters
 
 The Parameters panel holds named values: `width = 120`, `hole = width / 10`. Use them in
 any number field, in dimensions and in typed coordinates. Expressions know + - * / ^,
 parentheses, sin cos tan asin acos atan atan2 (degrees), sqrt abs min max round floor
-ceil and pi. Renaming a parameter updates every use. You can also type `name = expr` in
-the command line.
+ceil and pi. Renaming a parameter updates every use. A new one can also be made where a
+value is typed: `name=10`.
 
 ## 8. Layers
 
-The Layers panel sets the current layer and each layer's color, linetype, lineweight,
-visibility, freeze, lock, export and construction flags. Layers can have sublayers
+The Layers panel shows each layer with its color, an eye (shown) and a lock. A click makes a
+layer the current one (blue dot); + adds a layer and - deletes the current one. A
+double-click opens its dialog: name, parent layer, color, line weight, line type,
+exportable, snappable, frozen and construction. Layers can have sublayers
 (they inherit visible, frozen, locked, export and construction). The Layer menu shows
 only the current layer, hides, freezes or locks all others, duplicates and purges
 layers, and saves layer states.
@@ -222,7 +251,8 @@ part files and whole libraries as a zip.
 ## 11. Images
 
 Image > Insert image places a bitmap (PNG, JPEG, BMP, WebP; also pasted from the
-clipboard). Scale by two points sets its real size. Set up manual tracing locks and
+clipboard). A double-click, also on a locked image, opens its properties: transparency and
+lock. Scale by two points sets its real size. Set up manual tracing locks and
 fades it so you can draw over it; Trace image makes closed polylines from it
 automatically.
 
@@ -245,21 +275,21 @@ Edit > Application preferences, Edit > Drawing preferences and Edit > Keyboard
 shortcuts open one dialog with three tabs. OK applies, Cancel or Esc closes without
 changes.
 
-**Application** (kept by the program, for every drawing): snap radius, join tolerance,
+**Application** (kept by the program, for every drawing): axes in new drawings, snap radius, join tolerance,
 auto-constraints, autosave interval (or off), where inserted images go,
 interface size (text, buttons and icons), icon size, the canvas colors (background, grid, selection, highlight, preview, snap
 marker; Default colors goes back), and the default DXF, SVG, PDF and PNG export options.
 On a light background, white entities are drawn black.
 
 **Drawing** (saved in the drawing, undoable): display unit (mm or inch), decimals of
-lengths and of angles, and grid spacing. In an inch drawing everything you type or read
+lengths and of angles, grid spacing, and the axes. In an inch drawing everything you type or read
 as a length is in inches. Switching the unit keeps the shapes: plain-number dimension
 values are converted; dimensions that use parameters are listed first, because those
 would change size.
 
 **Shortcuts**: type in the filter to find a command, click Set, then press the keys
 (Esc cancels). A shortcut needs Ctrl or Alt, or a function key, Delete, Insert, Home,
-End, Page Up, Page Down or Backspace: plain letters and digits stay for command codes.
+End, Page Up, Page Down or Backspace: plain letters and digits stay for the key tree.
 Taking a combination that another command has moves it to this command; the note says
 which command had it. Clear
 removes a command's shortcut, Defaults restores all. Esc, Enter, Space, Tab, the arrow
@@ -269,6 +299,7 @@ keys and Ctrl+V are fixed and listed at the bottom.
 
 | Key | Action |
 |---|---|
+| Tab | Grow the selection; in a field, the next field |
 | Esc | Cancel the step, leave the tool, leave the group, clear the selection |
 | Enter | Finish a chain; repeat the last tool |
 | Delete | Delete the selection |

@@ -424,15 +424,15 @@ describe('cursor readout', () => {
     it('shows line, circle and arc measures on hover, and tool values while drawing', () => {
         cmd('li', '0,0', '30,40', '', '');
         moveTo(15, 20);
-        expect(ed.readoutLines()).toEqual(['Length: 50', 'Angle: 53.13\u00B0']);
+        expect(ed.readoutLines()).toEqual(['Line 4', 'Length: 50', 'Angle: 53.13\u00B0']);
         cmd('ci', '200,0', '10');
         ed.escape();
         moveTo(210, 0);
-        expect(ed.readoutLines()).toEqual(['Radius: 10', 'Diameter: 20', 'Circumference: 62.832']);
+        expect(ed.readoutLines().slice(1)).toEqual(['Radius: 10', 'Diameter: 20', 'Circumference: 62.832', 'Area: 314.159']);
         cmd('ar', '0,100', '10,100', '90');
         ed.escape();
         moveTo(10 * Math.SQRT1_2, 100 + 10 * Math.SQRT1_2);
-        expect(ed.readoutLines()).toEqual(['Radius: 10', 'Diameter: 20', 'Sweep: 90\u00B0', 'Arc length: 15.708']);
+        expect(ed.readoutLines().slice(1)).toEqual(['Radius: 10', 'Diameter: 20', 'Sweep: 90\u00B0', 'Arc length: 15.708']);
         cmd('sf', 'li', '0,0');
         moveTo(0, 10);
         // Since Phase 11 the on-canvas value boxes show the tool values instead.

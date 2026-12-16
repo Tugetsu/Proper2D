@@ -858,6 +858,49 @@ Append-only. Format: date - question - decision - reason.
   of random codes as in Altium; a number is never used twice - Claude's proposal, asked for
   by the owner.
 
+### Phase 16 (Claude)
+
+- 2026-12-16 - Nothing is constrained to the origin or the axes by itself while drawing.
+  Axes off: not shown and not usable, constraints on them stay.
+- 2026-12-16 - Objects selected first, then a dimension command: it applies once. Started
+  without a selection it stays on.
+- 2026-12-16 - The bisector constraint has no command of its own; the line is a polyline
+  with one segment.
+- 2026-12-16 - Images are no snap targets. Image dialog: a locked image is left unselected.
+  "Unlock all objects" replaces Unlock images.
+- 2026-12-16 - A move keeps connected circles, arcs and ellipses where they are and lets the
+  lines follow; they move along only when needed. A move that breaks constraints never asks,
+  it stops with a message.
+- 2026-12-16 - A locked object's points and sizes are fixed for the solver; a change that
+  would move it is refused.
+- 2026-12-16 - Tab keeps the vertices shown when they were shown. "Select contour" is called
+  Select connected.
+- 2026-12-16 - Continuing a polyline from its start turns it around; a click on the first
+  point closes it. Free ends attract from 1.5 snap radii, with auto snap only. The kept half
+  of a cut segment keeps its constraints.
+- 2026-12-16 - Slots are always constrained. Both sides share their center, a circular slot
+  follows the cursor both ways, and a typed sweep adds construction lines.
+- 2026-12-16 - Digits open the boxes of the step, `@` measures from the last point, a comma
+  goes to Y. With no tool a digit asks for an object's number. The snap values that were
+  typed are in a dialog (N V).
+- 2026-12-16 - T opens the letters of the active tool; they are on its card. A parameter
+  made in a box is an undo step of its own.
+- 2026-12-16 - Right-click menu: digits 1 to 9 pick the entries for the selection, letters
+  the key tree. A press that closes the menu or the key panel does nothing else.
+- 2026-12-16 - Polyline editing is a group of Modify in the tools pane (M P), as in the key
+  tree.
+- 2026-12-16 - Measure: I in the key tree, and in the Dimension menu. The first object shows
+  the area of its closed outline as well; parallel lines are measured across.
+- 2026-12-16 - The delete button of the Layers panel deletes the current layer (a click on a
+  row makes it current). Layer 0 cannot be deleted, renamed or given a parent.
+- 2026-12-16 - The area of a selection is shown when the pieces make one closed outline;
+  several outlines together give none.
+- 2026-12-16 - Fonts of the computer: listed at the start in the desktop app; a browser asks
+  when the font list is opened first. A symbol font is written in the normal font. Font
+  collections (.ttc) are not read. Load system font is gone.
+- 2026-12-16 - A dialog that is higher than the window scrolls between its title and its
+  buttons.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

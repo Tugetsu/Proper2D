@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks';
 import type { Editor, PanelId } from '../app/editor';
 import { ConstraintsPanel, ParamsPanel } from './conspanel';
 import { GroupsPanel } from './groups';
-import { LayerAddButton, LayerList, PropertyEditor } from './panels';
+import { LayerAddButton, LayerDeleteButton, LayerList, PropertyEditor } from './panels';
 
 const TITLES: Record<PanelId, string> = {
     props: 'Properties', layers: 'Layers', groups: 'Groups', constraints: 'Constraints', params: 'Parameters',
@@ -84,10 +84,10 @@ export function RightDock({ ed, deleteLayer }: { ed: Editor; deleteLayer: (id: n
             </div>
             {visible.map((p) => (
                 <Panel key={p} ed={ed} id={p} dragging={dragging} setDragging={setDragging}
-                    extra={p === 'layers' ? <LayerAddButton ed={ed} /> : undefined}>
+                    extra={p === 'layers' ? <><LayerAddButton ed={ed} /><LayerDeleteButton ed={ed} deleteLayer={deleteLayer} /></> : undefined}>
                     {p === 'props' ? <PropertyEditor ed={ed} /> : p === 'constraints' ? <ConstraintsPanel ed={ed} />
                         : p === 'params' ? <ParamsPanel ed={ed} /> : p === 'groups' ? <GroupsPanel ed={ed} />
-                            : <LayerList ed={ed} deleteLayer={deleteLayer} />}
+                            : <LayerList ed={ed} />}
                 </Panel>
             ))}
             {visible.length === 0 && <div class="empty">All panels hidden (View menu)</div>}

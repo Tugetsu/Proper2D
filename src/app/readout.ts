@@ -2,6 +2,7 @@
 
 import { arcGeom, ellShape, P, splineNurbs } from '../core/entities';
 import { curveLength } from '../core/curve';
+import { entityName } from '../core/names';
 import { nurbsLength } from '../core/nurbs';
 import type { Drawing } from '../core/drawing';
 import { dist } from '../core/geom';
@@ -16,9 +17,14 @@ import { unitScale } from '../core/units';
 
 // `at`: cursor position; for a polyline it picks the segment shown.
 export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number, at?: Pt): string[] {
+    return [entityName(d, e.id), ...sizes(d, e, precision, at)];
+}
+
+function sizes(d: Drawing, e: Readonly<Entity>, precision: number, at?: Pt): string[] {
     const k = unitScale(d.settings.unit), ap = d.settings.anglePrecision;
     const L = (v: number): string => fmtNum(v / k, precision);
     const A = (rad: number): string => fmtDeg(rad, ap);
+    const Ar = (v: number): string => fmtNum(v / (k * k), precision);
     switch (e.type) {
         case 'line': {
             const a = P(d, e.p1), b = P(d, e.p2);
@@ -30,7 +36,8 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
                 'Arc length: ' + L(g.r * g.sweep)];
         }
         case 'circle':
-            return ['Radius: ' + L(e.r), 'Diameter: ' + L(2 * e.r), 'Circumference: ' + L(2 * Math.PI * e.r)];
+            return ['Radius: ' + L(e.r), 'Diameter: ' + L(2 * e.r), 'Circumference: ' + L(2 * Math.PI * e.r),
+                'Area: ' + Ar(Math.PI * e.r * e.r)];
         case 'point': {
             const p = P(d, e.p);
             return ['X: ' + L(p.x), 'Y: ' + L(p.y)];
@@ -39,7 +46,7 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
         case 'ellipseArc': {
             const g = ellShape(d, e);
             return ['Major radius: ' + L(g.a), 'Minor radius: ' + L(g.b), 'Rotation: ' + A(g.rot),
-                'Length: ' + L(curveLength(g))];
+                'Length: ' + L(curveLength(g)), ...(e.type === 'ellipse' ? ['Area: ' + Ar(Math.PI * g.a * g.b)] : [])];
         }
         case 'spline': return ['Length: ' + L(nurbsLength(splineNurbs(d, e)))];
         case 'text': {
@@ -59,10 +66,11 @@ export function entityReadout(d: Drawing, e: Readonly<Entity>, precision: number
         }
         case 'polyline': {
             const i = at ? nearestSeg(d, e, at) : 0;
-            const seg = entityReadout(d, segView(e, i), precision);
+            const seg = sizes(d, segView(e, i), precision);
+            if (e.segs.length === 1 && !e.closed) return seg; // Shown as the line or arc it is
             const out = ['Segment ' + (i + 1) + ' / ' + e.segs.length, ...seg, 'Total length: ' + L(polyLength(d, e))];
             const area = polyArea(d, e);
-            if (area !== null) out.push('Area: ' + fmtNum(area / (k * k), precision));
+            if (area !== null) out.push('Area: ' + Ar(area));
             return out;
         }
     }

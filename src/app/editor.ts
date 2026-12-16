@@ -10,14 +10,15 @@ import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../co
 import { PartCommands, type ScreenXf } from './partCmds';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
-import { arcGeom, effectiveLineweight, entityBox, entityShape, lineAngle, P } from '../core/entities';
+import { effectiveLineweight, entityBox, entityShape, lineAngle, P } from '../core/entities';
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
 import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
 import { editTextDialog } from './textCmds';
 import { imageDialog } from './imageDialog';
 import { connectedIds, crossingIds, openEndsNear } from '../core/connect';
-import { selectionName } from '../core/names';
+import { constraintName, selectionName } from '../core/names';
+import { outlineArea, totalLength } from '../core/outline';
 import { getFont } from '../core/fonts';
 import { bundledFontsLoaded, loadFontRefs } from './fontLoader';
 import { evalExpr as evalExprCore } from '../core/expr';
@@ -92,6 +93,7 @@ import { PickTool, wantMatches, type AxesUse, type Pick, type Want } from '../to
 import { AutoCommands } from './autoCmds';
 import { BooleanCommands } from './boolCmds';
 import { InfoCommands } from './infoCmds';
+import { MeasureTool } from './measureTool';
 import { LayerCommands } from './layerCmds';
 import { SelectCommands } from './selectCmds';
 import { ConstraintCommands } from './constrainCmds';
@@ -134,11 +136,13 @@ export interface ContextItem {
 
 export interface SelectionInfo {
     count: number;
+    name: string; // What is selected, also a constraint ('' = nothing)
+    area: number | null; // Of one closed outline
     length: number | null; // Total length of lines, arcs (arc length) and circles (circumference)
     angle: number | null; // Angle between exactly two selected lines, radians in [0, pi/2]
 }
 
-export type CursorKind = 'draw' | 'pan' | 'move' | 'center' | 'rotate' | 'skew-h' | 'skew-v' | 'scale-ns' | 'scale-ew'
+export type CursorKind = 'draw' | 'ref' | 'pan' | 'move' | 'center' | 'rotate' | 'skew-h' | 'skew-v' | 'scale-ns' | 'scale-ew'
     | 'scale-nwse' | 'scale-nesw';
 
 interface BoxDrag {
@@ -361,7 +365,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.changed();
             if (missing.size) {
                 this.message('Missing fonts, shown with a fallback font: ' + [...missing].join(', ')
-                    + '. Load them with LF (font file) or FY (system font).', 'warn');
+                    + '. Choose another font in their properties, or load the font file (Draw > Text > Load font file).', 'warn');
             }
         });
     }
@@ -1595,25 +1599,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     selectionInfo(): SelectionInfo {
         const d = this.drawing;
-        let length = 0;
-        let curves = 0;
         const lines: number[] = [];
         for (const id of this.selection) {
-            const e = d.entity(id);
-            if (!e) continue;
-            if (e.type === 'line') {
-                const a = P(d, e.p1), b = P(d, e.p2);
-                length += dist(a, b);
-                lines.push(lineAngle(a, b));
-                curves++;
-            } else if (e.type === 'arc') {
-                const g = arcGeom(P(d, e.c), P(d, e.s), P(d, e.e));
-                length += g.r * g.sweep;
-                curves++;
-            } else if (e.type === 'circle') {
-                length += 2 * Math.PI * e.r;
-                curves++;
-            }
+            const e = plainObject(d, id);
+            if (e?.type === 'line') lines.push(lineAngle(P(d, e.p1), P(d, e.p2)));
         }
         let angle: number | null = null;
         if (lines.length === 2 && this.selection.size === 2) {
@@ -1622,7 +1611,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (a > Math.PI / 2) a = Math.PI - a;
             angle = a;
         }
-        return { count: this.selection.size, length: curves ? length : null, angle };
+        const cons = [...this.selectedConstraints].map((id) => d.constraint(id)).filter((c) => c !== undefined);
+        const name = selectionName(d, this.selection)
+            || (cons.length === 1 && cons[0] ? constraintName(d, cons[0]) : cons.length ? cons.length + ' constraints' : '');
+        return { count: this.selection.size, name, length: totalLength(d, this.selection), area: this.selection.size ? outlineArea(d, this.selection) : null, angle };
     }
 
     // Degrees of freedom for the status bar: selection's subsystems / whole drawing.
@@ -1764,12 +1756,14 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 return;
             }
             this.keyPath = [];
-            this.keyTreeKey(k);
-            if (!this.keyPath.length) this.keyPath = null;
+            this.keyTreeKey(k); // Null after a command of the top level (I: Measure)
+            if (!this.currentKeys().length) this.keyPath = null;
             return;
         }
         this.keyTreeKey(k);
     }
+
+    private currentKeys(): readonly string[] { return this.keyPath ?? []; }
 
     // Characters for the first box, until it is drawn and takes the keyboard (canvas.tsx).
     pendingText: string | null = null;
@@ -2371,7 +2365,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // inside its box, otherwise the drawing crosshair. The UI maps it to a CSS cursor.
     cursorKind(): CursorKind {
         if (this.panLast) return 'pan';
-        if (this.tool || !this.cursorScreen) return 'draw';
+        if (this.tool) return this.tool.asksRef ? 'ref' : 'draw';
+        if (!this.cursorScreen) return 'draw';
         const h = this.xdrag?.h ?? this.handleAt(this.cursorScreen);
         if (h) {
             if (h === 'center') return 'center';
@@ -2990,6 +2985,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const tool = (id: string, cat: string, make: () => Tool): void => {
             add(id, make().label, () => { this.startTool(make()); });
         };
+        tool('measure', 'measure', () => new MeasureTool(this));
         this.infoCmds.register(tool, add);
         tool('po', 'point', () => new PointTool(this));
         tool('li', 'line', () => new LineTool(this));

@@ -71,7 +71,7 @@ test('click moves relative zero; double click selects connected; context menu; s
     // Double click on the rectangle selects its 4 connected lines.
     const r = await at(page, 20, 0);
     await page.mouse.dblclick(r.x, r.y);
-    await expect(page.locator('[data-status=sel]')).toHaveText('4 selected, length 140');
+    await expect(page.locator('[data-status=sel]')).toHaveText('4 lines, length 140, area 1200');
     await page.screenshot({ path: SHOTS + 'review-connected-selection.png' });
     // Two lines: angle between them (Escape first: a click on the selection toggles the
     // rotate handles since Phase 4). The first Escape leaves the vertices (Phase 15).
@@ -83,7 +83,7 @@ test('click moves relative zero; double click selects connected; context menu; s
     const l2 = await at(page, 40, 15);
     await page.mouse.click(l2.x, l2.y);
     await page.keyboard.up('Shift');
-    await expect(page.locator('[data-status=sel]')).toHaveText('2 selected, length 70, angle 90\u00B0');
+    await expect(page.locator('[data-status=sel]')).toHaveText('2 lines, length 70, angle 90\u00B0');
     // Right click opens the context menu; Delete from it removes the selection.
     await page.mouse.click(l2.x, l2.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Context menu' });
@@ -108,9 +108,9 @@ test('right dock: drag to reorder, collapse, hide, minimize; remembered after re
     await page.locator('[data-panel-title=constraints]').dragTo(page.locator('[data-panel=layers]'));
     await expect(titles).toHaveText(['Constraints', 'Layers', 'Groups', 'Properties', 'Parameters']);
     await page.getByRole('button', { name: 'Collapse Layers' }).click();
-    await expect(page.locator('[data-panel=layers] table')).toHaveCount(0);
+    await expect(page.locator('[data-panel=layers] .layers')).toHaveCount(0);
     await page.getByRole('button', { name: 'Expand Layers' }).click();
-    await expect(page.locator('[data-panel=layers] table')).toHaveCount(1);
+    await expect(page.locator('[data-panel=layers] .layers')).toHaveCount(1);
     await page.getByRole('button', { name: 'Hide Properties' }).click();
     await expect(titles).toHaveText(['Constraints', 'Layers', 'Groups', 'Parameters']);
     await page.locator('.menu-title', { hasText: 'View' }).click();
@@ -132,16 +132,18 @@ test('right dock: drag to reorder, collapse, hide, minimize; remembered after re
 test('selected entity keeps its layer color and lineweight, shows nodes', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'li', '-100,0', '100,0', '', '');
-    const row = page.locator('tr[data-layer="0"]');
-    await row.locator('input[type=color]').evaluate((el: HTMLInputElement) => {
+    await page.locator('[data-layer="0"]').dblclick();
+    const dlg = page.getByRole('dialog');
+    await dlg.locator('input[type=color]').evaluate((el: HTMLInputElement) => {
         el.value = '#00ff00';
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await row.locator('select[aria-label="Lineweight of 0"]').selectOption('2');
+    await dlg.locator('[data-field=lineweight]').selectOption('2');
+    await page.locator('[data-dlg=ok]').click();
     const m = await at(page, 50, 0);
     await page.mouse.click(m.x, m.y);
-    await expect(page.locator('[data-status=sel]')).toHaveText(/^1 selected/);
+    await expect(page.locator('[data-status=sel]')).toHaveText(/^Line \d+, length 200$/);
     await page.mouse.move(m.x, m.y + 200);
     await page.waitForTimeout(100);
     const box = await page.getByTestId('canvas').boundingBox();

@@ -37,8 +37,8 @@ describe('system fonts (browser, Local Font Access API)', () => {
         fakeLocalFonts();
         expect(systemFontsAvailable()).toBe(true);
         const list = await listSystemFonts();
-        expect(list).toEqual([{ name: 'Office Serif Regular', path: 'OfficeSerif-Regular' }]);
-        const f = await loadSystemFont(list[0] ?? { name: '', path: '' });
+        expect(list).toEqual([{ name: 'Office Serif Regular', path: 'OfficeSerif-Regular', source: 'system' }]);
+        const f = await loadSystemFont(list[0] ?? { name: '', path: '', source: 'system' });
         expect(f.name).toBe('Office Serif Regular');
         expect(f.kind).toBe('outline');
         expect(getFont('Office Serif Regular')?.glyph('A')?.contours.length).toBeGreaterThan(0);
@@ -68,6 +68,6 @@ describe('missing font warning', () => {
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => setTimeout(r, 0));
         const warn = ed.messages.filter((m) => m.level === 'warn').map((m) => m.text);
-        expect(warn).toEqual(['Missing fonts, shown with a fallback font: Gone Sans. Load them with LF (font file) or FY (system font).']);
+        expect(warn).toEqual(['Missing fonts, shown with a fallback font: Gone Sans. Choose another font in their properties, or load the font file (Draw > Text > Load font file).']);
     });
 });

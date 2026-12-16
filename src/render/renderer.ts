@@ -846,6 +846,15 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
 
     const tool = ed.tool;
     if (tool instanceof PickTool && ed.hoverNode) drawNodes(ctx, v, [ed.hoverNode], ed.hoverNode);
+    if (tool instanceof PickTool) { // Measure: the line between the nearest points
+        ctx.strokeStyle = COLORS.preview;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (const s of tool.dashed()) tracePath(ctx, v, s);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
     if (tool && !(tool instanceof PickTool)) {
         ctx.strokeStyle = COLORS.preview;
         ctx.lineWidth = 1;
