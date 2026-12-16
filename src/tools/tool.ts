@@ -28,7 +28,7 @@ export interface ToolHost {
 }
 
 export interface ToolOption {
-    key: string; // Name used in the command line: key=value
+    key: string;
     label: string;
     kind: 'number' | 'choice' | 'button' | 'text'; // button: setOption(key, '') runs an action; text: free text
     value: string; // Expression text (number) or choice id; unused for buttons
@@ -52,7 +52,7 @@ export interface ToolDialog {
 export interface InputField {
     key: string;
     label: string;
-    kind: 'length' | 'angle';
+    kind: 'length' | 'angle' | 'coord'; // coord: a length that may be negative
     value: number;
 }
 
@@ -94,7 +94,7 @@ export abstract class Tool {
 
     constructor(protected readonly host: ToolHost) {}
 
-    // Current step instruction shown in the command line / status.
+    // Current step instruction shown on the message line.
     abstract get prompt(): string;
 
     // Point used for relative coordinate entry, perpendicular/tangent snaps and readout.
@@ -157,7 +157,7 @@ export abstract class Tool {
 
     options(): ToolOption[] { return []; }
 
-    // Set an option from the options bar or the command line. Return an error text or null.
+    // Set an option (box, card, dialog or letter). Return an error text or null.
     setOption(key: string, _value: string): string | null { return 'Unknown option "' + key + '"'; }
 
     // Options dialog (owner idea 2026-12-14, Phase 14): tools that return one show their
@@ -171,6 +171,15 @@ export abstract class Tool {
 
     // Points of what is being drawn that snap as open ends (where a polyline closes).
     ownEnds(): Pt[] { return []; }
+
+    // A value asked for without a point (scale an image: the real distance). It gets a box
+    // at the cursor, and value() takes what is typed.
+    valueBox(): { label: string; kind: 'length' | 'angle'; value: number } | null { return null; }
+
+    // The options are in a dialog of the tool's own (text): no card and no boxes.
+    get ownDialog(): boolean { return false; }
+    // Enter in an option box also finishes the step (a snap made of typed values).
+    get enterInBox(): boolean { return false; }
 
     // Entities the snap engine must ignore (e.g. pasted preview).
     excluded(): ReadonlySet<Id> { return EMPTY; }

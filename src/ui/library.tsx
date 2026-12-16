@@ -150,7 +150,7 @@ export function LibraryPanel({ ed, actions }: { ed: Editor; actions: Actions }) 
                     {cur.entry && <div class="lib-desc">{cur.entry.lib.name}/{cur.entry.path}</div>}
                     {exposed.map((name) => (
                         <label key={name} class="lib-param">{name}
-                            <input type="text" data-param={name} placeholder={String(Number((defaults.get(name) ?? 0).toFixed(6)))}
+                            <input type="text" data-param={name} data-expr placeholder={String(Number((defaults.get(name) ?? 0).toFixed(6)))}
                                 value={values[name] ?? ''} onKeyDown={(e) => { e.stopPropagation(); }}
                                 onInput={(e) => { setValues({ ...values, [name]: (e.target as HTMLInputElement).value }); }} />
                         </label>

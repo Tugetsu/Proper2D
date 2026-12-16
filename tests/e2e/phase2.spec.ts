@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { messages, submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -37,11 +38,7 @@ async function click(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 const types = (page: Page): Promise<string[]> => page.evaluate(() =>
@@ -91,7 +88,7 @@ test('rectangle gets auto-constraints; constraints panel, glyphs and DOF; fully 
     // A click, not uncheck(): the refusal keeps the box ticked, which uncheck() reports as a
     // failure whenever the panel redraws before it looks.
     await ref.locator('input[aria-label^="Measure only"]').click();
-    await expect(page.locator('.cmd-log .msg.error').last()).toContainText('refused');
+    await expect.poll(() => messages(page, 'error')).toContain('refused');
     await expect(ref.locator('input[aria-label^="Measure only"]')).toBeChecked();
     await expect(page.locator('[data-panel=constraints] tr.conflict').first()).toBeVisible();
     await page.screenshot({ path: SHOTS + 'phase2-refused-flash.png' });
@@ -130,7 +127,7 @@ test('palette Constrain / Dimension tools, inline value editor, new constraint w
     // struck through in the panel, enable it again with its checkbox).
     await click(page, 40, 0);
     await cmd(page, 'kv');
-    await expect(page.locator('.cmd-log .msg.warn').last()).toContainText('Disabled older constraint Horizontal');
+    await expect.poll(() => messages(page, 'warn')).toContain('Disabled older constraint Horizontal');
     expect(await types(page)).toEqual(['hor', 'dist', 'ver']);
     await expect(page.locator('[data-panel=constraints] tr.disabled')).toHaveCount(1);
     await page.screenshot({ path: SHOTS + 'phase2-override.png' });

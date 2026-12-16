@@ -167,16 +167,16 @@ describe('draw tools via command line', () => {
 // Since Phase 14 the canvas letters drive the key tree (owner 2026-12-14); the codes are
 // typed in the command line.
 describe('keys typed on the canvas (key tree)', () => {
-    it('D L L starts the polyline; D C 2 with a digit works; other text goes to the command line', () => {
-        for (const k of 'dll') expect(ed.typeOnCanvas(k)).toBeNull();
+    it('D L L starts the polyline; D C 2 with a digit works', () => {
+        for (const k of 'dll') ed.typeOnCanvas(k);
         expect(ed.tool?.id).toBe('py');
         ed.escape();
-        for (const k of 'dc2') expect(ed.typeOnCanvas(k)).toBeNull();
+        for (const k of 'dc2') ed.typeOnCanvas(k);
         expect(ed.tool?.id).toBe('c2');
         ed.escape();
-        expect(ed.typeOnCanvas('w')).toBe('w'); // Not a top-level key
-        expect(ed.typeOnCanvas('5')).toBe('5');
-        expect(ed.typeOnCanvas('l')).toBeNull(); // L: Layer group
+        ed.typeOnCanvas('w'); // Not a top-level key
+        expect(ed.keyPanel()).toBeNull();
+        ed.typeOnCanvas('l'); // L: Layer group
         expect(ed.keyPanel()?.title).toBe('Layer');
         ed.escape();
         cmd('li');

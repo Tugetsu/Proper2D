@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { PROD_URL, TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -48,11 +49,7 @@ async function drag(page: Page, a: [number, number], b: [number, number]): Promi
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 const types = (page: Page): Promise<string[]> => page.evaluate(() =>
@@ -71,8 +68,8 @@ async function tool(page: Page, cat: string, id: string): Promise<void> {
 // Bundled fonts are loaded in the background; the font choice lists them when ready.
 async function fontsReady(page: Page): Promise<void> {
     // Preact sets an option's value as a property: match the label text.
-    await expect(page.locator('[data-opt=font] option', { hasText: 'Hershey Roman Simplex' })).toHaveCount(1, { timeout: 15000 });
-    await expect(page.locator('[data-opt=font] option', { hasText: 'Liberation Sans' })).toHaveCount(1);
+    await expect(page.locator('[data-field=font] option', { hasText: 'Hershey Roman Simplex' })).toHaveCount(1, { timeout: 15000 });
+    await expect(page.locator('[data-field=font] option', { hasText: 'Liberation Sans' })).toHaveCount(1);
 }
 
 test('curves: ellipse, fit point spline and Bezier pen from the palette; screenshot', async ({ page }) => {
@@ -111,15 +108,16 @@ test('curves: ellipse, fit point spline and Bezier pen from the palette; screens
 test('text: TE with outline and single-line fonts, MT, text to curves; screenshot', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'sf');
-    await tool(page, 'text', 'te');
+    await category(page, 'text'); // Starts the tool: its dialog opens
     await fontsReady(page);
-    await cmd(page, 'Proper2D\\noutline text');
-    await page.locator('[data-opt=height]').fill('8');
-    await page.locator('[data-opt=height]').press('Enter');
+    await page.locator('[data-field=text]').fill('Proper2D\noutline text');
+    await page.locator('[data-field=height]').fill('8');
+    await page.locator('[data-dlg=ok]').click();
     await click(page, 0, 40);
-    await page.locator('[data-opt=font]').selectOption('Hershey Roman Simplex');
-    await page.locator('[data-opt=text]').fill('Single-line strokes');
-    await page.locator('[data-opt=text]').press('Enter');
+    await tool(page, 'text', 'te');
+    await page.locator('[data-field=font]').selectOption('Hershey Roman Simplex');
+    await page.locator('[data-field=text]').fill('Single-line strokes');
+    await page.locator('[data-dlg=ok]').click();
     await click(page, 0, 10);
     await page.keyboard.press('Escape');
     const texts = await page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])]
@@ -151,9 +149,8 @@ test('production build: bundled fonts load', async ({ page }) => {
     page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
     await page.goto(PROD_URL);
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15000 });
-    await page.locator('#cmd-input').fill('te');
-    await page.locator('#cmd-input').press('Enter');
+    await page.keyboard.type('dtt'); // The production build has no test hook
     await fontsReady(page);
-    await expect(page.locator('[data-opt=font] option')).toHaveCount(17);
+    await expect(page.locator('[data-field=font] option')).toHaveCount(17);
     expect(failed).toEqual([]);
 });

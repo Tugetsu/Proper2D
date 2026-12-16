@@ -31,7 +31,7 @@ button, input, select { font: inherit; color: inherit; }
     height: 100%;
     user-select: none;
 }
-.cmd-log, input { user-select: text; }
+input { user-select: text; }
 
 /* Menu bar */
 .menubar {
@@ -248,20 +248,38 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     pointer-events: none;
 }
 
-/* Command line and status bar */
-.cmdline { border-top: 1px solid var(--line); background: var(--bg); }
-.cmd-log {
-    height: calc(64px * var(--ui));
+/* Message line and status bar */
+.msgline { position: relative; border-top: 1px solid var(--line); background: var(--bg); }
+.msg-row {
+    display: flex;
+    gap: calc(14px * var(--ui));
+    width: 100%;
+    min-height: calc(20px * var(--ui));
+    padding: calc(3px * var(--ui)) calc(8px * var(--ui));
+    background: none;
+    border: 0;
+    text-align: left;
+    font: calc(12px * var(--ui)) system-ui, sans-serif;
+}
+.msg-row:hover { background: var(--bg2); }
+.msg-row .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-prompt { white-space: nowrap; color: #e8c86a; }
+.msg-log {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 25;
+    max-height: calc(240px * var(--ui));
     overflow-y: auto;
-    padding: calc(2px * var(--ui)) calc(6px * var(--ui));
-    font: calc(11px * var(--ui)) ui-monospace, Consolas, monospace;
+    padding: calc(4px * var(--ui)) calc(8px * var(--ui));
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 12px #0008;
+    user-select: text;
 }
 .msg.error { color: var(--err); }
 .msg.warn { color: #ffb050; }
-.msg.input { color: var(--fg2); }
-.cmd-row { display: flex; align-items: center; gap: calc(6px * var(--ui)); padding: calc(2px * var(--ui)) calc(6px * var(--ui)); border-top: 1px solid var(--line); }
-.cmd-prompt { white-space: nowrap; color: #e8c86a; }
-#cmd-input { flex: 1; background: var(--bg); border: 0; outline: none; font: calc(12px * var(--ui)) ui-monospace, Consolas, monospace; }
 .statusbar {
     display: flex;
     background: var(--bg2);
@@ -421,7 +439,32 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .td-foot button { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 1px calc(12px * var(--ui)); }
 .td-foot button:hover:not(:disabled) { border-color: var(--fg2); }
 .td-foot button:disabled { opacity: 0.5; }
-.td-field input.bad { outline: 1px solid #ff5050; }
+.td-field input.bad { outline: 1px solid #ff5050; color: #ff6b6b; }
+.tool-card { min-width: 0; padding-bottom: calc(4px * var(--ui)); }
+.tool-card .td-title { margin-bottom: calc(3px * var(--ui)); }
+.tc-row { display: flex; align-items: center; gap: calc(4px * var(--ui)); padding: 1px calc(8px * var(--ui)); white-space: nowrap; }
+.tool-card .key { color: #ffcc00; font: bold calc(12px * var(--ui)) ui-monospace, Consolas, monospace; }
+.tc-row > .key { width: calc(12px * var(--ui)); }
+.tc-row button .key { margin-right: calc(4px * var(--ui)); }
+.tc-label { min-width: calc(64px * var(--ui)); }
+.tc-row button { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 1px calc(7px * var(--ui)); }
+.tc-row button:hover { border-color: var(--fg2); }
+.tc-row button.on { background: #2d4f86; border-color: var(--accent); }
+
+/* Suggestions for expressions (Phase 16) */
+.suggest {
+    position: fixed;
+    z-index: 70;
+    max-height: calc(170px * var(--ui));
+    overflow-y: auto;
+    min-width: calc(150px * var(--ui));
+    background: #202a3af8;
+    border: 1px solid #4a6a9a;
+    font: calc(12px * var(--ui)) ui-monospace, Consolas, monospace;
+}
+.suggest div { display: flex; justify-content: space-between; gap: calc(14px * var(--ui)); padding: 1px calc(8px * var(--ui)); cursor: pointer; }
+.suggest div:hover, .suggest div.on { background: #3d7bd988; }
+.suggest-kind { color: var(--fg2); }
 .td-btn { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 1px calc(6px * var(--ui)); text-align: left; }
 .td-btn:hover { border-color: var(--fg2); }
 .td-items { border: 1px solid #34465f; padding: calc(2px * var(--ui)) calc(6px * var(--ui)); margin: 0; max-height: calc(90px * var(--ui)); overflow-y: auto; }
@@ -460,19 +503,18 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
 .groups .gacts button { padding: 0 calc(4px * var(--ui)); margin-left: calc(2px * var(--ui)); }
 .groups.empty { color: var(--fg2); padding: calc(4px * var(--ui)); }
 
-/* On-canvas value boxes while drawing (Phase 11) */
+/* Value boxes next to the cursor (Phase 11, 16) */
 .draw-inputs {
     position: absolute;
-    display: flex;
-    flex-direction: column;
-    gap: calc(2px * var(--ui));
-    z-index: 5;
+    left: 0;
+    top: 0;
+    z-index: 8; /* Above the tool card */
     pointer-events: none; /* A quick mouse must not get stuck on a box: they take clicks once one is in use */
 }
+.draw-col { position: absolute; display: flex; flex-direction: column; gap: calc(2px * var(--ui)); }
 .draw-inputs:focus-within .draw-input { pointer-events: auto; }
-.draw-inputs.apart { left: 0; top: 0; }
-.draw-inputs.apart .draw-input { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
-.draw-inputs.apart .draw-input span:first-child { min-width: 0; }
+.draw-input.apart { position: absolute; transform: translate(-50%, -50%); }
+.draw-input.apart span:first-child { min-width: 0; }
 .draw-input {
     display: flex;
     align-items: center;
@@ -494,5 +536,5 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     font: calc(12px * var(--ui)) ui-monospace, Consolas, monospace;
 }
 .draw-input.locked input { border-color: #ffd24d; color: #ffd24d; }
-.draw-input.bad input { border-color: #ff6b6b; }
+.draw-input.bad input, .dim-editor.bad { border-color: #ff6b6b; color: #ff6b6b; }
 .draw-input .unit { color: var(--fg2); }

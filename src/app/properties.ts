@@ -34,6 +34,7 @@ export interface PropField {
     value: string | boolean | null; // null = values differ
     choices?: { id: string; label: string }[];
     readonly?: boolean;
+    expr?: boolean; // Takes an expression (suggestions while typing)
 }
 
 const DEG = Math.PI / 180;
@@ -77,7 +78,7 @@ function overrideFields(d: Drawing, e: Readonly<PartRefEnt>): PropField[] {
     if (!part) return [];
     const defaults = evalParams(part.content.params).values;
     return part.exposed.map((name) => ({
-        key: 'ov:' + name, kind: 'text' as const, value: e.overrides[name] ?? '',
+        key: 'ov:' + name, kind: 'text' as const, expr: true, value: e.overrides[name] ?? '',
         label: name + ' (default ' + fmtNum(defaults.get(name) ?? NaN, d.settings.precision) + ')',
     }));
 }
@@ -283,7 +284,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
     fields.push({ key: 'lineweight', label: 'Lineweight', kind: 'choice',
         value: common(ents.map((e) => String(e.lineweight))),
         choices: [{ id: 'bylayer', label: 'ByLayer' }, ...LINEWEIGHTS.map((w) => ({ id: String(w), label: String(w) }))] });
-    fields.push({ key: 'ltscale', label: 'Linetype scale', kind: 'text', value: common(ents.map((e) => String(e.ltscale))) });
+    fields.push({ key: 'ltscale', label: 'Linetype scale', kind: 'text', expr: true, value: common(ents.map((e) => String(e.ltscale))) });
     fields.push({ key: 'construction', label: 'Construction', kind: 'bool',
         value: common(ents.map((e) => e.construction)) });
     fields.push({ key: 'locked', label: 'Locked', kind: 'bool', value: common(ents.map((e) => e.locked)) });
@@ -311,7 +312,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
                     value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
                 continue;
             }
-            fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false,
+            fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false, expr: !f.readonly && f.key !== 'text',
                 value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
         }
         if (ents.length === 1 && first?.type === 'partRef') fields.push(...overrideFields(d, first));

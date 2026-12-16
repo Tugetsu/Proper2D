@@ -29,11 +29,13 @@ async function dbl(page: Page, x: number, y: number): Promise<void> {
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
     await page.evaluate((ls) => { for (const l of ls) window.__proper2d?.editor.submit(l); }, lines);
 }
-// Pixel of the canvas at its top left corner area (background).
+// Pixel of the canvas at its bottom right corner area (background).
 const background = (page: Page): Promise<number[]> => page.evaluate(() => {
     const cv = document.querySelector('canvas');
-    const d = cv?.getContext('2d')?.getImageData(cv.width - 7, cv.height - 7, 1, 1).data;
-    return [...(d ?? [])].slice(0, 3);
+    const d = cv?.getContext('2d')?.getImageData(cv.width - 7, cv.height - 7, 5, 5).data ?? [];
+    const px = Array.from({ length: d.length / 4 }, (_, i) => [...d].slice(4 * i, 4 * i + 3));
+    const sum = (c: number[]): number => c.reduce((x, y) => x + y, 0);
+    return px.sort((x, y) => sum(x) - sum(y))[0] ?? []; // The darkest: a grid line may pass there
 });
 
 test('zoom keys, middle double-click and interface size', async ({ page }) => {

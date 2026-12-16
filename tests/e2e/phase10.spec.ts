@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { TEST_URL } from '../../playwright.config';
+import { expectMessage, messages } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 const PNG = 'tests/fixtures/images/shapes.png';
@@ -137,9 +138,10 @@ test('paste an image (Ctrl+V), scale it by two points to a real distance', async
     await page.mouse.move(b.x, b.y);
     await page.screenshot({ path: SHOTS + 'phase10-scale-two-points.png' });
     await page.mouse.click(b.x, b.y);
-    await expect(page.locator('.cmd-prompt')).toContainText('real distance');
-    await page.locator('#cmd-input').fill('20');
-    await page.locator('#cmd-input').press('Enter');
+    await expect(page.getByTestId('prompt')).toContainText('real distance');
+    await page.keyboard.type('20'); // Goes to the box next to the cursor
+    await expect(page.getByTestId('draw-input-value')).toHaveValue('20');
+    await page.keyboard.press('Enter');
     await expect.poll(async () => ((await images(page))[0]?.ax.x ?? 0)).toBeCloseTo(50.8 * 20 / 10.16, 3); // Clicks land within 1e-4 mm
     const after = (await images(page))[0] as Img;
     // Scaled about the first point: that point stays.
@@ -178,9 +180,8 @@ test('manual tracing: locked and faded image, not picked, no snapping to it; unl
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.screenshot({ path: SHOTS + 'phase10-manual-tracing.png' });
-    await menu(page, 'Image', /Unlock images/);
+    await menu(page, 'Modify', /^Unlock all objects/);
     await expect.poll(async () => (await images(page))[0]?.locked).toBe(false);
-    expect(await page.evaluate(() => [...(window.__proper2d?.editor.selection ?? [])])).toEqual([im.id]);
     expect(errors).toEqual([]);
 });
 
@@ -191,20 +192,20 @@ test('auto trace: live preview in the worker, options, closed polylines as a gro
     await menu(page, 'Image', /Trace image/);
     const dlg = page.getByRole('dialog');
     await expect(dlg).toContainText('Trace image');
-    await expect(page.getByTestId('cmd-log')).toContainText('Trace preview: 4 curves', { timeout: 10000 });
+    await expectMessage(page, 'Trace preview: 4 curves', { timeout: 10000 });
     expect(await page.evaluate(() => window.__proper2d?.editor.tool?.preview().length ?? 0)).toBeGreaterThan(4);
     await page.screenshot({ path: SHOTS + 'phase10-trace-preview.png' });
     // Speckles up to 5000 px: the hole (about 2830 px) and the triangle (2800 px) go.
     await dlg.locator('[data-field=speckle]').fill('5000');
-    await expect(page.getByTestId('cmd-log')).toContainText('Trace preview: 2 curves', { timeout: 10000 });
+    await expectMessage(page, 'Trace preview: 2 curves', { timeout: 10000 });
     await dlg.locator('[data-field=speckle]').fill('2');
     await dlg.locator('[data-field=arcs]').selectOption('yes');
-    await expect(page.getByTestId('cmd-log')).toContainText('Trace preview: 4 curves', { timeout: 10000 });
+    await expectMessage(page, 'Trace preview: 4 curves', { timeout: 10000 });
     await dlg.locator('[data-field=threshold]').fill('300');
     await expect(dlg.locator('[data-dlg-note]')).toHaveText('Threshold must be auto or 1..255');
     await dlg.locator('[data-field=threshold]').fill('auto');
     await page.locator('[data-dlg=ok]').click();
-    await expect(page.getByTestId('cmd-log')).toContainText('Traced 4 closed polylines');
+    await expectMessage(page, 'Traced 4 closed polylines');
     const r = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         if (!d) return null;
@@ -269,8 +270,8 @@ test('performance: a 2000 x 2000 px image traces in < 3 s while the UI keeps dra
         requestAnimationFrame(tick);
     });
     await menu(page, 'Image', /Trace image/);
-    await expect(page.getByTestId('cmd-log')).toContainText(/Trace preview: \d+ curves, threshold \d+, \d+ ms/, { timeout: 15000 });
-    const log = await page.getByTestId('cmd-log').innerText();
+    await expectMessage(page, /Trace preview: \d+ curves, threshold \d+, \d+ ms/, { timeout: 15000 });
+    const log = await messages(page);
     const ms = Number(/Trace preview: \d+ curves, threshold \d+, (\d+) ms/.exec(log)?.[1]);
     const curves = Number(/Trace preview: (\d+) curves/.exec(log)?.[1]);
     expect(curves).toBeGreaterThanOrEqual(200); // Overlapping disks merge
@@ -295,7 +296,7 @@ test('PDF and PNG export can include images', async ({ page }) => {
     const pdf = readFileSync(await (await d1).path()).toString('latin1');
     expect(pdf).toContain('/Subtype /Image /Width 400 /Height 200 /ColorSpace /DeviceRGB');
     expect(pdf).toContain('/Im1 Do');
-    await expect(page.getByTestId('cmd-log')).toContainText('1 images');
+    await expectMessage(page, '1 images');
 
     const d2 = page.waitForEvent('download');
     await menu(page, 'File', /Export PDF/);

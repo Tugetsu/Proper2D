@@ -1,9 +1,7 @@
 // Main toolbar (New Open Save | Undo Redo | Cut Copy Paste | snaps | restrictions | view)
 // and the tool options bar of the active tool.
 
-import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
-import type { ToolOption } from '../tools/tool';
 import { RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { SNAP_CODES, SNAP_LABEL, type SnapMode } from '../snap/snap';
 import { Icon } from './icons';
@@ -71,57 +69,6 @@ export function MainToolbar({ ed, run }: { ed: Editor; run: (id: string) => void
             <Btn icon="zw" title="Zoom window (ZW)" onClick={() => { run('zw'); }} />
             <Btn icon="zs" title="Zoom selection (ZS)" onClick={() => { run('zs'); }} />
             <Btn icon="zv" title="Previous view (ZV)" onClick={() => { run('zv'); }} />
-        </div>
-    );
-}
-
-function OptionField({ ed, o }: { ed: Editor; o: ToolOption }) {
-    const [text, setText] = useState(o.value);
-    useEffect(() => { setText(o.value); }, [o.value]);
-    if (o.kind === 'button') {
-        return (
-            <button class="opt opt-btn" data-opt={o.key} type="button" onClick={() => {
-                ed.setToolOption(o.key, '');
-                ed.changed();
-            }}>{o.label}</button>
-        );
-    }
-    if (o.kind === 'choice') {
-        return (
-            <label class="opt">{o.label}{' '}
-                <select data-opt={o.key} value={o.value} onChange={(e) => {
-                    ed.setToolOption(o.key, (e.target as HTMLSelectElement).value);
-                    ed.changed();
-                }}>
-                    {o.choices?.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-            </label>
-        );
-    }
-    const commit = (): void => {
-        if (text !== o.value && !ed.setToolOption(o.key, text)) setText(o.value);
-        ed.changed();
-    };
-    return (
-        <label class="opt">{o.label}{' '}
-            <input data-opt={o.key} value={text} size={o.kind === 'text' ? 28 : 8} onInput={(e) => { setText((e.target as HTMLInputElement).value); }}
-                onBlur={commit} onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commit();
-                        (e.target as HTMLInputElement).blur();
-                    }
-                }} />
-        </label>
-    );
-}
-
-export function ToolOptionsBar({ ed }: { ed: Editor }) {
-    const opts = ed.toolOptions();
-    return (
-        <div class="optionsbar" aria-label="Tool options">
-            <span class="opt-tool">{ed.tool ? ed.tool.label : 'Select'}</span>
-            {opts.map((o) => <OptionField key={ed.tool?.id + ':' + o.key} ed={ed} o={o} />)}
         </div>
     );
 }

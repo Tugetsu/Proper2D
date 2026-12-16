@@ -4,14 +4,14 @@
 import { curveAt, ellParamOfPoint, type Ell } from '../core/curve';
 import type { Tx } from '../core/drawing';
 import { addEllipse } from '../core/ellipse';
-import { angleTo, dist, projectOnLine, type PathPart, type Shape } from '../core/geom';
+import { angleTo, dist, polar, projectOnLine, type PathPart, type Shape } from '../core/geom';
 import { interpolate, toCubics } from '../core/nurbs';
 import {
     addSpline, appendFitPoint, controlNurbs, insertFitPoint, removeFitPoint, setSplineCurve, simplifySpline, validFit,
 } from '../core/spline';
 import type { Id, Pt, SplineEnt } from '../core/types';
 import { commit } from './draw';
-import { Tool, type ToolHost, type ToolOption } from './tool';
+import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
 const TAU = 2 * Math.PI;
@@ -44,7 +44,7 @@ export class EllipseCPRTool extends Tool {
     get prompt(): string {
         if (!this.c) return 'Specify center';
         if (!this.m) return 'Specify end point of the first axis';
-        if (this.b === 0) return 'Specify point on the other axis or ratio';
+        if (this.b === 0) return 'Specify point on the other axis';
         return this.t0 === null ? 'Specify start point or start angle' : 'Specify end point or end angle';
     }
     override base(): Pt | null { return this.c; }
@@ -94,6 +94,25 @@ export class EllipseCPRTool extends Tool {
         this.m = null;
         this.b = 0;
         this.t0 = null;
+    }
+    override inputs(cursor: Pt): InputField[] {
+        if (!this.c) return [];
+        if (!this.m) return lineInputs(this.c, cursor, null, false).map((f) => (f.key === 'length' ? { ...f, label: 'Radius 1' } : f));
+        if (this.b === 0) return [{ key: 'radius2', label: 'Radius 2', kind: 'length', value: this.otherRadius(cursor) }];
+        const g = this.full();
+        return g ? [{ key: 'angle', label: this.t0 === null ? 'Start angle' : 'End angle', kind: 'angle', value: ellParamOfPoint(g, cursor) }] : [];
+    }
+    override inputPoint(locked: Locked, cursor: Pt): Pt {
+        const c = this.c;
+        if (!c) return cursor;
+        if (!this.m) return linePoint(c, locked, cursor, null, false);
+        const r2 = locked.get('radius2'), ang = locked.get('angle'), g = this.full();
+        if (this.b === 0) {
+            if (r2 === undefined) return cursor;
+            const u = this.rot(), left = (cursor.y - c.y) * Math.cos(u) - (cursor.x - c.x) * Math.sin(u) >= 0;
+            return polar(c, r2, u + (left ? Math.PI / 2 : -Math.PI / 2));
+        }
+        return g && ang !== undefined ? curveAt(g, ang) : cursor;
     }
     override value(v: number): boolean {
         if (!this.c || !this.m) return false;

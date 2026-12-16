@@ -15,8 +15,12 @@ How it works:
 - A leaf starts the command at once. Where a tool has options (rotate: angle, center,
   keep / delete original, copies) it opens its options dialog and the selection updates
   live while the values change (section "Option dialogs").
-- Two-letter QCAD codes keep working in the command line (click it and type the code);
-  on the canvas the letters belong to the key tree (owner 2026-12-14).
+- There is no command line (owner 2026-12-15, Phase 16): the letters are the only way to
+  start a command by typing. The codes in brackets are the names used in the code.
+- T, while a tool is on: what the tool can do at this step (polyline: T C closes, T S T
+  makes the next segment a tangent arc). The letters are on the tool's card.
+- A digit on the canvas opens the boxes for a point's X and Y (or the values of the
+  step); with no tool on, the number of an object to select.
 - The letters are fixed (this table, `src/app/keytree.ts`); Ctrl / Alt / function-key
   shortcuts stay editable in Edit > Keyboard shortcuts.
 
@@ -105,7 +109,8 @@ S store (ts), U use stored (tu)
 - U Manual: R reference points (sr), D distance from end (sd), M middle manual (sn),
   H distance manual (sh), I intersection manual (sy), C coordinate (sx), P polar (so),
   X X/Y from points (px), L lock snap (sq), S selection reference points (sk)
-- Z set relative zero (rz), K lock relative zero (rl), S snap radius (snapradius)
+- Z set relative zero (rz), K lock relative zero (rl), S snap radius (snapradius),
+  V snap values (snapvalues)
 
 ## I - Info
 
@@ -141,7 +146,7 @@ G group (group), U ungroup (ungroup), C close / open (closegroup), L leave (leav
 - I zoom in (zoomin), O zoom out (zoomout), E extents (za), S selection (zs),
   W window (zw), P previous (zv), G grid (gr), R cursor readout (readout)
 - A Panels: L layers (gy), P properties (gp), C constraints (gc), V parameters (gv),
-  G groups (groupspanel), M command line (gm), S status bar (gs), B library (bl)
+  G groups (groupspanel), M message line (gm), S status bar (gs), B library (bl)
 - Y Overlays: G constraint glyphs (gg), C state colors (gd), D direction (vd),
   S start point (vs), O draw order (vo)
 
@@ -160,7 +165,7 @@ G group (group), U ungroup (ungroup), C close / open (closegroup), L leave (leav
 
 ## H - Help
 
-C command codes (help), K key tree (keytree), U check for updates (update), A about (about)
+K key tree (keytree), U check for updates (update), A about (about)
 
 ## Option dialogs
 

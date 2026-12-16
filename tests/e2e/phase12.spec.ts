@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { messages, submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -48,11 +49,7 @@ async function moveTo(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 // Select every entity (Ctrl+A would select the command line text after cmd()).
@@ -64,7 +61,7 @@ async function selectAll(page: Page): Promise<void> {
     });
 }
 
-const log = (page: Page): Promise<string> => page.getByTestId('cmd-log').innerText();
+const log = (page: Page): Promise<string> => messages(page);
 
 async function menu(page: Page, title: string, item: RegExp): Promise<void> {
     await page.locator('.menu-title', { hasText: title }).click();

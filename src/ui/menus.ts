@@ -76,7 +76,7 @@ export const MENUS: Menu[] = [
         { label: 'Constraints panel', cmd: 'gc', phase: 2 },
         { label: 'Parameters panel', cmd: 'gv', phase: 2 },
         { label: 'Groups panel', cmd: 'groupspanel', phase: 11 },
-        { label: 'Command line', cmd: 'gm', phase: 1 },
+        { label: 'Message line', cmd: 'gm', phase: 1 },
         { label: 'Status bar', cmd: 'gs', phase: 1 },
         { label: 'Constraint glyphs', cmd: 'gg', phase: 2 },
         { label: 'Constraint state colors', cmd: 'gd', phase: 2 },
@@ -221,6 +221,7 @@ export const MENUS: Menu[] = [
         'sep',
         { label: 'Bring to front', cmd: 'mf', phase: 6 }, { label: 'Send to back', cmd: 'mb', phase: 6 },
         { label: 'Property painter', cmd: 'pi', phase: 6 },
+        { label: 'Lock', cmd: 'lock', phase: 16 }, { label: 'Unlock all objects', cmd: 'unlockall', phase: 16 },
         { label: 'Detect duplicates', cmd: 'md', phase: 6 }, { label: 'Detect zero-length', cmd: 'mz', phase: 6 },
     ] },
     { label: 'Snap', items: [
@@ -233,7 +234,7 @@ export const MENUS: Menu[] = [
         { label: 'Restriction off', cmd: 'en', phase: 1 }, { label: 'Orthogonal', cmd: 'eo', phase: 1 },
         { label: 'Horizontal', cmd: 'eh', phase: 1 }, { label: 'Vertical', cmd: 'ev', phase: 1 },
         { label: 'Set relative zero', cmd: 'rz', phase: 1 },
-        { label: 'Snap radius...', cmd: 'snapradius', phase: 1 },
+        { label: 'Snap radius...', cmd: 'snapradius', phase: 1 }, { label: 'Snap values...', cmd: 'snapvalues', phase: 16 },
         'sep',
         { label: 'Reference points', cmd: 'sr', phase: 6 }, { label: 'Distance from end', cmd: 'sd', phase: 6 },
         { label: 'Middle manual', cmd: 'sn', phase: 6 }, { label: 'Distance manual', cmd: 'sh', phase: 6 },
@@ -328,7 +329,6 @@ export const MENUS: Menu[] = [
         { label: 'Set up manual tracing', cmd: 'imagetracing', phase: 10 },
     ] },
     { label: 'Help', items: [
-        { label: 'Command codes', cmd: 'help', phase: 1 },
         { label: 'Key tree', cmd: 'keytree', phase: 14 },
         { label: 'Check for updates...', cmd: 'update', phase: 14 },
         'sep',

@@ -7,6 +7,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { TEST_URL } from '../../playwright.config';
+import { expectMessage, submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -80,7 +81,7 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     await expect(page.getByRole('dialog')).toContainText('Import sample_2000.dwg');
     await page.screenshot({ path: SHOTS + 'phase9-dwg-import-dialog.png' });
     await page.locator('[data-dlg=ok]').click();
-    await expect(page.getByTestId('cmd-log')).toContainText(/Imported \d+ entities.* from sample_2000\.dwg/);
+    await expectMessage(page, /Imported \d+ entities.* from sample_2000\.dwg/);
     expect(await kinds(page)).toEqual({ circle: 1, text: 1, polyline: 1, line: 3 });
     await page.screenshot({ path: SHOTS + 'phase9-dwg-imported.png' });
 
@@ -95,7 +96,7 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     await page.locator('[data-dlg=ok]').click();
     await expect(page.getByRole('dialog')).toContainText('Save changes'); // The first import is unsaved
     await page.locator('[data-dlg=discard]').click();
-    await expect(page.getByTestId('cmd-log')).toContainText('from 2000_entities-2d.dwg');
+    await expectMessage(page, 'from 2000_entities-2d.dwg');
     const info = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         return { parts: d?.parts().length ?? 0, refs: [...d?.entities() ?? []].filter((e) => e.type === 'partRef').length,
@@ -108,7 +109,7 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     const fc3 = page.waitForEvent('filechooser');
     await menu(page, /Import DWG/);
     await (await fc3).setFiles({ name: 'bad.dwg', mimeType: 'application/octet-stream', buffer: Buffer.from('hello world') });
-    await expect(page.getByTestId('cmd-log')).toContainText('Cannot import bad.dwg: not a DWG file');
+    await expectMessage(page, 'Cannot import bad.dwg: not a DWG file');
     expect(errors).toEqual([]);
 });
 
@@ -122,7 +123,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     await (await fc).setFiles({ name: 'px.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
     await expect(page.getByRole('dialog')).toContainText('gives its size in pixels');
     await page.locator('[data-dlg=ok]').click(); // 96 per inch
-    await expect(page.getByTestId('cmd-log')).toContainText('Imported 2 entities; not supported: text x1 from px.svg');
+    await expectMessage(page, 'Imported 2 entities; not supported: text x1 from px.svg');
     const circle = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         const c = [...d?.entities() ?? []].find((e) => e.type === 'circle');
@@ -144,7 +145,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     // Extents 80 x 30 mm and half the widest line (0.5 mm) around them; Y turned over.
     expect(svgOut).toContain('width="80.5mm" height="30.5mm" viewBox="-0.25 -30.25 80.5 30.5"');
     expect(svgOut).toContain('<g id="Cut" inkscape:groupmode="layer" inkscape:label="Cut" fill="none"');
-    await expect(page.getByTestId('cmd-log')).toContainText('Exported untitled.svg: 2 entities, skipped 1');
+    await expectMessage(page, 'Exported untitled.svg: 2 entities, skipped 1');
 
     // PDF 1:1 on A4 with dimensions option absent (no dimensions in the drawing)
     const d2 = page.waitForEvent('download');
@@ -156,8 +157,8 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     const pdf = readFileSync(await (await d2).path());
     expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
     expect(pdf.toString('latin1')).toContain('/MediaBox [0 0 841.8898 595.2756]'); // A4 landscape (wide drawing)
-    await expect(page.getByTestId('cmd-log')).toContainText('Exported untitled.pdf: 2 entities, skipped 1');
-    await expect(page.getByTestId('cmd-log')).toContainText('(1:1)');
+    await expectMessage(page, 'Exported untitled.pdf: 2 entities, skipped 1');
+    await expectMessage(page, '(1:1)');
 
     // PNG at 96 DPI, black background, hard edges
     const d3 = page.waitForEvent('download');
@@ -172,7 +173,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     expect([w, h]).toEqual([Math.ceil(80 * 96 / 25.4), Math.ceil(30 * 96 / 25.4)]); // Extents 80 x 30 mm
     expect(png.subarray(37, 41).toString('latin1')).toBe('pHYs');
     expect(png.readUInt32BE(41)).toBe(Math.round(96 / 0.0254));
-    await expect(page.getByTestId('cmd-log')).toContainText('Exported untitled.png: 2 entities, skipped 1 (construction, hidden or '
+    await expectMessage(page, 'Exported untitled.png: 2 entities, skipped 1 (construction, hidden or '
         + 'non-exportable layers, points) (303 x 114 px, 96 DPI)');
 
     // DXF R2000 of the selection only
@@ -190,7 +191,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     expect(dxf).toContain('AC1015');
     expect(dxf.match(/^CIRCLE\r?$/gm)?.length).toBe(1);
     expect(dxf).not.toMatch(/^LINE\r?$/m);
-    await expect(page.getByTestId('cmd-log')).toContainText('Exported untitled.dxf: 1 entities');
+    await expectMessage(page, 'Exported untitled.dxf: 1 entities');
     expect(errors).toEqual([]);
 });
 
@@ -204,7 +205,7 @@ test('PDF import (pdf.js on demand): one page, paths in mm, text skipped and rep
     await (await fc).setFiles({ name: 'v.pdf', mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
     await expect(page.getByRole('dialog')).toContainText('Vector paths of one page');
     await page.locator('[data-dlg=ok]').click();
-    await expect(page.getByTestId('cmd-log')).toContainText('Imported 2 paths; skipped: text x1 from v.pdf');
+    await expectMessage(page, 'Imported 2 paths; skipped: text x1 from v.pdf');
     const r = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         return [...d?.entities() ?? []].map((e) => ({ type: e.type, color: e.color,
@@ -230,7 +231,7 @@ test('system clipboard: copy writes Proper2D text, paste takes Proper2D and SVG 
     await page.keyboard.press('Control+c');
     const p = await at(page, 40, 20);
     await page.mouse.click(p.x, p.y);
-    await expect(page.getByTestId('cmd-log')).toContainText('Copied 1 entities');
+    await expectMessage(page, 'Copied 1 entities');
     const text = await page.evaluate(() => navigator.clipboard.readText()); // Windows: CRLF line ends
     expect(text.replace(/\r\n/g, '\n').startsWith('{\n"format": "proper2d"')).toBe(true);
     expect(text).toContain('"name": "Cut"');
@@ -310,14 +311,12 @@ test('Convert drawing unit (CU) scales the drawing and its dimensions; XS / XD /
         });
         ed.changed();
     });
-    const input = page.locator('#cmd-input');
-    await input.fill('cu');
-    await input.press('Enter');
+    await submit(page, 'cu');
     await expect(page.getByRole('dialog')).toContainText('Convert drawing unit');
     await page.screenshot({ path: SHOTS + 'phase9-convert-unit.png' });
     await page.locator('[data-dlg=ok]').click(); // Inches to millimetres
     await page.locator('[data-dlg=ok]').click(); // Scale the driving dimension too
-    await expect(page.getByTestId('cmd-log')).toContainText('Converted from inches to millimetres (scale 25.4)');
+    await expectMessage(page, 'Converted from inches to millimetres (scale 25.4)');
     const r = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         const l = [...d?.entities() ?? []][0];
@@ -329,8 +328,7 @@ test('Convert drawing unit (CU) scales the drawing and its dimensions; XS / XD /
     expect(r.b?.x).toBeCloseTo(279.4, 9);
     expect(r.expr).toBe('254');
     for (const [code, title] of [['xs', 'Export SVG'], ['xd', 'Export PDF'], ['xb', 'Export PNG']]) {
-        await input.fill(code ?? '');
-        await input.press('Enter');
+        await submit(page, code ?? '');
         await expect(page.getByRole('dialog')).toContainText(title ?? '');
         await page.locator('[data-dlg=cancel]').click();
     }

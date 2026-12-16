@@ -52,7 +52,7 @@ export const CATEGORIES: Category[] = [
     category('circle', 'Circle', [['D', 'C']]),
     category('ellipse', 'Ellipse', [['D', 'E']]),
     category('spline', 'Spline / Bezier', [['D', 'U']]),
-    category('polyline', 'Polyline', [['D', 'Y'], M('P')]),
+    category('polyline', 'Polyline', [M('P')]),
     category('shape', 'Shape', [['D', 'S']]),
     category('text', 'Text', [['D', 'T']]),
     category('image', 'Image', [['D', 'I']]),

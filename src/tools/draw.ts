@@ -6,7 +6,7 @@ import type { TransactOptions } from '../core/drawing';
 import type { Id, Pt } from '../core/types';
 import { lineAngle } from '../core/entities';
 import { addArc, addCircle, addLine, addPointEntity } from './create';
-import { commitTyped, typedCircle, typedLine } from './typed';
+import { commitTyped, typedCircle, typedLine, type Typed } from './typed';
 import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
@@ -390,6 +390,7 @@ export class ArcCPATool extends Tool {
             if (r <= 0) return;
             this.r = r;
             this.a0 = angleTo(this.c, p);
+            this.typedR = this.host.typed?.() ?? null;
             return;
         }
         this.make(angleTo(this.c, p));
@@ -399,11 +400,16 @@ export class ArcCPATool extends Tool {
         if (!c) return;
         const [s, e] = this.dir === 'ccw' ? [this.a0, a1] : [a1, this.a0];
         const r = this.r;
-        if (commit(this.host, 'Arc', (tx) => { addArc(tx, c, r, s, e); })) {
+        if (commitTyped(this.host, 'Arc', (tx, t) => {
+            const id = addArc(tx, c, r, s, e);
+            if (t) typedCircle(tx, t, id, r);
+        }, this.typedR)) {
             this.c = null;
             this.r = 0;
+            this.typedR = null;
         }
     }
+    private typedR: Typed | null = null; // Radius typed at the step before
     override value(v: number): boolean {
         if (!this.c) return false;
         if (this.r === 0) {

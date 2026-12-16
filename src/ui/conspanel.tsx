@@ -23,7 +23,7 @@ function CommitInput({ value, onCommit, label, testid, placeholder }: {
         if (!onCommit(text)) setText(value);
     };
     return (
-        <input value={text} aria-label={label} data-testid={testid} placeholder={placeholder}
+        <input data-expr value={text} aria-label={label} data-testid={testid} placeholder={placeholder}
             onInput={(e) => { setText((e.target as HTMLInputElement).value); }} onBlur={commit}
             onKeyDown={(e) => {
                 e.stopPropagation();
@@ -184,7 +184,7 @@ export function ParamsPanel({ ed }: { ed: Editor }) {
                         <td><input value={name} placeholder="name" aria-label="New parameter name" data-testid="param-name"
                             onInput={(e) => { setName((e.target as HTMLInputElement).value); }}
                             onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') add(); }} /></td>
-                        <td><input value={expr} placeholder="expression" aria-label="New parameter expression" data-testid="param-expr"
+                        <td><input data-expr value={expr} placeholder="expression" aria-label="New parameter expression" data-testid="param-expr"
                             onInput={(e) => { setExpr((e.target as HTMLInputElement).value); }}
                             onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') add(); }} /></td>
                         <td colSpan={2}><button class="small" data-testid="param-add" onClick={add}>Add</button></td>

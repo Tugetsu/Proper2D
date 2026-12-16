@@ -10,9 +10,10 @@ export interface DialogSpec {
     cancel: string; // Button id returned for Esc
     field?: { label: string; options: { id: string; label: string }[]; value: string };
     // More fields (text inputs, or choices with options), returned in `values` by key.
-    // `check`: a check box, 'yes' or 'no'; `color`: a color (#rrggbb).
+    // `check`: a check box, 'yes' or 'no'; `color`: a color (#rrggbb); `expr`: an expression
+    // (suggestions while typing).
     fields?: { key: string; label: string; value: string; options?: readonly { id: string; label: string }[]; multiline?: boolean;
-        check?: boolean; color?: boolean }[];
+        check?: boolean; color?: boolean; expr?: boolean }[];
     // Called with the field values when the dialog opens and after every change (live
     // preview); the text it returns (if any) is shown under the fields.
     onChange?: (values: Record<string, string>) => string | undefined;
@@ -152,7 +153,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                                 : f.multiline ? <textarea data-field={f.key} ref={isFirst ? firstInput : undefined} rows={4}
                                     value={values[f.key] ?? ''}
                                     onInput={(e) => { set(f.key, (e.target as HTMLTextAreaElement).value); }} />
-                                : <input type="text" data-field={f.key} ref={isFirst ? firstInput : undefined}
+                                : <input type="text" data-field={f.key} {...(f.expr ? { 'data-expr': '' } : {})} ref={isFirst ? firstInput : undefined}
                                     value={values[f.key] ?? ''}
                                     onInput={(e) => { set(f.key, (e.target as HTMLInputElement).value); }} />}
                         </label>

@@ -5,6 +5,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -49,11 +50,7 @@ async function moveTo(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 // Select every entity (Ctrl+A would select the command line text after cmd()).
@@ -76,10 +73,12 @@ const lines = (page: Page): Promise<{ x: number; y: number }[][]> => page.evalua
     });
 });
 
-test('Line button starts Line from 2 points; numbers typed on the canvas go to the length box; Tab, Enter', async ({ page }) => {
+test('Line button starts the polyline; numbers typed on the canvas go to the length box; Tab, Enter', async ({ page }) => {
     const errors = await boot(page);
     await page.locator('[data-cat=line]').click();
-    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('li');
+    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('py');
+    await page.keyboard.press('Escape');
+    await cmd(page, 'li');
     await click(page, 10, 10);
     await moveTo(page, 40, 30);
     await expect(page.getByTestId('draw-input-length')).toBeVisible();

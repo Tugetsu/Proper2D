@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -44,11 +45,7 @@ async function hover(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 const types = (page: Page): Promise<string[]> => page.evaluate(() =>
@@ -101,13 +98,13 @@ test('modify palette: trim, round and offset from the palette; screenshot', asyn
 
 test('construction variants: tangent line LT2 and circle CT3 with solution choice; screenshot', async ({ page }) => {
     const errors = await boot(page);
-    await category(page, 'line');
-    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(12);
+    await category(page, 'line'); // Polyline and bisector since Phase 16
+    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(2);
     await category(page, 'circle');
     await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(13);
     await cmd(page, 'sf', 'cr', 'r=8', '10,10', 'r=5', '60,10');
     await page.keyboard.press('Escape');
-    await tool(page, 'line', 'lt2');
+    await cmd(page, 'lt2');
     await click(page, 10, 18);
     await click(page, 60, 15);
     await hover(page, 35, 17);
@@ -124,7 +121,7 @@ test('construction variants: tangent line LT2 and circle CT3 with solution choic
     await click(page, 35, 28);
     await page.keyboard.press('Escape');
     const t = await types(page);
-    expect(t).toEqual(['circle', 'circle', 'line', 'line', 'circle']);
+    expect(t).toEqual(['circle', 'circle', 'polyline', 'line', 'circle']);
     expect(errors).toEqual([]);
 });
 
@@ -139,7 +136,7 @@ test('snap menu lists the Phase 6 snaps; SN middle manual in a line; screenshot'
     await page.screenshot({ path: SHOTS + 'phase6-snap-menu.png' });
     await page.keyboard.press('Escape');
     await category(page, 'snap');
-    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(28); // Snap radius too since Phase 14 (key tree N S)
+    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(29); // Snap radius since Phase 14, snap values since Phase 16
     await cmd(page, 'sf', 'li', '0,0', 'sn');
     await click(page, 20, 0);
     await click(page, 40, 20);

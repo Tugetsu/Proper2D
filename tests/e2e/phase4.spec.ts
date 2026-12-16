@@ -3,6 +3,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -38,11 +39,7 @@ async function click(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 // Selection box of the current selection.
@@ -155,14 +152,14 @@ test('keys: arrows nudge (Shift 10x), F5 / F6 turn, Ctrl+G groups, double-click 
     expect(errors).toEqual([]);
 });
 
-test('Modify palette starts MV; copy with the options bar; Arrange menu aligns', async ({ page }) => {
+test('Modify palette starts MV; copy with the options dialog; Arrange menu aligns', async ({ page }) => {
     const errors = await boot(page);
     await rect(page);
     await page.getByRole('button', { name: 'Modify', exact: true }).click();
     await page.getByTitle('Move / copy (M T M)').click(); // Key tree path since Phase 14
-    await expect(page.locator('[data-opt="n"]')).toBeVisible();
-    await page.locator('[data-opt="n"]').fill('1');
-    await page.locator('[data-opt="n"]').press('Enter');
+    await expect(page.locator('[data-dopt="n"]')).toBeVisible();
+    await page.locator('[data-dopt="n"]').fill('1');
+    await page.locator('[data-dopt="n"]').press('Enter');
     await cmd(page, '0,0', '50,0');
     expect(await page.evaluate(async () => {
         const ed = window.__proper2d?.editor;

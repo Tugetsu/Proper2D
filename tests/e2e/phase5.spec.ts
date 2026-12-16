@@ -3,6 +3,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -38,11 +39,7 @@ async function click(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 interface PolyInfo { type: string; closed?: boolean; v?: number; kinds?: string }
@@ -54,14 +51,14 @@ const ents = (page: Page): Promise<PolyInfo[]> => page.evaluate(() => {
         : { type: e.type }));
 });
 
-test('polyline tool: clicks, tangent arc mode from the options bar, Close button; screenshot', async ({ page }) => {
+test('polyline tool: clicks, tangent arc mode and Close from the tool card; screenshot', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'sf', 'py');
     await click(page, 0, 0);
     await click(page, 40, 0);
-    await page.locator('select[data-opt="mode"]').selectOption('tangent');
+    await page.locator('[data-opt="mode"][data-choice=tangent]').click();
     await click(page, 40, 30);
-    await page.locator('select[data-opt="mode"]').selectOption('line');
+    await page.locator('[data-opt="mode"][data-choice=line]').click();
     await click(page, 0, 30);
     await page.screenshot({ path: SHOTS + 'phase5-polyline-drawing.png' });
     await page.locator('button[data-opt="close"]').click();
@@ -77,7 +74,7 @@ test('shape palette: every shape tool makes a closed polyline; screenshot', asyn
     const errors = await boot(page);
     await page.locator('[data-cat=shape]').click();
     const tools = page.locator('.pal-sub [data-tool]');
-    await expect(tools).toHaveCount(8);
+    await expect(tools).toHaveCount(11);
     await cmd(page, 'sf');
     const place: [string, [number, number][]][] = [
         ['re', [[0, 0], [20, 15]]], ['rs', [[40, 10]]], ['r3', [[60, 0], [80, 5], [75, 15]]],

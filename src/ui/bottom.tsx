@@ -1,4 +1,4 @@
-// Command line (history + input, Up/Down recalls) and status bar
+// Message line and status bar
 // (abs X,Y | rel @dx,dy | polar @r<a | selection | DOF | snap).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -7,67 +7,41 @@ import { fmtDegPlain, fmtNum } from '../app/format';
 import { SNAP_LABEL } from '../snap/snap';
 import { unitScale } from '../core/units';
 
-export interface CmdLineApi {
-    focus(text?: string): void;
-}
-
-export function CommandLine({ ed, api }: { ed: Editor; api: (a: CmdLineApi) => void }) {
-    const input = useRef<HTMLInputElement>(null);
+// What the active tool asks for, and the last message (errors, results). Nothing is typed
+// here (owner 2026-12-15, Phase 16): a click opens the older messages.
+export function MessageLine({ ed }: { ed: Editor }) {
+    const [open, setOpen] = useState(false);
     const log = useRef<HTMLDivElement>(null);
-    const [text, setText] = useState('');
-    const [hist, setHist] = useState<{ list: string[]; pos: number }>({ list: [], pos: 0 });
-    useEffect(() => {
-        api({
-            focus: (t?: string) => {
-                if (t !== undefined) setText(t);
-                input.current?.focus();
-            },
-        });
-    }, [api]);
-    const msgs = ed.messages.slice(-200);
+    const msgs = ed.messages.filter((m) => m.level !== 'input');
+    const last = msgs.at(-1);
     useEffect(() => {
         const el = log.current;
         if (el) el.scrollTop = el.scrollHeight;
-    }, [msgs.length]);
-    const onKey = (e: KeyboardEvent): void => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            const t = text;
-            setText('');
-            if (t.trim() !== '') {
-                const list = hist.list.at(-1) === t ? hist.list : [...hist.list, t];
-                setHist({ list, pos: list.length });
-            } else {
-                setHist({ ...hist, pos: hist.list.length });
-            }
-            ed.submit(t);
-            ed.changed();
-        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            const pos = Math.max(0, Math.min(hist.list.length, hist.pos + (e.key === 'ArrowUp' ? -1 : 1)));
-            setHist({ ...hist, pos });
-            setText(hist.list[pos] ?? '');
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            if (text !== '') setText('');
-            else {
-                ed.escape();
-                input.current?.blur();
-                ed.changed();
-            }
-        }
-    };
+    }, [open, msgs.length]);
+    useEffect(() => {
+        if (!open) return undefined;
+        const close = (e: Event): void => {
+            if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest('.msgline')) setOpen(false);
+        };
+        window.addEventListener('pointerdown', close, true);
+        window.addEventListener('keydown', close, true);
+        return () => {
+            window.removeEventListener('pointerdown', close, true);
+            window.removeEventListener('keydown', close, true);
+        };
+    }, [open]);
     return (
-        <div class="cmdline">
-            <div class="cmd-log" ref={log} aria-label="Command history" data-testid="cmd-log">
-                {msgs.map((m, i) => <div key={i} class={'msg ' + m.level}>{m.level === 'input' ? '> ' + m.text : m.text}</div>)}
-            </div>
-            <div class="cmd-row">
-                <label class="cmd-prompt" for="cmd-input">{ed.prompt || 'Command'}:</label>
-                <input id="cmd-input" ref={input} value={text} autocomplete="off" spellcheck={false}
-                    onInput={(e) => { setText((e.target as HTMLInputElement).value); }} onKeyDown={onKey} />
-            </div>
+        <div class="msgline" data-testid="message-line">
+            {open && (
+                <div class="msg-log" ref={log} aria-label="Messages" data-testid="msg-log">
+                    {msgs.map((m, i) => <div key={i} class={'msg ' + m.level}>{m.text}</div>)}
+                </div>
+            )}
+            <button type="button" class="msg-row" title="Click: older messages" aria-expanded={open}
+                onMouseDown={(e) => { e.preventDefault(); }} onClick={() => { setOpen(!open); }}>
+                {ed.prompt ? <span class="msg-prompt" data-testid="prompt">{ed.prompt}</span> : null}
+                <span class={'msg ' + (last?.level ?? '')} data-testid="last-message">{last?.text ?? ''}</span>
+            </button>
         </div>
     );
 }

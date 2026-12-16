@@ -2,7 +2,7 @@
 // clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
 // renders from this state, so all behaviour is unit-testable.
 
-import { isGroup, nodeAt, pathLabel } from './keytree';
+import { isGroup, KEY_TREE, nodeAt, pathLabel, type KeyNode } from './keytree';
 import { effectiveLayer } from '../core/layers';
 import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
@@ -59,6 +59,8 @@ import {
     AppendNodeTool, DeleteBetweenTool, DeleteNodeTool, InsertNodeTool, PolylineTool, PolyPickTool, SegmentTypeTool,
     ShapeTool, SHAPES, StartPointTool, TrimSegmentsTool, type PolyHost,
 } from '../tools/poly';
+import { readValue } from './valueText';
+import { boxOptions, cardOptions, optionOf, TOOL_KEY, toolKeys } from './toolkeys';
 import { SLOTS, SlotTool } from '../tools/slot';
 import {
     arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, simplifyPoly, type JoinReport,
@@ -79,7 +81,7 @@ import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteDrawingTool, PasteTool, PickPointTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Typed } from '../tools/typed';
 import { Tool, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
-import { CONSTRAINT_LABEL, isDim, measureDimShown } from '../core/constraints';
+import { constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDimShown } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
 import { annotAt, layoutAnnots, type Annot } from '../render/annot';
@@ -477,7 +479,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         this.shotOuter = outer;
         this.tool = new SnapShotTool(this, kind, outer, (p) => { this.shotDone(kind, p); });
-        this.message(this.prompt);
         this.updateSnap();
         this.changed();
     }
@@ -510,6 +511,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.tool?.finish();
         this.tool = null;
         this.snapped = null;
+        this.keyPath = null;
         this.clearInputs();
         this.changed();
     }
@@ -524,9 +526,89 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Boxes of the current tool step with their live values, or [] when there are none.
     drawInputs(): InputField[] {
         const t = this.tool;
-        if (!t || !t.wantsPoint || this.tool instanceof PickTool) return [];
-        const at = this.snapped?.p ?? this.cursorWorld ?? t.base();
-        return at ? t.inputs(at, this.angleRelative && t.hasPrevDir()) : [];
+        if (!t || this.tool instanceof PickTool) return [];
+        const v = t.valueBox();
+        if (v) return [{ key: 'value', ...v }];
+        const at = this.snapped?.p ?? this.cursorWorld ?? t.base() ?? this.relZero;
+        if (!t.wantsPoint) return [];
+        if (this.xy) {
+            const z = this.xy.rel ? this.relZero : { x: 0, y: 0 }, d = this.xy.rel ? 'd' : '';
+            return [{ key: 'x', label: d + 'X', kind: 'coord', value: at.x - z.x }, { key: 'y', label: d + 'Y', kind: 'coord', value: at.y - z.y }];
+        }
+        return t.inputs(at, this.angleRelative && t.hasPrevDir());
+    }
+
+    // X and Y boxes: open while a point is typed at a step without boxes of its own (Phase
+    // 16); `rel`: from the relative zero.
+    xy: { rel: boolean } | null = null;
+
+    toggleXyRef(): void {
+        if (!this.xy) return;
+        this.xy = { rel: !this.xy.rel };
+        this.updateSnap();
+        this.changed();
+    }
+
+    // The point that the typed values give, with the cursor for the rest.
+    private boxPoint(at: Pt): Pt {
+        const t = this.tool;
+        if (!t || !this.inputLocked.size) return at;
+        if (!this.xy) return t.inputs(at, this.relAngle()).length ? t.inputPoint(this.inputLocked, at, this.relAngle()) : at;
+        const z = this.xy.rel ? this.relZero : { x: 0, y: 0 }, x = this.inputLocked.get('x'), y = this.inputLocked.get('y');
+        return { x: x === undefined ? at.x : z.x + x, y: y === undefined ? at.y : z.y + y };
+    }
+
+    refreshSnap(): void {
+        this.updateSnap();
+        this.changed();
+    }
+
+    // Options of the tool with a box next to the cursor, and those on its card.
+    boxOptions(): ToolOption[] { return boxOptions(this.tool); }
+    cardOptions(): ToolOption[] { return cardOptions(this.tool); }
+
+    // Why a text typed in a value box cannot be used, or null. NAME=value adds a parameter.
+    valueProblem(text: string): string | null {
+        if (text.trim() === '') return null;
+        const v = readValue(text, this.drawing.params);
+        if (v.problem) return v.problem;
+        try {
+            return Number.isFinite(this.evalExpr(v.expr)) ? null : 'Not a number';
+        } catch (e) {
+            return e instanceof Error ? e.message : String(e);
+        }
+    }
+
+    // The expression to use for a text typed in a value box; NAME=value adds the parameter.
+    // Null when that is refused (the reason is on the message line).
+    takeValue(text: string): string | null {
+        const v = readValue(text, this.drawing.params);
+        if (v.name === null) return v.expr;
+        if (v.problem) {
+            this.message(v.problem, 'error');
+            return null;
+        }
+        return this.setParam(v.name, v.expr) ? v.name : null;
+    }
+
+    // Text typed in an option box: a value goes to the tool at once, a new parameter on
+    // Enter. Returns what is wrong with it.
+    setBoxOption(key: string, text: string, enter = false): string | null {
+        const bad = this.valueProblem(text);
+        if (bad) {
+            if (enter) this.message(bad, 'error');
+            return bad;
+        }
+        let expr = text;
+        if (readValue(text, this.drawing.params).name !== null) {
+            if (!enter) return null;
+            expr = this.takeValue(text) ?? '';
+        }
+        const err = this.tool?.setOption(key, expr) ?? null;
+        if (err && enter) this.message(err, 'error');
+        this.updateSnap();
+        this.changed();
+        return err;
     }
 
     // The segment being drawn with its length and angle (Alibre style, owner 2026-12-15):
@@ -545,6 +627,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private relAngle(): boolean { return this.angleRelative && (this.tool?.hasPrevDir() ?? false); }
 
     clearInputs(): void {
+        this.xy = null;
         this.inputTexts.clear();
         this.inputLocked.clear();
     }
@@ -559,8 +642,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         let ok = text.trim() === '';
         if (!ok) {
             try {
-                const v = this.evalExpr(text);
-                if (Number.isFinite(v) && (f.kind === 'angle' || v >= 0)) {
+                const t = readValue(text, this.drawing.params);
+                const v = t.problem ? NaN : this.evalExpr(t.expr);
+                if (Number.isFinite(v) && (f.kind !== 'length' || v >= 0)) {
                     this.inputLocked.set(key, f.kind === 'angle' ? v * Math.PI / 180 : this.len(v));
                     ok = true;
                 }
@@ -575,17 +659,29 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // Enter in a box: place the point the boxes give. Text that is not a value goes to the
     // command line instead (coordinates like 10,20 or @5<30, or a word such as C to close).
     inputEnter(): void {
-        const bad = [...this.inputTexts].find(([k, t]) => t.trim() !== '' && !this.inputLocked.has(k));
-        if (bad) {
+        const t = this.tool;
+        if (t?.valueBox()) {
+            const text = this.inputTexts.get('value') ?? '', v = this.inputLocked.get('value');
+            const name = v === undefined ? null : this.takeValue(text);
+            if (v === undefined) this.message(this.valueProblem(text) ?? t.prompt, 'error');
+            if (v === undefined || name === null) return;
             this.clearInputs();
-            this.submit(bad[1]);
+            t.value(this.evalExpr(name));
+            if (this.activeTool()) this.updateSnap();
+            this.changed();
             return;
         }
-        const t = this.tool;
-        const at = this.snapped?.p ?? this.cursorWorld ?? t?.base();
-        if (!t || !at) return;
-        const p = this.inputLocked.size ? t.inputPoint(this.inputLocked, this.cursorWorld ?? at, this.relAngle()) : at;
-        this.givePoint(p, true);
+        const bad = [...this.inputTexts].find(([k, x]) => x.trim() !== '' && !this.inputLocked.has(k))?.[1];
+        if (bad !== undefined) {
+            // A whole point in one box: 10,20 or @5<30.
+            const r = parseInput(bad, this.relZero, this.paramValues(), unitScale(this.drawing.settings.unit));
+            if (r.kind === 'point' && t?.wantsPoint) this.givePoint(r.p);
+            else this.message(this.valueProblem(bad) ?? 'The value must be 0 or more', 'error');
+            return;
+        }
+        const at = this.snapped?.p ?? this.cursorWorld ?? t?.base() ?? this.relZero;
+        if (!t) return;
+        this.givePoint(this.inputLocked.size ? this.boxPoint(this.cursorWorld ?? at) : at, true);
     }
 
     toggleAngleRef(): void {
@@ -675,7 +771,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.boxDrag = null;
         this.clearInputs();
         if (category) this.lastToolOf.set(category, t.id);
-        this.message(t.label + ': ' + t.prompt, 'info');
         this.updateSnap();
         this.changed();
     }
@@ -717,7 +812,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.editingDim = null;
         } else if (this.boxDrag) {
             this.boxDrag = null;
-        } else if (this.tool && this.inputTexts.size) {
+        } else if (this.tool && (this.inputTexts.size || this.xy)) {
             this.clearInputs(); // First Escape clears the typed box values
             this.updateSnap();
         } else if (this.tool) {
@@ -804,9 +899,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.snapped = { ...s, p: !hasBase ? s.p : held ? restrict(s.p, base, 'steps', SHIFT_STEPS)
             : restrict(s.p, base, this.restriction, this.restrictSteps) };
         // Values typed in the on-canvas boxes override the cursor for what they lock.
-        if (this.inputLocked.size && this.tool.inputs(this.snapped.p, this.relAngle()).length) {
-            this.snapped = { ...this.snapped, p: this.tool.inputPoint(this.inputLocked, this.snapped.p, this.relAngle()) };
-        }
+        if (this.inputLocked.size) this.snapped = { ...this.snapped, p: this.boxPoint(this.snapped.p) };
         this.tool.move(this.snapped.p);
     }
 
@@ -848,8 +941,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.changed();
     }
 
-    // Snap values typed as name=value: snapdist (SD), elangle and ellength (EL).
-    private setSnapValue(name: string, expr: string): boolean {
+    // Snap values by name: snapdist (SD), elangle and ellength (EL).
+    setSnapValue(name: string, expr: string): boolean {
         if (!['snapdist', 'elangle', 'ellength'].includes(name) || this.tool?.options().some((o) => o.key === name)) {
             return false;
         }
@@ -1619,6 +1712,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private givePoint(p: Pt, typed = false): void {
         if (!this.tool) return;
         const text = new Map([...this.inputTexts].filter(([k]) => this.inputLocked.has(k)));
+        if (typed) {
+            for (const [k, t] of text) {
+                const expr = this.takeValue(t); // NAME=value: the parameter is added, the value is its name
+                if (expr === null) return;
+                text.set(k, expr);
+            }
+        }
         this.typedNow = typed && text.size ? { text, rel: this.relAngle(), off: this.view.px(TYPED_LABEL_PX) } : null;
         this.clearInputs(); // The next step starts with empty boxes
         try {
@@ -1635,22 +1735,99 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Key tree (owner 2026-12-14, Phase 14; docs/KEYTREE.md): a letter of the top level
     // typed on the canvas opens the key panel at that group, the next keys go down, a leaf
-    // runs its command. Other characters return the text for the command line (where the
-    // two-letter codes still work), else null.
-    typeOnCanvas(ch: string): string | null {
+    // runs its command. A digit or a sign opens a box and starts it (Phase 16): the point's X
+    // and Y, or the values the step asks for; with no tool the number of an object.
+    typeOnCanvas(ch: string): void {
         const k = ch.toUpperCase();
         if (this.contextMenu) {
             this.contextKey(k);
-            return null;
+            return;
         }
         if (this.keyPath === null) {
-            if (!/^[A-Z]$/.test(k) || nodeAt([k]) === null) return ch;
-            this.keyPath = [k];
-            this.keyAt = this.cursorPlace();
-            return null;
+            if (/^[0-9.+\-(@]$/.test(ch)) {
+                this.typeInBox(ch);
+                return;
+            }
+            this.keyPath = [];
+            this.keyTreeKey(k);
+            if (!this.keyPath.length) this.keyPath = null;
+            return;
         }
         this.keyTreeKey(k);
-        return null;
+    }
+
+    // Characters for the first box, until it is drawn and takes the keyboard (canvas.tsx).
+    pendingText: string | null = null;
+    numberBox = false; // The box for an object's number is open
+
+    // Select the object with this number and zoom to it (Phase 16). Every object, segment,
+    // point and constraint has its own number in the file.
+    goToNumber(text: string): boolean {
+        const id = Number(text.trim()), d = this.drawing;
+        const own = d.entity(id) ? id : d.segment(id)?.poly.id;
+        const at = own === undefined ? [...d.entities()].filter((e) => d.point(id) && entityPointIds(e).includes(id)).map((e) => e.id) : [own];
+        const con = d.constraint(id);
+        if (con) {
+            this.selection = new Set();
+            this.selectedConstraints = new Set([id]);
+            const refs = [...constraintEntityRefs(con).map((e) => d.ownerOf(e)), ...[...d.entities()].filter((e) => {
+                const pts = entityPointIds(e);
+                return constraintPointRefs(con).some((p) => pts.includes(p));
+            }).map((e) => e.id)].filter((e) => d.entity(e));
+            if (refs.length) this.zoomTo(refs);
+            this.message(CONSTRAINT_LABEL[con.type] + ' ' + id);
+            return true;
+        }
+        if (!at.length) {
+            this.message('No object has the number ' + text.trim(), 'error');
+            return false;
+        }
+        this.setSelection(at);
+        if (!this.selection.size) {
+            this.message('Object ' + id + ' is locked or on a layer that is hidden, frozen or locked', 'error');
+            return false;
+        }
+        this.zoomTo(at);
+        return true;
+    }
+
+    private zoomTo(ids: readonly Id[]): void {
+        this.view.push();
+        this.view.fit(this.drawingBox(ids));
+        this.changed();
+    }
+
+    private typeInBox(ch: string): void {
+        const text = ch === '@' ? '' : ch;
+        if (this.pendingText !== null) {
+            this.pendingText += text;
+            return;
+        }
+        if (!this.tool) {
+            if (!/^[0-9]$/.test(ch)) return;
+            this.numberBox = true;
+        } else if (!this.drawInputs().length) {
+            if (this.tool.wantsPoint && !(this.tool instanceof PickTool) && !this.tool.takesText()) this.xy = { rel: ch === '@' };
+            else if (!this.boxOptions().length) {
+                this.message('No value is asked for here');
+                return;
+            }
+        }
+        this.pendingText = text;
+        this.changed();
+    }
+
+    // Node at a path of keys; T is the active tool's own group.
+    private keyNode(path: readonly string[]): KeyNode | null {
+        const own = toolKeys(this.tool);
+        if (path[0] === TOOL_KEY) return own ? nodeAt(path.slice(1), own) : null;
+        return own && !path.length ? { ...KEY_TREE, items: [own, ...KEY_TREE.items] } : nodeAt(path);
+    }
+
+    private keyLabel(path: readonly string[]): string {
+        if (path[0] !== TOOL_KEY) return pathLabel(path);
+        const own = toolKeys(this.tool);
+        return own ? [own.label, pathLabel(path.slice(1), own)].filter((x) => x !== '').join(' > ') : '';
     }
 
     // One key in the open key panel: down a group, or run a leaf.
@@ -1658,9 +1835,9 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.keyPath === null) return;
         const k = key.toUpperCase();
         const path = [...this.keyPath, k];
-        const n = nodeAt(path);
+        const n = this.keyNode(path);
         if (n === null) {
-            this.message('No ' + k + ' in ' + (pathLabel(this.keyPath) || 'the key tree') + ' (Backspace: up, Esc: close)',
+            this.message('No ' + k + ' in ' + (this.keyLabel(this.keyPath) || 'the key tree') + ' (Backspace: up, Esc: close)',
                 'error');
             return;
         }
@@ -1670,7 +1847,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             return;
         }
         this.keyPath = null;
-        this.runCommand(n.cmd);
+        const o = optionOf(n.cmd);
+        if (o) {
+            this.setToolOption(o[0], o[1]);
+            if (this.activeTool()) this.updateSnap();
+        } else this.runCommand(n.cmd);
     }
 
     private cursorPlace(): Pt | null { return this.cursorScreen ? this.toReal(this.cursorScreen) : null; }
@@ -1714,15 +1895,15 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // What the key panel shows, or null when it is closed.
     keyPanel(): { title: string; path: string; entries: { key: string; label: string; group: boolean }[] } | null {
         if (this.keyPath === null) return null;
-        const n = nodeAt(this.keyPath);
+        const n = this.keyNode(this.keyPath);
         if (n === null || !isGroup(n)) return null;
         return {
-            title: pathLabel(this.keyPath) || 'Key tree', path: this.keyPath.join(' '),
+            title: this.keyLabel(this.keyPath) || 'Key tree', path: this.keyPath.join(' '),
             entries: n.items.map((c) => ({ key: c.key, label: c.label, group: isGroup(c) })),
         };
     }
 
-    // ---- command line ----
+    // ---- commands ----
 
     runCommand(id: string): boolean {
         const c = this.commands.get(id);
@@ -1988,7 +2169,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message('Dimension ' + id + ' is measure only');
             return true;
         }
-        const expr = raw.trim();
+        const expr = this.takeValue(raw); // NAME=value adds a parameter
+        if (expr === null) return false;
         let v: number;
         try {
             v = evalExprCore(expr, this.paramValues());
@@ -2904,7 +3086,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('gr', 'Toggle grid', () => { this.gridOn = !this.gridOn; });
         add('gy', 'Toggle layer list', () => { this.docks.layers = !this.docks.layers; });
         add('gp', 'Toggle property editor', () => { this.docks.props = !this.docks.props; });
-        add('gm', 'Toggle command line', () => { this.docks.cmdline = !this.docks.cmdline; });
+        add('gm', 'Toggle message line', () => { this.docks.cmdline = !this.docks.cmdline; });
         add('gs', 'Toggle status bar', () => { this.docks.status = !this.docks.status; });
         add('gc', 'Toggle constraints panel', () => { this.docks.constraints = !this.docks.constraints; });
         add('gv', 'Toggle parameters panel', () => { this.docks.params = !this.docks.params; });

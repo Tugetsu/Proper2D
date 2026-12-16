@@ -351,9 +351,9 @@ export class PolylineTool extends Tool {
                 { key: 'dir', label: 'Side', kind: 'choice', value: PL.dir,
                     choices: [{ id: 'left', label: 'Left (CCW)' }, { id: 'right', label: 'Right (CW)' }] });
         }
-        out.push({ key: 'cons', label: 'Constraints', kind: 'choice', value: PL.cons ? 'on' : 'off', choices: ON_OFF },
-            { key: 'close', label: 'Close', kind: 'button', value: '' },
-            { key: 'undo', label: 'Undo segment', kind: 'button', value: '' });
+        out.push({ key: 'close', label: 'Close', kind: 'button', value: '' },
+            { key: 'undo', label: 'Undo segment', kind: 'button', value: '' },
+            { key: 'cons', label: 'Constraints', kind: 'choice', value: PL.cons ? 'on' : 'off', choices: ON_OFF });
         return out;
     }
 

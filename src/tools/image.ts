@@ -106,6 +106,9 @@ export class ScaleImageTool extends Tool {
             this.b = p;
         }
     }
+    override valueBox(): { label: string; kind: 'length'; value: number } | null {
+        return this.a && this.b ? { label: 'Real distance', kind: 'length', value: dist(this.a, this.b) } : null;
+    }
     override value(v: number): boolean {
         if (!this.a || !this.b) return false;
         const a = this.a, b = this.b;

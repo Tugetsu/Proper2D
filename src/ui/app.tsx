@@ -1,12 +1,15 @@
-// Application shell (SPEC 3 layout): menu bar, main toolbar, tool options bar, left dock
-// (property editor, layer list), drawing area, right dock (tool palette), command line,
+// Application shell (SPEC 3 layout): menu bar, main toolbar, transform bar, left dock
+// (property editor, layer list), drawing area, right dock (tool palette), message line,
 // status bar. Global keyboard handling (SPEC 3.2).
 
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
+import { flushSync } from 'preact/compat';
 import type { Actions } from '../app/actions';
 import type { Editor } from '../app/editor';
 import { comboOf } from '../app/keymap';
-import { CommandLine, StatusBar, type CmdLineApi } from './bottom';
+import { MessageLine, StatusBar } from './bottom';
+import { Suggestions } from './suggest';
+import { newTextDialog } from '../app/textCmds';
 import { DrawingArea } from './canvas';
 import { EditBanner } from './editBanner';
 import { DialogHost, dialogOpen } from './dialog';
@@ -16,7 +19,7 @@ import { RightDock } from './dock';
 import { MenuBar } from './menubar';
 import { LibraryPanel } from './library';
 import { Palette } from './palette';
-import { MainToolbar, ToolOptionsBar } from './toolbars';
+import { MainToolbar } from './toolbars';
 import { TransformBar } from './transformBar';
 
 interface Props {
@@ -55,8 +58,6 @@ function isControlTarget(t: EventTarget | null): boolean {
 
 export function App({ ed, actions, solver }: Props) {
     const [, setTick] = useState(0);
-    const cmd = useRef<CmdLineApi | null>(null);
-    const setApi = useCallback((a: CmdLineApi) => { cmd.current = a; }, []);
 
     // Re-render the shell at most once per frame on editor changes.
     useEffect(() => {
@@ -164,30 +165,24 @@ export function App({ ed, actions, solver }: Props) {
                     break;
                 default:
             }
-            // While a tool shows value boxes (Phase 11), a number typed on the canvas starts the
-            // first box and Tab moves into it; letters still build commands.
-            const boxes = document.querySelectorAll<HTMLInputElement>('input[data-draw-input]');
-            const first = boxes[0];
+            // Tab moves into the value boxes of a tool (Phase 11).
+            const first = document.querySelector<HTMLInputElement>('input[data-draw-input], .draw-col input[data-opt]');
             if (e.key === 'Tab' && !first && !ctrl && !e.altKey) { // Phase 16: Tab expands the selection
                 e.preventDefault();
                 ed.expandSelection();
                 return;
             }
-            const numeric = e.key === 'Tab' || /^[0-9.+\-(]$/.test(e.key);
-            if (first && numeric && !ctrl && !e.altKey && ed.keyPath === null) {
+            if (e.key === 'Tab' && first && !ctrl && !e.altKey) {
                 e.preventDefault();
                 first.focus();
-                if (e.key === 'Tab') first.select();
-                else {
-                    first.value = e.key;
-                    ed.setInput(first.dataset['drawInput'] ?? '', e.key);
-                }
+                first.select();
                 return;
             }
             if (e.key.length === 1 && !e.altKey) {
                 e.preventDefault();
-                const text = ed.typeOnCanvas(e.key);
-                if (text !== null) cmd.current?.focus(text);
+                ed.typeOnCanvas(e.key);
+                // The box takes the text before the next key, however fast it comes.
+                if (ed.pendingText !== null) flushSync(() => { setTick((t) => t + 1); });
                 ed.changed();
             }
         };
@@ -228,6 +223,10 @@ export function App({ ed, actions, solver }: Props) {
         actions.setTitle();
     });
 
+    // The Text tool asks for its text first.
+    const asksText = ed.tool?.takesText() === true;
+    useEffect(() => { if (asksText) void newTextDialog(ed); }, [asksText, ed.tool, ed]);
+
     const deleteLayer = useCallback((id: number) => { void actions.deleteLayer(id); }, [actions]);
     return (
         <div class="app">
@@ -235,7 +234,6 @@ export function App({ ed, actions, solver }: Props) {
                 onRecent={(r) => { void actions.openRef(r); }} />
             <MainToolbar ed={ed} run={run} />
             <TransformBar ed={ed} run={run} />
-            <ToolOptionsBar ed={ed} />
             <div class="main">
                 <aside class={'dock left' + (ed.leftTab === 'library' ? ' wide' : '')} aria-label="Left dock">
                     <div class="dock-tabs" role="tablist">
@@ -253,10 +251,11 @@ export function App({ ed, actions, solver }: Props) {
                 </div>
                 <RightDock ed={ed} deleteLayer={deleteLayer} />
             </div>
-            {ed.docks.cmdline && <CommandLine ed={ed} api={setApi} />}
+            {ed.docks.cmdline && <MessageLine ed={ed} />}
             {ed.docks.status && <StatusBar ed={ed} solver={solver()} />}
             {ed.prefsTab !== null && <PrefsDialog ed={ed} />}
             <DialogHost />
+            <Suggestions ed={ed} />
         </div>
     );
 }

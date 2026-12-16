@@ -3,9 +3,42 @@
 // it will be; only OK changes the drawing.
 
 import type { Id, TextEnt } from '../core/types';
-import { styleOptions, textWithValues } from '../tools/text';
+import { styleOptions, textFromField, textToField, textWithValues } from '../tools/text';
 import { ask } from '../ui/dialog';
 import type { Editor } from './editor';
+
+// The Text tool just started: its text and style; OK goes on to the insert point.
+export async function newTextDialog(ed: Editor): Promise<void> {
+    const tool = ed.tool;
+    if (!tool?.takesText()) return;
+    const opts = tool.options();
+    let values = Object.fromEntries(opts.map((o) => [o.key, o.key === 'text' ? textFromField(o.value) : o.value]));
+    for (;;) {
+        const r = await ask({
+            title: 'Text', text: 'Ctrl+Enter = OK. Then click the place of the text.', side: true, cancel: 'cancel',
+            fields: opts.map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value, ...(o.kind === 'number' ? { expr: true } : {}),
+                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}) })),
+            buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
+        });
+        if (ed.tool !== tool) return;
+        if (r.button !== 'ok') {
+            ed.exitTool();
+            return;
+        }
+        values = r.values;
+        let err = values['text']?.trim() ? null : 'Text must not be empty';
+        for (const o of opts) {
+            const v = values[o.key] ?? '';
+            if (o.key !== 'text' && v !== o.value) err ??= tool.setOption(o.key, v);
+        }
+        if (err === null) {
+            tool.setOption('text', textToField(values['text'] ?? ''));
+            ed.refreshSnap();
+            return;
+        }
+        ed.message(err, 'error'); // The dialog opens again with what was typed
+    }
+}
 
 export async function editTextDialog(ed: Editor, id: Id): Promise<boolean> {
     const e = ed.drawing.entity(id);
@@ -17,6 +50,7 @@ export async function editTextDialog(ed: Editor, id: Id): Promise<boolean> {
         const r = await ask({
             title: 'Edit text', text: 'Ctrl+Enter = OK.', side: true, cancel: 'cancel',
             fields: styleOptions(e.text, e, ed).map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value,
+                ...(o.kind === 'number' ? { expr: true } : {}),
                 ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}) })),
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
             onChange: (v) => {

@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -34,11 +35,7 @@ async function menu(page: Page, title: string, item: RegExp): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
 const dlg = (page: Page) => page.getByRole('dialog', { name: 'Preferences' });
@@ -125,17 +122,17 @@ test('drawing preferences: inches, precision; lengths are typed and shown in inc
     expect(errors).toEqual([]);
 });
 
-test('shortcut editor: Alt+L starts the line tool and shows in the menu; Defaults removes it', async ({ page }) => {
+test('shortcut editor: Alt+L starts the polyline tool and shows in the menu; Defaults removes it', async ({ page }) => {
     const errors = await boot(page);
     await menu(page, 'Edit', /^Keyboard shortcuts/);
     await expect(dlg(page).locator('[data-pref-tab=keys]')).toHaveAttribute('aria-selected', 'true');
     await dlg(page).locator('[data-pref=keys-filter]').fill('line');
-    await dlg(page).locator('[data-key-set=li]').click();
+    await dlg(page).locator('[data-key-set=py]').click();
     await expect(dlg(page).locator('[data-pref=keys-note]')).toContainText('Press the keys');
     await page.keyboard.press('Alt+l');
-    await expect(dlg(page).locator('tr[data-cmd=li] .pref-combo')).toHaveText('Alt+L');
+    await expect(dlg(page).locator('tr[data-cmd=py] .pref-combo')).toHaveText('Alt+L');
     // A key that is reserved is refused with the reason.
-    await dlg(page).locator('[data-key-set=li]').click();
+    await dlg(page).locator('[data-key-set=py]').click();
     await expect(dlg(page).locator('[data-pref=keys-note]')).toContainText('Press the keys');
     await page.keyboard.press('Control+v');
     await expect(dlg(page).locator('[data-pref=keys-note]')).toContainText('Ctrl+V');
@@ -145,10 +142,10 @@ test('shortcut editor: Alt+L starts the line tool and shows in the menu; Default
     await dlg(page).locator('[data-dlg=ok]').click();
     await page.locator('canvas').first().click({ position: { x: 700, y: 400 } });
     await page.keyboard.press('Alt+l');
-    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('li');
+    await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('py');
     await page.keyboard.press('Escape');
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
-    await expect(page.getByRole('menuitem', { name: /^Line/ }).first()).toContainText('Alt+L');
+    await expect(page.getByRole('menuitem', { name: /^Polyline/ }).first()).toContainText('Alt+L');
     await page.keyboard.press('Escape');
     await menu(page, 'Edit', /^Keyboard shortcuts/);
     await dlg(page).locator('[data-pref=keys-reset]').click();

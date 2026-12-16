@@ -70,11 +70,7 @@ export class Actions {
         add('snapradius', 'Snap radius', () => { later(this.snapRadius()); });
         add('lf', 'Load font file', () => { later(this.loadFontFile()); });
         add('fy', 'Load system font', () => { later(this.loadSystemFontDialog()); });
-        add('help', 'Command codes', () => {
-            const codes = [...this.ed.commands.values()].filter((c) => /^[a-z][a-z0-9]$/.test(c.id))
-                .map((c) => c.id.toUpperCase() + ' ' + c.label);
-            this.ed.message('Codes: ' + codes.join(', '));
-        });
+        add('snapvalues', 'Snap values', () => { later(this.snapValues()); });
         add('keytree', 'Key tree', () => { this.ed.openKeyTree(); });
         add('update', 'Check for updates', () => { later(this.checkForUpdates()); });
         add('about', 'About', () => {
@@ -428,6 +424,19 @@ export class Actions {
             field: { label: 'Radius', value: cur, options: opts },
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
         if (r.button === 'ok') this.ed.setSnapRadius(Number(r.value));
+    }
+
+    // Values of the snaps Distance from end (SD) and Angle / length (EL).
+    async snapValues(): Promise<void> {
+        const ed = this.ed, r = ed.restrictSteps;
+        const now = [['snapdist', 'Distance from end', ed.lengthText(ed.snapDistance)],
+            ['elangle', 'Angle step, degrees (0 = off)', String(+(r.angle * 180 / Math.PI).toFixed(6))],
+            ['ellength', 'Length step (0 = off)', ed.lengthText(r.length)]] as const;
+        const a = await ask({ title: 'Snap values', text: 'For the snap Distance from end and the restriction Angle / length.',
+            fields: now.map(([key, label, value]) => ({ key, label, value, expr: true })),
+            buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+        if (a.button !== 'ok') return;
+        for (const [key, , value] of now) if (a.values[key] !== value) ed.setSnapValue(key, a.values[key] ?? '');
     }
 
     async deleteLayer(id: Id): Promise<void> {

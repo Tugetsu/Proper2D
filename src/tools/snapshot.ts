@@ -63,8 +63,8 @@ export class SnapShotTool extends Tool {
             case 'sh': return n === 0 ? 'Specify the start point (distance ' + this.vals.get('d') + ')'
                 : 'Specify a point in the direction';
             case 'sy': return n === 0 ? 'Select the first entity' : 'Select the second entity near the intersection';
-            case 'sx': return 'Set x and y in the options, Enter or click to use them';
-            case 'so': return 'Set the distance r and angle a from the relative zero, Enter or click to use them';
+            case 'sx': return 'Type x and y in the boxes, Enter or click to use them';
+            case 'so': return 'Type the distance and angle from the relative zero, Enter or click to use them';
             case 'px': return n === 0 ? 'Specify the point for X' : 'Specify the point for Y';
         }
     }
@@ -107,6 +107,7 @@ export class SnapShotTool extends Tool {
         return null;
     }
 
+    override get enterInBox(): boolean { return this.fixed() !== null; }
     override enter(): boolean {
         const f = this.fixed();
         if (f) this.done(f);

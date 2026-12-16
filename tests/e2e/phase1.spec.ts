@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_URL } from '../../playwright.config';
+import { expectMessage, submit } from './helpers';
 
 const SHOTS = 'tests/e2e/screenshots/';
 
@@ -77,14 +78,10 @@ async function fixView(page: Page): Promise<void> {
 }
 
 async function cmd(page: Page, ...lines: string[]): Promise<void> {
-    const input = page.locator('#cmd-input');
-    for (const l of lines) {
-        await input.fill(l);
-        await input.press('Enter');
-    }
+    await submit(page, ...lines);
 }
 
-test('layout: menus, toolbars, palette left, panels right, command line and status bar at the bottom', async ({ page }) => {
+test('layout: menus, toolbars, palette left, panels right, message line and status bar at the bottom', async ({ page }) => {
     const errors = await boot(page);
     const menus = page.locator('.menubar .menu-title');
     await expect(menus).toHaveText(['File', 'Edit', 'View', 'Select', 'Draw', 'Constrain', 'Dimension', 'Modify', 'Snap',
@@ -95,7 +92,7 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
         return b;
     };
     const left = await box('.dock.left'), canvas = await box('[data-testid=canvas]'), right = await box('.dock.right');
-    const tb = await box('.toolbar'), opts = await box('.optionsbar'), cl = await box('.cmdline'), sb = await box('.statusbar');
+    const tb = await box('.toolbar'), opts = await box('.optionsbar'), cl = await box('.msgline'), sb = await box('.statusbar');
     expect(left.x).toBeLessThan(canvas.x);
     expect(canvas.x + canvas.width).toBeLessThanOrEqual(right.x + 1);
     expect(tb.y).toBeLessThan(opts.y);
@@ -112,7 +109,7 @@ test('layout: menus, toolbars, palette left, panels right, command line and stat
 
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
     const drawMenu = page.getByRole('menu', { name: 'Draw' });
-    await expect(drawMenu.getByRole('menuitem', { name: /Line from 2 points/ })).toBeEnabled();
+    await expect(drawMenu.getByRole('menuitem', { name: /^Polyline/ })).toBeEnabled();
     await expect(drawMenu.getByRole('menuitem', { name: /^Ellipse center/ })).toBeEnabled(); // Phase 7
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
@@ -133,12 +130,17 @@ test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse wi
     const errors = await boot(page);
     await fixView(page);
     await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } }); // Focus the canvas, select mode
-    await page.keyboard.type('dll'); // Key tree: Draw > Line > 2 points (two-letter codes: command line)
-    await expect(page.locator('.opt-tool')).toHaveText('Line from 2 points');
-    await page.keyboard.type('0,0'); // Not a key: moves to the command line
+    await page.keyboard.type('dll'); // Key tree: Draw > Line > Polyline
+    await expect(page.getByTestId('tool-card').locator('.td-title')).toContainText('Polyline');
+    await page.keyboard.type('12,-7'); // A digit opens the X and Y boxes, the comma goes on to Y (Phase 16)
+    await expect(page.getByTestId('draw-input-x')).toHaveValue('12');
+    await expect(page.getByTestId('draw-input-y')).toHaveValue('-7');
+    await page.screenshot({ path: SHOTS + 'phase16-xy-boxes.png' });
     await page.keyboard.press('Enter');
-    await cmd(page, '@100,0', '@0,50', '');
-    await cmd(page, '');
+    expect(await page.evaluate(() => window.__proper2d?.editor.relZero)).toMatchObject({ x: 12, y: -7 });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await cmd(page, 'li', '0,0', '@100,0', '@0,50', '', '');
     let e = await ents(page);
     expect(e.map((x) => x.type)).toEqual(['line', 'line']);
     expect(e[1]?.pts[1]).toEqual([100, 50]);
@@ -156,7 +158,7 @@ test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse wi
 
     // Line by mouse with exclusive snap middle: starts at the middle of the first line.
     await page.getByTestId('snap-middle').click();
-    await page.keyboard.type('dll');
+    await cmd(page, 'li');
     await clickWorld(page, 45, 8);
     await page.getByTestId('snap-free').click();
     await page.getByTestId('restrict-vertical').click();
@@ -177,10 +179,6 @@ test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse wi
     await page.keyboard.press('F8');
     await expect(page.getByTestId('readout')).toBeHidden();
     await page.keyboard.press('F8');
-    // Command line history
-    await page.locator('#cmd-input').click();
-    await page.keyboard.press('ArrowUp');
-    await expect(page.locator('#cmd-input')).toHaveValue('25');
     expect(errors).toEqual([]);
 });
 
@@ -219,7 +217,7 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     await expect(page.locator('[data-prop=type]')).toHaveText('Line');
     // Ctrl+C asks for the reference point; Ctrl+V places by it.
     await page.keyboard.press('Control+c');
-    await expect(page.locator('.cmd-prompt')).toContainText('reference point');
+    await expect(page.getByTestId('prompt')).toContainText('reference point');
     await clickWorld(page, 0, 0);
     await page.keyboard.press('Control+v');
     await clickWorld(page, -100, -100);
@@ -359,7 +357,7 @@ test('save and open .p2d, dirty title, DXF import with unit prompt and export', 
     await page.screenshot({ path: SHOTS + 'phase1-dxf-unit-prompt.png' });
     await page.getByRole('dialog').locator('[data-field=unit]').selectOption('in');
     await page.locator('[data-dlg=ok]').click();
-    await expect(page.getByTestId('cmd-log')).toContainText('Imported 1 entities');
+    await expectMessage(page, 'Imported 1 entities');
     const e = await ents(page);
     expect(e[2]).toMatchObject({ layer: 'IMP', pts: [[0, 0], [50.8, 0]] });
 
@@ -371,7 +369,7 @@ test('save and open .p2d, dirty title, DXF import with unit prompt and export', 
     const out = readFileSync(await (await dl2).path(), 'utf8');
     expect(out).toContain('AC1009');
     expect(out).toContain('IMP');
-    await expect(page.getByTestId('cmd-log')).toContainText('Exported part.dxf: 3 entities');
+    await expectMessage(page, 'Exported part.dxf: 3 entities');
     expect(errors).toEqual([]);
 });
 
@@ -424,9 +422,9 @@ test('canvas: black background, grid lines, origin axes, snap marker; snap radiu
     await fixView(page);
     await page.waitForTimeout(100); // One frame
     const o = await at(page, 0, 0);
-    // Origin marker: red X axis to the right, green Y axis upwards.
-    expect((await pixels(page, o.x + 10, o.y, 1)).some((c) => near(c, '#a03030'))).toBe(true);
-    expect((await pixels(page, o.x, o.y - 10, 1)).some((c) => near(c, '#30a030'))).toBe(true);
+    // Dashed axes: red X axis to the right, green Y axis upwards.
+    expect((await pixels(page, o.x + 20, o.y, 8)).some((c) => near(c, '#a03030'))).toBe(true);
+    expect((await pixels(page, o.x, o.y - 20, 8)).some((c) => near(c, '#30a030'))).toBe(true);
     // Grid: at 2 px/mm the minor grid is 5 mm (10 px), major 10 mm... lines are non-black, cells black.
     const g = await at(page, 50, 50);
     const around = await pixels(page, g.x, g.y, 2);

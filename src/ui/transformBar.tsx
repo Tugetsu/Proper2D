@@ -24,7 +24,7 @@ function BarInput({ ed, field, label, value, title }: {
     const off = value === '';
     return (
         <label class="opt xf-field" title={title}>{label}{' '}
-            <input data-xf={field} value={text} size={9} disabled={off}
+            <input data-xf={field} data-expr value={text} size={9} disabled={off}
                 onInput={(e) => { setText((e.target as HTMLInputElement).value); setDirty(true); }}
                 onBlur={commit}
                 onKeyDown={(e) => {

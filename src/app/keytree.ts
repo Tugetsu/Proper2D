@@ -267,6 +267,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'Z', label: 'Set relative zero', cmd: 'rz' },
         { key: 'K', label: 'Lock relative zero', cmd: 'rl' },
         { key: 'S', label: 'Snap radius', cmd: 'snapradius' },
+        { key: 'V', label: 'Snap values', cmd: 'snapvalues' },
     ] },
     { key: 'I', label: 'Info', items: [
         { key: 'P', label: 'Position', cmd: 'io' },
@@ -347,7 +348,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'C', label: 'Constraints', cmd: 'gc' },
             { key: 'V', label: 'Parameters', cmd: 'gv' },
             { key: 'G', label: 'Groups', cmd: 'groupspanel' },
-            { key: 'M', label: 'Command line', cmd: 'gm' },
+            { key: 'M', label: 'Message line', cmd: 'gm' },
             { key: 'S', label: 'Status bar', cmd: 'gs' },
             { key: 'B', label: 'Library', cmd: 'bl' },
         ] },
@@ -399,7 +400,6 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         ] },
     ] },
     { key: 'H', label: 'Help', items: [
-        { key: 'C', label: 'Command codes', cmd: 'help' },
         { key: 'K', label: 'Key tree', cmd: 'keytree' },
         { key: 'U', label: 'Check for updates', cmd: 'update' },
         { key: 'A', label: 'About', cmd: 'about' },

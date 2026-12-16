@@ -34,6 +34,9 @@ export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
+export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCS).sort();
+export const CONSTANT_NAMES: readonly string[] = Object.keys(CONSTS).sort();
+
 export function isReservedName(name: string): boolean {
     return has(FUNCS, name) || has(CONSTS, name);
 }

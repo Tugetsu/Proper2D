@@ -1,5 +1,5 @@
 // Text tools (SPEC 4.2): TE places a text, MT edits a text's content and options. The
-// text is typed in the options bar or the command line; a line break is typed as \n.
+// text and its options are in a dialog (app/textCmds.ts).
 // No DOM.
 
 import { FALLBACK_FONT, fontNames, getFont } from '../core/fonts';
@@ -125,7 +125,7 @@ function textPreview(text: string, s: TextStyle, at: Pt): Shape[] {
     return out;
 }
 
-// TE: type the text (options bar or command line), then click insert points; each click
+// TE: type the text in its dialog, then click insert points; each click
 // places a copy. Enter / Esc leaves.
 export class TextTool extends Tool {
     readonly id = 'te';
@@ -133,7 +133,7 @@ export class TextTool extends Tool {
     private text = '';
     private readonly style: TextStyle = textDefaults;
     get prompt(): string {
-        return this.text ? 'Specify insert point (or type a new text)' : 'Type the text (\\n = new line)';
+        return this.text ? 'Specify insert point' : 'Type the text';
     }
     override get wantsPoint(): boolean { return this.text !== ''; }
     point(p: Pt): void {
@@ -148,6 +148,7 @@ export class TextTool extends Tool {
         })) this.host.setSelection([id]);
     }
     override takesText(): boolean { return this.text === ''; }
+    override get ownDialog(): boolean { return true; }
     override typedText(s: string): void {
         const t = textFromField(s);
         if (t.trim() !== '') this.text = t;

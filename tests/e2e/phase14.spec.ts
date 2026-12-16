@@ -56,11 +56,11 @@ test('key tree on the canvas: M opens Modify, T Transform, R starts rotate; Back
     await expect.poll(() => toolId(page)).toBe('ro');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    // Clicking entries works too: D, L, then "2 points".
+    // Clicking entries works too: D, L, then Polyline.
     await page.keyboard.press('d');
     await panel.locator('[data-key=L]').click();
     await panel.locator('[data-key=L]').click();
-    await expect.poll(() => toolId(page)).toBe('li');
+    await expect.poll(() => toolId(page)).toBe('py');
     expect(errors).toEqual([]);
 });
 

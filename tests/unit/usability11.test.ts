@@ -311,7 +311,7 @@ describe('on-canvas value boxes', () => {
         expect(ed.drawInputs()[1]?.label).toBe('Angle');
     });
 
-    it('text that is not a value goes to the command line on Enter (coordinates, words)', () => {
+    it('a whole point can be typed in one box; other text is refused and stays (Phase 16)', () => {
         cmd('py', '0,0');
         moveTo(10, 10);
         expect(ed.setInput('length', '50,0')).toBe(false);
@@ -321,8 +321,12 @@ describe('on-canvas value boxes', () => {
         ed.setInput('angle', '90');
         ed.inputEnter();
         moveTo(0, 30);
-        ed.setInput('length', 'c'); // Close
+        ed.setInput('length', 'c');
         ed.inputEnter();
+        expect(ed.inputTexts.get('length')).toBe('c');
+        expect(ed.messages.at(-1)).toMatchObject({ level: 'error' });
+        ed.escape();
+        for (const k of 'tc') ed.typeOnCanvas(k); // T C: close
         const e = [...ed.drawing.entities()][0];
         expect(e?.type === 'polyline' && e.closed).toBe(true);
         expect(e?.type === 'polyline' ? e.v.map((v) => xy(P(ed.drawing, v))) : []).toEqual([

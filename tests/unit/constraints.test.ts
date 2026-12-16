@@ -516,7 +516,7 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
 describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key hints of 2026-12-12)', () => {
     it('C shows the constraint groups; G lists the geometric constraints; a letter runs one', () => {
         expect(ed.keyPanel()).toBeNull();
-        expect(ed.typeOnCanvas('c')).toBeNull();
+        ed.typeOnCanvas('c');
         expect(ed.keyPanel()?.title).toBe('Constrain and dimension');
         expect(ed.keyPanel()?.entries.map((e) => e.key)).toEqual(['G', 'D', 'A', 'W']);
         ed.typeOnCanvas('g');
@@ -550,10 +550,10 @@ describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key h
         ed.escape();
     });
 
-    it('other characters go to the command line; the P codes still work there', () => {
-        expect(ed.typeOnCanvas('r')).toBe('r'); // Not a top-level key: e.g. r=5 for a tool option
-        expect(ed.typeOnCanvas('5')).toBe('5');
+    it('a letter without a group says so (Phase 16: no command line); the P codes still work', () => {
+        ed.typeOnCanvas('r');
         expect(ed.keyPath).toBeNull();
+        expect(ed.messages.at(-1)?.text).toMatch(/^No R in the key tree/);
         cmd('pl');
         expect(ed.tool?.id).toBe('py');
         ed.escape();

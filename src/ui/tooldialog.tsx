@@ -6,6 +6,8 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
+import { isGroup, type KeyNode } from '../app/keytree';
+import { toolKeys } from '../app/toolkeys';
 import type { ToolDialog, ToolOption } from '../tools/tool';
 
 const SQ = (x: number, y: number, s = 14, cls = 'td-shape'): JSX.Element =>
@@ -111,25 +113,75 @@ function Field({ ed, o }: { ed: Editor; o: ToolOption }) {
     }
     return (
         <label class="td-field">{o.label}
-            <input data-dopt={o.key} value={text} class={err ? 'bad' : ''} title={err ?? ''}
+            <input data-dopt={o.key} data-expr value={text} class={err ? 'bad' : ''} title={err ?? ''}
                 onFocus={() => { focused.current = true; }}
                 onBlur={() => { focused.current = false; setText(o.value); setErr(null); }}
                 onInput={(e) => {
                     const v = (e.target as HTMLInputElement).value;
                     setText(v);
                     // Live: a valid value goes to the tool at once (preview), a bad one is marked.
-                    const e2 = ed.tool?.setOption(o.key, v) ?? null;
-                    setErr(e2);
-                    if (!e2) ed.changed();
+                    setErr(ed.setBoxOption(o.key, v));
+                }}
+                onKeyDown={(e) => {
+                    // NAME=value: the parameter is added before OK uses the value.
+                    if (e.key === 'Enter' && text.includes('=') && ed.setBoxOption(o.key, text, true)) e.stopPropagation();
                 }} />
         </label>
+    );
+}
+
+// The choices and buttons of a tool without a dialog (Phase 16; before in a bar at the top),
+// with the letters that do the same: T, then the letter.
+function ToolCard({ ed }: { ed: Editor }) {
+    const opts = ed.cardOptions(), keys = toolKeys(ed.tool);
+    if (!opts.length || !ed.tool) return null;
+    const nodes = keys?.items ?? [];
+    let k = 0;
+    // A choice has its own row; buttons after each other share one.
+    const rows: { o: ToolOption; n: KeyNode | undefined }[][] = [];
+    for (const o of opts) {
+        const item = { o, n: o.kind === 'text' ? undefined : nodes[k++] };
+        const last = rows.at(-1);
+        if (o.kind === 'button' && last?.[0]?.o.kind === 'button') last.push(item);
+        else rows.push([item]);
+    }
+    const set = (o: ToolOption, v: string): void => {
+        ed.setToolOption(o.key, v);
+        ed.refreshSnap();
+    };
+    return (
+        <div class="tool-dialog tool-card" role="group" aria-label={ed.tool.label + ' options'} data-testid="tool-card"
+            onMouseDown={(e) => { e.preventDefault(); }}>
+            <div class="td-title">{ed.tool.label}<span class="key-panel-path">T</span></div>
+            {rows.map((row) => (
+                <div key={row[0]?.o.key} class="tc-row">
+                    {row.map(({ o, n }) => {
+                        const sub = n && isGroup(n) ? n.items : [];
+                        if (o.kind === 'button') {
+                            return <button key={o.key} type="button" data-opt={o.key} onClick={() => { set(o, ''); }}>
+                                {n ? <span class="key">{n.key}</span> : null}{o.label}</button>;
+                        }
+                        return (<>
+                            <span class="key">{n?.key ?? ''}</span>
+                            <span class="tc-label">{o.label}</span>
+                            {o.choices?.map((c, i) => (
+                                <button key={c.id} type="button" data-opt={o.key} data-choice={c.id} class={c.id === o.value ? 'on' : ''}
+                                    aria-pressed={c.id === o.value} onClick={() => { set(o, c.id); }}>
+                                    {sub[i] ? <span class="key">{sub[i].key}</span> : null}{c.label}</button>
+                            ))}
+                        </>);
+                    })}
+                </div>
+            ))}
+        </div>
     );
 }
 
 export function ToolOptionsDialog({ ed }: { ed: Editor }) {
     const tool = ed.tool;
     const d = tool?.dialog() ?? null;
-    if (!tool || !d) return null;
+    if (!tool) return null;
+    if (!d) return <ToolCard ed={ed} />;
     const ok = (): void => {
         const err = tool.applyDialog();
         if (err) ed.message(err, 'error');
