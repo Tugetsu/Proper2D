@@ -467,6 +467,19 @@ function instGroups(d: Drawing, e: Readonly<PartRefEnt>, items: readonly InstIte
     return out;
 }
 
+// Round ends and corners as in the PNG and SVG exports (Phase 16). Thin lines go without:
+// nothing of it would show, and it costs a quarter of the frame rate.
+const ROUND_FROM_PX = 2;
+let roundNow = false;
+function setWidth(ctx: CanvasRenderingContext2D, px: number, scale = 1): void {
+    ctx.lineWidth = px / scale;
+    const round = px > ROUND_FROM_PX;
+    if (round === roundNow) return; // Setting them for each of 20 000 lines takes time too
+    roundNow = round;
+    ctx.lineCap = round ? 'round' : 'butt';
+    ctx.lineJoin = round ? 'round' : 'miter';
+}
+
 function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: DOMMatrix, e: Readonly<PartRefEnt>,
     style: { halo: string | null; haloW: number; hover: boolean; state: string | null }): void {
     const items: InstItem[] = instanceItems(d, e);
@@ -492,11 +505,11 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
         const w = Math.max(1, effectiveLineweight(g.ent, layer) * v.scale);
         if (style.halo) {
             ctx.strokeStyle = style.halo;
-            ctx.lineWidth = (w + style.haloW) / k0;
+            setWidth(ctx, w + style.haloW, k0);
             ctx.setLineDash([]);
             ctx.stroke(g.path);
         }
-        ctx.lineWidth = (style.hover ? w + 1.5 : w) / k0;
+        setWidth(ctx, style.hover ? w + 1.5 : w, k0);
         const dash = g.none || isConstruction(g.ent, layer) ? CONSTRUCTION_DASH
             : dashFor(effectiveLinetype(g.ent, layer), k * d.settings.ltscale * g.ent.ltscale);
         ctx.setLineDash(dash.map((x) => x / k0));
@@ -544,6 +557,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number): v
         ctx.setLineDash([]);
         ctx.stroke();
     }
+    setWidth(ctx, 1);
     ctx.globalAlpha = 1;
 }
 
@@ -703,7 +717,6 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     // halos and wide lines.
     const vb = v.visibleBox(), mg = v.px(CULL_MARGIN_PX);
     const inView = drawingIndex(d, 'entities').query({ minX: vb.minX - mg, minY: vb.minY - mg, maxX: vb.maxX + mg, maxY: vb.maxY + mg });
-    ctx.lineCap = ctx.lineJoin = 'round'; // As the PNG and SVG exports (Phase 16)
     for (const id of inView) {
         const e = ed.previewEnt?.id === id ? ed.previewEnt : d.entity(id); // Text dialog: as it will be
         if (!e || !ed.isVisible(e.id)) continue;
@@ -739,7 +752,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             ctx.beginPath();
             if (pickedParts.length) for (const q of pickedParts) tracePath(ctx, v, q); else tracePath(ctx, v, s);
             ctx.strokeStyle = COLORS.pick;
-            ctx.lineWidth = w + 5;
+            setWidth(ctx, w + 5);
             ctx.setLineDash([]);
             ctx.stroke();
         }
@@ -747,7 +760,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             ctx.beginPath();
             tracePath(ctx, v, s);
             ctx.strokeStyle = COLORS.selectHalo;
-            ctx.lineWidth = w + 5;
+            setWidth(ctx, w + 5);
             ctx.setLineDash([]);
             ctx.stroke();
             if (nodesOn) for (const pid of entityPointIds(e)) nodes.push(P(d, pid));
@@ -766,7 +779,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             return flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
                 : state === 'full' ? COLORS.full : screenColor(e, layer);
         };
-        ctx.lineWidth = hov ? w + 1.5 : w;
+        setWidth(ctx, hov ? w + 1.5 : w);
         ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer),
             v.scale * d.settings.ltscale * e.ltscale));
         // A polyline's segments are solved (and colored) one by one.
@@ -807,8 +820,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         }
     }
     ctx.globalAlpha = 1;
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'miter';
+    setWidth(ctx, 1); // Square ends for everything else
     drawLocks(ctx, ed, inView);
     for (const pid of picked.points) {
         const p = d.point(pid);

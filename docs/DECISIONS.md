@@ -900,6 +900,8 @@ Append-only. Format: date - question - decision - reason.
   collections (.ttc) are not read. Load system font is gone.
 - 2026-12-16 - A dialog that is higher than the window scrolls between its title and its
   buttons.
+- Round line ends and corners are drawn only for lines wider than 2 px on the screen: on thin
+  lines they do not show, and they took about a quarter of the frame rate with many part copies.
 
 ## To verify before use
 
