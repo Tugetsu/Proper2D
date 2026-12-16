@@ -312,6 +312,46 @@ function smoothPrims(id: string, a: Readonly<Entity>, b: Readonly<Entity>, v: Id
 
 const isEll = (e: Readonly<Entity>): e is Readonly<EllipseEnt | EllipseArcEnt> => e.type === 'ellipse' || e.type === 'ellipseArc';
 
+// Two points mirrored about a line. A point that its own curve already half places (the
+// center of an arc whose ends are mirrored, the end of an elliptic arc whose ellipse is)
+// gets only the half that is left, so mirrored objects are not over-constrained.
+function symmetricPrims(d: Drawing, c: Readonly<Constraint & { type: 'sym' }>, id: string,
+    all: readonly Readonly<Constraint>[]): SketchPrimitive[] {
+    const l = ent(d, c.l);
+    const t = l.type === 'line' ? halfPlaced(d, c.a, c.b, c.l, all) : null;
+    if (!t || l.type !== 'line') return [{ id, type: 'p2p_symmetric_ppl', p1_id: PID(c.a), p2_id: PID(c.b), l_id: EID(c.l) }];
+    const p = P(d, l.p1), q = P(d, l.p2), L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const along = Math.abs((t.x * (q.x - p.x) + t.y * (q.y - p.y)) / L / (Math.hypot(t.x, t.y) || 1));
+    const ids = { l1p1_id: PID(c.a), l1p2_id: PID(c.b), l2p1_id: PID(l.p1), l2p2_id: PID(l.p2) };
+    return [along > Math.SQRT1_2 ? { id, type: 'perpendicular_pppp', ...ids } : { id, type: 'midpoint_on_line_pppp', ...ids }];
+}
+
+// The direction point b can still go in (world), when its curve and the other mirrored
+// points place it but for that; else null.
+function halfPlaced(d: Drawing, a: Id, b: Id, axis: Id, all: readonly Readonly<Constraint>[]): Pt | null {
+    const pair = (p: Id, q: Id): boolean => p === q || all.some((o) => o.type === 'sym' && !o.disabled && o.l === axis
+        && ((o.a === p && o.b === q) || (o.a === q && o.b === p)));
+    const owner = (p: Id): readonly Readonly<Entity>[] => d.curvesAt(p);
+    for (const x of owner(a)) {
+        for (const y of owner(b)) {
+            if (x.type === 'arc' && y.type === 'arc' && x.c === a && y.c === b) {
+                if ((pair(x.s, y.e) && pair(x.e, y.s)) || (pair(x.s, y.s) && pair(x.e, y.e))) {
+                    const s = P(d, y.s), e = P(d, y.e);
+                    return { x: -(e.y - s.y), y: e.x - s.x }; // Along the middle normal of the ends
+                }
+            }
+            if (x.type === 'ellipseArc' && y.type === 'ellipseArc' && (b === y.s || b === y.e) && (a === x.s || a === x.e)
+                && pair(x.c, y.c) && pair(x.m, y.m)) {
+                const o = P(d, y.c), m = P(d, y.m), w = P(d, b), r = Math.hypot(m.x - o.x, m.y - o.y) || 1;
+                const u = { x: (m.x - o.x) / r, y: (m.y - o.y) / r }, v = { x: -u.y, y: u.x };
+                const cu = ((w.x - o.x) * u.x + (w.y - o.y) * u.y) / r, sv = ((w.x - o.x) * v.x + (w.y - o.y) * v.y) / (r * y.ratio);
+                return { x: -sv * r * u.x + cu * r * y.ratio * v.x, y: -sv * r * u.y + cu * r * y.ratio * v.y };
+            }
+        }
+    }
+    return null;
+}
+
 // Line l halves the angle between l1 and l2: the same (free) angle from l1 to l and from l
 // to l2, and l starts on both lines, at their corner. Lines have no direction here: l2 is
 // taken the way round that fits the present position.
@@ -481,7 +521,7 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             if (l.type === 'line') return [{ id, type: 'p2p_symmetric_ppp', p1_id: PID(l.p1), p2_id: PID(l.p2), p_id: PID(c.p) }];
             break;
         }
-        case 'sym': return [{ id, type: 'p2p_symmetric_ppl', p1_id: PID(c.a), p2_id: PID(c.b), l_id: EID(c.l) }];
+        case 'sym': return symmetricPrims(d, c, id, all);
         case 'symp': return [{ id, type: 'p2p_symmetric_ppp', p1_id: PID(c.a), p2_id: PID(c.b), p_id: PID(c.p) }];
         case 'bis': return bisectorPrims(d, c, id);
         case 'fix': return [];

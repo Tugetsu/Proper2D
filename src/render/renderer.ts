@@ -12,7 +12,7 @@ import { textLayout } from '../core/text';
 import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
 import { linetypeDef } from '../core/linetypes';
-import { entityPointIds, segView, type Pt } from '../core/types';
+import { AXIS_X, AXIS_Y, entityPointIds, segView, type Pt } from '../core/types';
 import type { SnapType } from '../snap/snap';
 import { GRID_MIN_PX, gridSpacing } from './grid';
 import { View as ViewCls, type View } from './view';
@@ -32,6 +32,7 @@ export const COLORS = {
     gridMajor: '#343434',
     axisX: '#a03030',
     axisY: '#30a030',
+    axisOrigin: '#c0c0c0',
     selected: '#ff5050',
     selectHalo: 'rgba(61,123,217,0.55)',
     node: '#3d7bd9',
@@ -281,21 +282,35 @@ function drawNodes(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], hover: Pt 
     }
 }
 
-function drawOrigin(ctx: CanvasRenderingContext2D, v: View): void {
+// The X and Y axes as infinite construction lines through the origin.
+function drawAxes(ctx: CanvasRenderingContext2D, ed: Editor, picked: ReadonlySet<number>): void {
+    const v = ed.view;
     // Pixel centers: crisp 1 px axes, as the grid lines.
     const s = v.toScreen({ x: 0, y: 0 });
     const o = { x: Math.round(s.x) + 0.5, y: Math.round(s.y) + 0.5 };
+    const R = 2 * Math.hypot(v.width, v.height); // Also covers a turned view (part editing)
+    const line = (id: number, color: string, x0: number, y0: number, x1: number, y1: number): void => {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        if (picked.has(id)) {
+            ctx.strokeStyle = COLORS.pick;
+            ctx.lineWidth = 5;
+            ctx.setLineDash([]);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = ed.hover === id ? COLORS.hover : color;
+        ctx.lineWidth = ed.hover === id ? 2 : 1;
+        ctx.setLineDash(CONSTRUCTION_DASH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    };
+    if (o.y >= -R && o.y <= R) line(AXIS_X, COLORS.axisX, -R, o.y, R, o.y);
+    if (o.x >= -R && o.x <= R) line(AXIS_Y, COLORS.axisY, o.x, -R, o.x, R);
     ctx.lineWidth = 1;
-    ctx.setLineDash([]);
-    ctx.strokeStyle = COLORS.axisX;
+    ctx.strokeStyle = COLORS.axisOrigin;
     ctx.beginPath();
-    ctx.moveTo(o.x, o.y);
-    ctx.lineTo(o.x + 20, o.y);
-    ctx.stroke();
-    ctx.strokeStyle = COLORS.axisY;
-    ctx.beginPath();
-    ctx.moveTo(o.x, o.y);
-    ctx.lineTo(o.x, o.y - 20);
+    ctx.arc(o.x, o.y, 3.5, 0, 2 * Math.PI);
     ctx.stroke();
 }
 
@@ -306,6 +321,7 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
     ctx.setLineDash([]);
     ctx.beginPath();
     switch (type) {
+        case 'origin':
         case 'end': ctx.rect(p.x - r, p.y - r, 2 * r, 2 * r); break;
         case 'middle':
             ctx.moveTo(p.x, p.y - r);
@@ -672,7 +688,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     const base = baseMatrix(ed, dpr);
     ctx.setTransform(base);
     if (ed.gridOn) drawGrid(ctx, ed);
-    drawOrigin(ctx, v);
+    if (ed.axesOn) drawAxes(ctx, ed, pickedEnts);
 
     // Selected entities: a halo underneath, then the entity in its own style (so layer
     // color, linetype and lineweight stay visible), then its nodes.

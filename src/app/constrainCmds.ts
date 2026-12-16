@@ -2,15 +2,18 @@
 // once when the selection fits; otherwise it starts a pick tool. Codes: K* geometric
 // constraints, D* dimensions (QCAD dimension codes where they exist). No DOM.
 
+import { mirrorObject, mirrorPoints, plainObject } from '../core/symmetric';
 import { angxLabel } from '../tools/typed';
 import { isAngleDim,
-    CONSTRAINT_LABEL, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
+    CONSTRAINT_LABEL, curveEnds, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
 } from '../core/constraints';
 import type { Tx } from '../core/drawing';
 import { angleTo, dist } from '../core/geom';
 import { LLDIST_PARALLEL_ANGLE, MIN_LENGTH } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
-import { PickTool, picksFit, wantsText, type Pick, type PickFlow, type Want } from '../tools/pick';
+import { entityPointIds, isAxis, ORIGIN_PT, type Entity, type Id, type Pt } from '../core/types';
+import {
+    PickTool, picksFit, wantMatches, wantsText, type AxesUse, type Pick, type PickFlow, type PickStep, type Want,
+} from '../tools/pick';
 import type { Editor } from './editor';
 import { fmtNum } from './format';
 
@@ -33,7 +36,7 @@ export const CONSTRAINT_COMMANDS: readonly ConstraintCommand[] = [
     { code: 'kp', label: 'Parallel', dim: false },
     { code: 'kn', label: 'Perpendicular', dim: false },
     { code: 'kt', label: 'Tangent', dim: false },
-    { code: 'kg', label: 'Smooth joint', dim: false },
+    { code: 'kg', label: 'Smooth joint', dim: false }, // Not in the menus: Tangent makes it (owner 2026-12-15)
     { code: 'ke', label: 'Equal', dim: false },
     { code: 'km', label: 'Midpoint', dim: false },
     { code: 'ks', label: 'Symmetric', dim: false },
@@ -68,10 +71,11 @@ export class ConstraintCommands {
     // ---- helpers ----
 
     // Selected entities that are operands: an entity whose node is selected only hosts
-    // that point (select a line, click its end: the operand is the point).
+    // that point (select a line, click its end: the operand is the point). A polyline of
+    // one segment is that line or arc.
     private sel(): Readonly<Entity>[] {
         const pts = this.ed.selectedPoints;
-        return [...this.ed.selection].map((id) => this.ed.drawing.entity(id)).filter((e): e is Readonly<Entity> => !!e &&
+        return [...this.ed.selection].map((id) => plainObject(this.ed.drawing, id)).filter((e): e is Readonly<Entity> => !!e &&
             !entityPointIds(e).some((p) => pts.has(p)));
     }
 
@@ -126,9 +130,9 @@ export class ConstraintCommands {
     }
 
     // Flow from a list of steps; `make` builds the result from all picks.
-    private steps(steps: (picks: readonly Pick[]) => { prompt: string; wants: Want[] } | null,
-        done: (picks: readonly Pick[]) => boolean, repeat = true): PickFlow {
-        return { step: steps, done, repeat };
+    // Every tool starts over after its constraint or dimension, until Esc (owner 2026-12-15).
+    private steps(steps: (picks: readonly Pick[]) => PickStep | null, done: (picks: readonly Pick[]) => boolean): PickFlow {
+        return { step: steps, done, repeat: true };
     }
 
     // ---- dispatch ----
@@ -142,12 +146,12 @@ export class ConstraintCommands {
         switch (code) {
             case 'kc':
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select the point to move', wants: ['point'] }
-                    : p.length === 1 ? { prompt: 'Select the target point or a line, circle or arc', wants: ['point', 'lcc'] } : null),
+                    : p.length === 1 ? { prompt: 'Select the target point or a line, circle or arc', wants: ['point', 'lcc'], axes: 'both' } : null),
                 (p) => this.coincident(p)));
                 return;
             case 'ko':
-                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a point', wants: ['point'] }
-                    : p.length === 1 ? { prompt: 'Select a line, circle, arc, ellipse or spline', wants: ['on'] } : null),
+                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a point', wants: ['point'], axes: 'origin' }
+                    : p.length === 1 ? { prompt: 'Select a line, circle, arc, ellipse or spline', wants: ['on'], axes: 'both' } : null),
                 (p) => !!this.addAll(L, [{ type: 'on', p: pointOf(p[0] as Pick), e: (p[1] as Pick).id }])));
                 return;
             case 'kh':
@@ -158,8 +162,8 @@ export class ConstraintCommands {
                     return;
                 }
                 this.tool(code, L, this.steps((p) => {
-                    if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'] };
-                    if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'] };
+                    if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'], axes: 'origin' };
+                    if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'], axes: 'origin' };
                     return null;
                 }, (p) => {
                     const [a, b] = p;
@@ -176,42 +180,47 @@ export class ConstraintCommands {
                     this.addAll(L, lines.slice(1).map((l) => ({ type: t, l1: first.id, l2: l.id })));
                     return;
                 }
-                this.tool(code, L, this.two('line', 'line', (a, b) => !!this.addAll(L, [{ type: t, l1: a.id, l2: b.id }])));
+                this.tool(code, L, this.two('line', 'line', (a, b) => !!this.addAll(L, [{ type: t, l1: a.id, l2: b.id }]), 'both'));
                 return;
             }
             case 'kt': {
-                if (n === 2 && lines.length < 2 && lines.length + curves.length === 2) {
-                    this.addAll(L, [{ type: 'tan', e1: all[0]?.id ?? 0, e2: all[1]?.id ?? 0 }]);
-                    return;
-                }
-                this.tool(code, L, this.two('tan', 'tan', (a, b) => !!this.addAll(L, [{ type: 'tan', e1: a.id, e2: b.id }])));
+                // One command for both (owner 2026-12-15): curves that share an end point go on
+                // smoothly there, others touch.
+                this.tool(code, L, this.two('on', 'on', (a, b) => this.tangent(L, a.id, b.id), 'both'));
                 return;
             }
             case 'kg':
                 this.tool(code, L, this.two('joint', 'joint', (a, b) => !!this.addAll(L, [{ type: 'smooth', e1: a.id, e2: b.id }])));
                 return;
             case 'ke': {
-                const list = lines.length === n ? lines : curves.length === n ? curves : [];
+                const ells = all.filter((e) => e.type === 'ellipse' || e.type === 'ellipseArc');
+                const list = lines.length === n ? lines : curves.length === n ? curves : ells.length === n ? ells : [];
                 const first = list[0];
                 if (first && n >= 2) {
                     this.addAll(L, list.slice(1).map((e) => ({ type: 'eq', e1: first.id, e2: e.id })));
                     return;
                 }
-                this.tool(code, L, this.two('lcc', 'lcc', (a, b) => !!this.addAll(L, [{ type: 'eq', e1: a.id, e2: b.id }])));
+                this.tool(code, L, this.two('eq', 'eq', (a, b) => !!this.addAll(L, [{ type: 'eq', e1: a.id, e2: b.id }])));
                 return;
             }
             case 'km':
                 this.tool(code, L, this.two('point', 'line', (a, b) => !!this.addAll(L, [{ type: 'mid', p: a.id, l: b.id }])));
                 return;
-            case 'ks':
-                this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select the first point', wants: ['point'] }
-                    : p.length === 1 ? { prompt: 'Select the second point', wants: ['point'] }
-                        : p.length === 2 ? { prompt: 'Select the symmetry line or center point', wants: ['point', 'line'] } : null),
-                (p) => {
-                    const [a, b, c] = p;
-                    if (!a || !b || !c) return false;
-                    return !!this.addAll(L, [c.kind === 'entity' ? { type: 'sym', a: a.id, b: b.id, l: c.id }
-                        : { type: 'symp', a: a.id, b: b.id, p: c.id }]);
+            case 'ks': // The axis, the object that stays, the object that becomes its mirror image
+                this.tool(code, L, this.steps((p) => {
+                    const [, m] = p;
+                    if (p.length === 0) return { prompt: 'Select the symmetry axis: a line, or the X or Y axis', wants: ['line'], axes: 'both' };
+                    if (p.length === 1) return { prompt: 'Select the object or point that stays', wants: ['point', 'plain'] };
+                    if (p.length > 2 || !m) return null;
+                    if (m.kind === 'point') return { prompt: 'Select the point that becomes its mirror image', wants: ['point'] };
+                    const t = plainObject(this.ed.drawing, m.id)?.type ?? m.type;
+                    const w = (t === 'polyline' ? 'poly' : t) as Want;
+                    return { prompt: 'Select the ' + wantsText([w]) + ' that becomes its mirror image',
+                        wants: t === 'line' || t === 'arc' ? [w, 'poly'] : [w] };
+                }, (p) => {
+                    const [l, x, y] = p;
+                    if (!l || !x || !y) return false;
+                    return !!this.commit(L, (tx) => (x.kind === 'point' ? mirrorPoints(tx, l.id, x.id, y.id) : mirrorObject(tx, l.id, x.id, y.id)));
                 }));
                 return;
             case 'kf':
@@ -220,7 +229,7 @@ export class ConstraintCommands {
                 return;
             case 'kx':
                 if (n > 0) {
-                    this.addAll(L, all.map((e) => ({ type: 'fixent', e: e.id })));
+                    this.addAll(L, all.map((e) => ({ type: 'fixent', e: this.ed.drawing.ownerOf(e.id) })));
                     return;
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select an entity to fix', wants: ['any'] } : null),
@@ -231,9 +240,26 @@ export class ConstraintCommands {
         }
     }
 
-    private two(w1: Want, w2: Want, done: (a: Pick, b: Pick) => boolean): PickFlow {
-        return this.steps((p) => (p.length === 0 ? { prompt: 'Select the first ' + wantsText([w1]), wants: [w1] }
-            : p.length === 1 ? { prompt: 'Select the ' + (w1 === w2 ? 'second ' : '') + wantsText([w2]), wants: [w2] } : null),
+    private tangent(L: string, e1: Id, e2: Id): boolean {
+        const a = this.ed.drawing.geo(e1), b = this.ed.drawing.geo(e2);
+        if (!a || !b) return false;
+        const joint = (e: Readonly<Entity>): boolean => wantMatches('joint', e.type);
+        const ends = curveEnds(a), shared = curveEnds(b).some((p) => ends.includes(p));
+        if (shared && joint(a) && joint(b) && !(a.type === 'line' && b.type === 'line')) {
+            return !!this.addAll(L, [{ type: 'smooth', e1, e2 }]);
+        }
+        if (a.type === 'spline' || b.type === 'spline') {
+            this.ed.message('A spline can be tangent only to a curve that shares its end point (join the ends with Coincident first)', 'error');
+            return false;
+        }
+        return !!this.addAll(L, [{ type: 'tan', e1, e2 }]);
+    }
+
+    // `axes`: the X and Y axes can be picked as one of the two.
+    private two(w1: Want, w2: Want, done: (a: Pick, b: Pick) => boolean, axes?: AxesUse): PickFlow {
+        const ax = axes ? { axes } : {};
+        return this.steps((p) => (p.length === 0 ? { prompt: 'Select the first ' + wantsText([w1]), wants: [w1], ...ax }
+            : p.length === 1 ? { prompt: 'Select the ' + (w1 === w2 ? 'second ' : '') + wantsText([w2]), wants: [w2], ...ax } : null),
         (p) => (p[0] && p[1] ? done(p[0], p[1]) : false));
     }
 
@@ -243,6 +269,10 @@ export class ConstraintCommands {
         if (!a || !b) return false;
         if (b.kind === 'entity') return !!this.addAll('Point on object', [{ type: 'on', p: a.id, e: b.id }]);
         return !!this.commit('Coincident', (tx) => {
+            if (b.id === ORIGIN_PT) { // Nothing to join with: the point goes there and stays
+                tx.movePoint(a.id, 0, 0);
+                return [tx.addConstraint({ type: 'fix', p: a.id })];
+            }
             tx.mergePoints(b.id, a.id);
             return [];
         });
@@ -261,15 +291,15 @@ export class ConstraintCommands {
                 return;
             }
             this.tool(code, L, this.steps((p) => {
-                if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'] };
-                if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'] };
+                if (p.length === 0) return { prompt: 'Select a line or a first point', wants: ['point', 'line'], axes: 'origin' };
+                if (p.length === 1 && p[0]?.kind === 'point') return { prompt: 'Select the second point', wants: ['point'], axes: 'origin' };
                 return null;
             }, (p) => {
                 const [a, b] = p;
-                const e = a?.kind === 'entity' ? this.ed.drawing.entity(a.id) : undefined;
+                const e = a?.kind === 'entity' ? this.ed.drawing.geo(a.id) : undefined;
                 if (e?.type === 'line') return this.addDim(L, this.pointDim(t, e.p1, e.p2));
                 return this.addDim(L, this.pointDim(t, a?.id ?? 0, b?.id ?? 0));
-            }, false));
+            }));
         };
         switch (code) {
             case 'd': this.distance(code, L); return; // Smart: picks the type (owner 2026-12-13)
@@ -277,10 +307,10 @@ export class ConstraintCommands {
             case 'dh': twoPts('hdist'); return;
             case 'dv': twoPts('vdist'); return;
             case 'dp':
-                this.tool(code, L, this.two('point', 'line', (a, b) => this.addDim(L, this.dimRec({ type: 'pldist', p: a.id, l: b.id }))));
+                this.tool(code, L, this.two('point', 'line', (a, b) => this.addDim(L, this.dimRec({ type: 'pldist', p: a.id, l: b.id })), 'both'));
                 return;
             case 'dl':
-                this.tool(code, L, this.two('line', 'line', (a, b) => this.lineLine(L, a.id, b.id)));
+                this.tool(code, L, this.two('line', 'line', (a, b) => this.lineLine(L, a.id, b.id), 'both'));
                 return;
             case 'dr':
             case 'dd': {
@@ -291,7 +321,7 @@ export class ConstraintCommands {
                     return;
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a circle or arc', wants: ['curve'] } : null),
-                    (p) => this.addDim(L, this.dimRec({ type: t, e: p[0]?.id ?? 0 })), false));
+                    (p) => this.addDim(L, this.dimRec({ type: t, e: p[0]?.id ?? 0 }))));
                 return;
             }
             case 'dq': {
@@ -303,7 +333,7 @@ export class ConstraintCommands {
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0
                     ? { prompt: 'Select a circle, ellipse or closed polyline', wants: ['area'] } : null),
-                (p) => this.addDim(L, this.dimRec({ type: 'area', e: p[0]?.id ?? 0 })), false));
+                (p) => this.addDim(L, this.dimRec({ type: 'area', e: p[0]?.id ?? 0 }))));
                 return;
             }
             case 'dc': {
@@ -313,7 +343,7 @@ export class ConstraintCommands {
                     return;
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select an arc', wants: ['arc'] } : null),
-                    (p) => this.addDim(L, this.dimRec({ type: 'arclen', e: p[0]?.id ?? 0 })), false));
+                    (p) => this.addDim(L, this.dimRec({ type: 'arclen', e: p[0]?.id ?? 0 }))));
                 return;
             }
             case 'dx': {
@@ -323,7 +353,7 @@ export class ConstraintCommands {
                     return;
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0 ? { prompt: 'Select a line', wants: ['line'] } : null),
-                    (p) => this.addDim(L, this.dimRec({ type: 'angx', l: p[0]?.id ?? 0 })), false));
+                    (p) => this.addDim(L, this.dimRec({ type: 'angx', l: p[0]?.id ?? 0 }))));
                 return;
             }
             case 'dn': {
@@ -332,7 +362,7 @@ export class ConstraintCommands {
                     this.addDim(L, this.angleRec(l1.id, l2.id));
                     return;
                 }
-                this.tool(code, L, this.two('line', 'line', (a, b) => this.addDim(L, this.angleRec(a.id, b.id))));
+                this.tool(code, L, this.two('line', 'line', (a, b) => this.addDim(L, this.angleRec(a.id, b.id)), 'both'));
                 return;
             }
         }
@@ -341,6 +371,7 @@ export class ConstraintCommands {
     // Two lines: parallel ones get a line-line distance, others an angle (owner decision
     // 2026-12-12).
     private lineLine(L: string, l1: Id, l2: Id): boolean {
+        if (isAxis(l2)) [l1, l2] = [l2, l1]; // Measured at the end of the real line
         const ang = this.lineAngleBetween(l1, l2);
         if (Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE) {
             this.ed.message('The lines are not parallel: angle dimension');
@@ -356,11 +387,12 @@ export class ConstraintCommands {
         const d = this.ed.drawing;
         const flow = this.steps((p) => {
             const [a] = p;
-            if (!a) return { prompt: 'Select a point, line, circle or arc', wants: ['point', 'lcc'] };
+            if (!a) return { prompt: 'Select a point, line, circle or arc', wants: ['point', 'lcc'], axes: 'both' };
             if (p.length > 1) return null;
-            if (a.kind === 'point') return { prompt: 'Select a second point or a line', wants: ['point', 'line'] };
+            if (a.kind === 'point') return { prompt: 'Select a second point or a line', wants: ['point', 'line'], axes: 'both' };
+            if (isAxis(a.id)) return { prompt: 'Select the line or point to measure from the axis', wants: ['point', 'line'], axes: 'origin' };
             if (a.type === 'line') {
-                return { prompt: 'Select a second line or a point, or press Enter for the length', wants: ['point', 'line'], optional: true };
+                return { prompt: 'Select a second line or a point, or press Enter for the length', wants: ['point', 'line'], axes: 'both', optional: true };
             }
             return null;
         }, (p) => {
@@ -384,12 +416,12 @@ export class ConstraintCommands {
                 return false;
             }
             return this.addDim('Point-line distance', this.dimRec({ type: 'pldist', p: pt.id, l: ln.id }));
-        }, false);
+        });
         this.tool(code, L, flow);
     }
 
     private lineAngleBetween(l1: Id, l2: Id): number {
-        const a = this.ed.drawing.entity(l1), b = this.ed.drawing.entity(l2);
+        const a = this.ed.drawing.geo(l1), b = this.ed.drawing.geo(l2);
         if (a?.type !== 'line' || b?.type !== 'line') return 0;
         return Math.abs(signedAngle(angleTo(this.P(a.p1), this.P(a.p2)), angleTo(this.P(b.p1), this.P(b.p2)))) % Math.PI;
     }
@@ -408,6 +440,7 @@ export class ConstraintCommands {
         if (a?.type === 'line' && b?.type === 'line') {
             const s = signedAngle(angleTo(this.P(a.p1), this.P(a.p2)), angleTo(this.P(b.p1), this.P(b.p2)));
             if (s < 0 && rec.type === 'ang') rec.sgn = -1;
+            if (rec.type === 'ang') rec.label = angleLabel(this.P(a.p1), this.P(a.p2), s, this.ed.view.px(LABEL_OFFSET_PX) * 2.5);
         }
         return rec;
     }
@@ -485,6 +518,12 @@ export class ConstraintCommands {
             return ids;
         });
     }
+}
+
+// Label of an angle between two lines: in the middle of the angle, so the arc runs through it.
+function angleLabel(a1: Pt, a2: Pt, s: number, r: number): [number, number] {
+    const m = angleTo(a1, a2) + s / 2;
+    return [r * Math.cos(m), r * Math.sin(m)];
 }
 
 export const constraintName = (t: keyof typeof CONSTRAINT_LABEL): string => CONSTRAINT_LABEL[t];

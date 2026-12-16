@@ -83,7 +83,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 
 - G Geometric: C coincident (kc), O point on object (ko), H horizontal (kh),
   V vertical (kv), P parallel (kp), N perpendicular (kn), T tangent (kt),
-  S smooth joint (kg), E equal (ke), M midpoint (km), Y symmetric (ks),
+  E equal (ke), M midpoint (km), Y symmetric (ks),
   F fix point (kf), X fix entity (kx)
 - D Dimension: S smart (d), D distance (da), H horizontal (dh), V vertical (dv),
   P point-line (dp), L line-line (dl), R radius (dr), I diameter (dd), A angle (dn),

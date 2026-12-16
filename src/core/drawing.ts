@@ -214,6 +214,24 @@ export class Drawing {
         return this.segMap().get(id)?.poly ?? id;
     }
 
+    // Curves (entities, polyline arcs as arcs) with this center or end point (the solver
+    // looks up mirrored arcs), kept per drawing state.
+    private curveCache: { rev: number; at: Map<Id, Readonly<Element>[]> } | null = null;
+    curvesAt(point: Id): readonly Readonly<Element>[] {
+        if (this.curveCache?.rev !== this.changeRev) {
+            const at = new Map<Id, Readonly<Element>[]>();
+            for (const e of this.elements()) {
+                if (e.type !== 'arc' && e.type !== 'ellipseArc') continue;
+                for (const p of entityPointIds(e)) {
+                    const l = at.get(p);
+                    if (l) l.push(e); else at.set(p, [e]);
+                }
+            }
+            this.curveCache = { rev: this.changeRev, at };
+        }
+        return this.curveCache.at.get(point) ?? [];
+    }
+
     // Geometric elements in draw order: polylines are replaced by their segment views.
     *elements(): IterableIterator<Readonly<Element>> {
         for (const e of this.entities()) {

@@ -4,7 +4,7 @@
 
 import { arcGeom } from './entities';
 import { angleTo, dist, normAngle, pathArea, projectOnLine, type PathPart } from './geom';
-import { entityPointIds, segEnds, type DisplayUnit, type Entity, type Id, type PolylineEnt, type Pt } from './types';
+import { entityPointIds, isReserved, segEnds, type DisplayUnit, type Entity, type Id, type PolylineEnt, type Pt } from './types';
 import { isPlainNumber } from './expr';
 import { unitScale } from './units';
 
@@ -148,6 +148,10 @@ const ENTITY_KINDS: Readonly<Record<ConstraintType, readonly Kind[]>> = {
 };
 
 // Readable problem with a constraint record against the geometry, or null when valid.
+// Constraints that would have to move or size an axis or the origin.
+const NO_AXES: ReadonlySet<ConstraintType> = new Set<ConstraintType>(['hor', 'ver', 'eq', 'mid', 'smooth', 'fix', 'fixent', 'angx', 'rad',
+    'dia', 'area', 'arclen']);
+
 export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string | null {
     const name = CONSTRAINT_LABEL[c.type] + ' ' + c.id;
     const pts = constraintPointRefs(c);
@@ -160,6 +164,12 @@ export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string
         const e = d.geo(id);
         if (!e) return name + ': entity ' + id + ' missing';
         if (!kindOk(e, kinds[i] ?? 'any')) return name + ': entity ' + id + ' (' + e.type + ') does not fit';
+    }
+    if (ents.some(isReserved) || pts.some(isReserved)) {
+        // The axes and the origin: only where they can hold something, and never alone.
+        const ok = NO_AXES.has(c.type) || (c.type === 'bis' && isReserved(c.l)) ? false
+            : [...ents, ...pts].some((x) => !isReserved(x));
+        if (!ok) return name + ': the axes and the origin cannot be used here';
     }
     if (new Set(ents).size !== ents.length) return name + ': uses the same entity twice';
     const e1 = d.geo(ents[0] ?? 0), e2 = d.geo(ents[1] ?? 0);

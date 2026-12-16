@@ -20,6 +20,7 @@ export interface PrefsForm {
     unit: DisplayUnit;
     precision: number;
     anglePrecision: number;
+    axes: boolean; // X / Y axes and origin of this drawing
     grid: number; // Fixed grid spacing in the form's unit; 0 = automatic
 }
 
@@ -28,7 +29,7 @@ export function prefsForm(ed: Editor): PrefsForm {
     return {
         prefs: { ...ed.prefs, theme: { ...ed.prefs.theme }, exports: { ...ed.prefs.exports } },
         keys: new Map(ed.keys), auto: { ...ed.solve.auto }, unit: s.unit,
-        precision: s.precision, anglePrecision: s.anglePrecision, grid: s.grid / unitScale(s.unit),
+        axes: s.axes !== false, precision: s.precision, anglePrecision: s.anglePrecision, grid: s.grid / unitScale(s.unit),
     };
 }
 
@@ -57,10 +58,11 @@ export function applyPrefsForm(ed: Editor, f: PrefsForm): string | null {
     const s = d.settings;
     const grid = f.grid * unitScale(f.unit);
     const plan = unitPlan(ed, f);
-    if (plan || f.precision !== s.precision || f.anglePrecision !== s.anglePrecision || grid !== s.grid) {
+    if (plan || f.precision !== s.precision || f.anglePrecision !== s.anglePrecision || grid !== s.grid
+        || f.axes !== (s.axes !== false)) {
         try {
             d.transact('Drawing preferences', (tx) => {
-                tx.setSettings({ precision: f.precision, anglePrecision: f.anglePrecision, grid });
+                tx.setSettings({ precision: f.precision, anglePrecision: f.anglePrecision, grid, axes: f.axes });
                 if (plan) applyUnitChange(tx, plan);
             });
         } catch (e) {

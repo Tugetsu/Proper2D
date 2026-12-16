@@ -45,6 +45,7 @@ export interface AppPrefs {
     uiScale: number; // Percent: text, buttons and icons of the whole interface (owner 2026-12-15)
     theme: Record<ThemeKey, string>;
     exports: ExportDefaults;
+    axes: boolean; // New drawings show the X / Y axes and the origin (Phase 16)
     imageLayer: 'current' | 'images'; // Layer of inserted images (DECISIONS 2026-12-13)
 }
 
@@ -61,7 +62,7 @@ export const DEFAULT_EXPORTS: Readonly<ExportDefaults> = {
 export function defaultPrefs(): AppPrefs {
     return {
         snapRadius: 10, joinTol: CONNECT_EQ, autosaveMin: 2, iconSize: 22, uiScale: 115, theme: { ...DEFAULT_THEME },
-        exports: { ...DEFAULT_EXPORTS }, imageLayer: 'current',
+        exports: { ...DEFAULT_EXPORTS }, imageLayer: 'current', axes: true,
     };
 }
 
@@ -104,6 +105,7 @@ export function loadPrefs(store: KeyValueStore): { prefs: AppPrefs; keys: Map<st
     num('iconSize');
     num('uiScale');
     if (v['imageLayer'] === 'images' || v['imageLayer'] === 'current') prefs.imageLayer = v['imageLayer'];
+    if (typeof v['axes'] === 'boolean') prefs.axes = v['axes'];
     const th = v['theme'];
     if (isObj(th)) for (const k of THEME_KEYS) if (typeof th[k] === 'string' && HEX.test(th[k])) prefs.theme[k] = th[k];
     const ex = v['exports'];

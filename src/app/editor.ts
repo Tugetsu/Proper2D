@@ -30,7 +30,9 @@ import {
     CLICK_SLOP_PX, CONNECT_EQ, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
     SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
-import { entityPointIds, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt, type TextEnt } from '../core/types';
+import {
+    AXIS_X, AXIS_Y, entityPointIds, ORIGIN_PT, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt, type TextEnt,
+} from '../core/types';
 import { gridSpacing } from '../render/grid';
 import { View } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
@@ -58,6 +60,7 @@ import {
     arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, simplifyPoly, type JoinReport,
 } from '../core/polyedit';
 import { nearestSeg } from '../core/poly';
+import { plainObject } from '../core/symmetric';
 import type { Tx } from '../core/drawing';
 import {
     AutoTrimTool, BreakGapTool, BreakManualTool, BreakOutTool, ClipTool, DivideTool, ExtendTool, IntersectTool, LengthenTool, splitEntities,
@@ -79,7 +82,7 @@ import { annotAt, layoutAnnots, type Annot } from '../render/annot';
 import { hiddenConstraints } from '../core/closedGroups';
 import { drawingIndex, itemsNear } from '../core/spatial';
 import type { Solver } from '../solver/system';
-import { PickTool, wantMatches, type Pick, type Want } from '../tools/pick';
+import { PickTool, wantMatches, type AxesUse, type Pick, type Want } from '../tools/pick';
 import { AutoCommands } from './autoCmds';
 import { BooleanCommands } from './boolCmds';
 import { InfoCommands } from './infoCmds';
@@ -178,6 +181,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     private shotOuter: Tool | null = null; // The tool a one-shot snap works for
     readoutOn = true;
     gridOn = true;
+    // The X and Y axes and the origin are shown and usable (a setting of the drawing).
+    get axesOn(): boolean { return this.drawing.settings.axes !== false; }
     docks = { layers: true, groups: true, props: true, constraints: true, params: true, cmdline: true, status: true };
     // Right dock: panel order (top to bottom), collapsed panels, dock minimized.
     panelOrder: PanelId[] = [...ALL_PANELS];
@@ -625,6 +630,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return !!l && l.visible && !l.frozen;
     }
 
+    // Points and edges of the object can be snapped to: it is shown, its layer is snappable
+    // (Phase 16), and it is not an image (SPEC 12; their selection box reference points do).
+    snaps(id: Id): boolean {
+        return this.isVisible(id) && this.layerOf(id)?.snap !== false && this.drawing.entity(id)?.type !== 'image';
+    }
+
     isSelectable(id: Id): boolean {
         const e = this.drawing.entity(id);
         const l = this.layerOf(id);
@@ -765,9 +776,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const s = snap({
             drawing: this.drawing, cursor: this.cursorWorld, mode: this.mods.ctrl ? 'free' : this.snapMode,
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
-            // Images never snap (SPEC 12); their selection box reference points do.
-            snappable: (id) => this.isVisible(id) && this.drawing.entity(id)?.type !== 'image', exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
-            distance: this.snapDistance,
+            snappable: (id) => this.snaps(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
+            distance: this.snapDistance, origin: this.axesOn,
         });
         const hasBase = this.tool.base() !== null;
         const held = this.mods.shift; // Shift: 15 degree steps from the last point
@@ -1175,7 +1185,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.snapMode === 'free') return null;
         return snap({
             drawing: this.drawing, cursor: w, mode: this.snapMode, radius: this.view.px(this.snapRadiusPx),
-            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.isVisible(id), exclude,
+            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.snaps(id), exclude, origin: this.axesOn,
         });
     }
 
@@ -1233,7 +1243,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     snapPoint(world: Pt, mode: SnapMode): Pt {
         const r = snap({
             drawing: this.drawing, cursor: world, mode, radius: this.view.px(this.snapRadiusPx),
-            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.isVisible(id), exclude: new Set(),
+            gridSpacing: this.gridSpacing(), base: null, snappable: (id) => this.snaps(id), exclude: new Set(), origin: this.axesOn,
         }).p;
         return { x: r.x, y: r.y };
     }
@@ -1368,7 +1378,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Constraint commands that apply directly to the selected entities.
     protected constraintContextItems(): ContextItem[] {
-        const ents = [...this.selection].map((id) => this.drawing.entity(id)).filter((e) => e !== undefined);
+        const ents = [...this.selection].map((id) => plainObject(this.drawing, id)).filter((e) => e !== undefined);
         const lines = ents.filter((e) => e.type === 'line').length;
         const curves = ents.filter((e) => e.type === 'circle' || e.type === 'arc').length;
         const n = ents.length;
@@ -1999,32 +2009,52 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Point or entity for a pick tool: a node within the pick radius wins when points
     // are wanted, else the nearest matching entity.
-    pickAt(world: Pt, wants: readonly Want[]): Pick | null {
+    // The axes and the origin come last: an object at the same place is picked first.
+    pickAt(world: Pt, wants: readonly Want[], axes?: AxesUse, skip?: ReadonlySet<Id>): Pick | null {
         const tol = this.view.px(PICK_RADIUS_PX);
-        if (wants.includes('point')) {
-            let best: Pick | null = null;
-            let bd = Infinity;
-            for (const e of this.drawing.entities()) {
-                if (!this.isVisible(e.id)) continue;
-                for (const pid of entityPointIds(e)) {
-                    const p = P(this.drawing, pid);
-                    const dd = dist(p, world);
-                    if (dd <= tol && dd < bd) {
-                        bd = dd;
-                        best = { kind: 'point', id: pid, at: { x: p.x, y: p.y } };
-                    }
+        const node = wants.includes('point') ? this.pickNode(world, skip) : null;
+        if (node) return node;
+        if (axes && this.axesOn && wants.includes('point') && Math.hypot(world.x, world.y) <= tol && !skip?.has(ORIGIN_PT)) {
+            return { kind: 'point', id: ORIGIN_PT, at: { x: 0, y: 0 } };
+        }
+        const hit = this.pickObject(world, wants, skip);
+        if (hit || !axes || !this.axesOn) return hit;
+        if (axes !== 'both' || !wants.some((w) => wantMatches(w, 'line'))) return null;
+        const near = ([[AXIS_X, Math.abs(world.y)], [AXIS_Y, Math.abs(world.x)]] as const)
+            .filter(([id, dd]) => dd <= tol && !skip?.has(id)).sort((a, b) => a[1] - b[1])[0];
+        return near ? { kind: 'entity', id: near[0], type: 'line', at: { ...world } } : null;
+    }
+
+    private pickNode(world: Pt, skip?: ReadonlySet<Id>): Pick | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
+        let best: Pick | null = null;
+        let bd = Infinity;
+        for (const e of this.drawing.entities()) {
+            if (!this.isVisible(e.id)) continue;
+            for (const pid of entityPointIds(e)) {
+                if (skip?.has(pid)) continue;
+                const p = P(this.drawing, pid);
+                const dd = dist(p, world);
+                if (dd <= tol && dd < bd) {
+                    bd = dd;
+                    best = { kind: 'point', id: pid, at: { x: p.x, y: p.y } };
                 }
             }
-            if (best) return best;
         }
+        return best;
+    }
+
+    private pickObject(world: Pt, wants: readonly Want[], skip?: ReadonlySet<Id>): Pick | null {
+        const tol = this.view.px(PICK_RADIUS_PX);
         let best: Pick | null = null;
         let bd = Infinity;
         // Elements: a polyline segment is picked as the line or arc it is (constraints on segments).
         const items: Readonly<Entity>[] = wants.includes('any') ? [...this.drawing.entities(), ...this.drawing.elements()]
-            : wants.includes('area') || wants.includes('poly') ? [...this.drawing.entities()] : [...this.drawing.elements()];
+           
+            : wants.some((w) => w === 'area' || w === 'poly' || w === 'plain') ? [...this.drawing.entities()] : [...this.drawing.elements()];
         for (const e of items) {
-            if (!this.isVisible(this.drawing.ownerOf(e.id)) || !wants.some((w) => wantMatches(w, e.type))) continue;
-            if (e.type === 'polyline' && !e.closed && !wants.includes('any') && !wants.includes('poly')) continue; // Area: closed
+            if (skip?.has(e.id) || !this.isVisible(this.drawing.ownerOf(e.id)) || !wants.some((w) => wantMatches(w, e.type))) continue;
+            if (e.type === 'polyline' && !e.closed && wants.includes('area')) continue; // Area: closed
             const dd = distToShape(world, entityShape(this.drawing, e));
             if (dd <= tol && dd < bd) {
                 bd = dd;

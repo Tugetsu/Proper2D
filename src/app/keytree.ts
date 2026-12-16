@@ -193,7 +193,6 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'P', label: 'Parallel', cmd: 'kp' },
             { key: 'N', label: 'Perpendicular', cmd: 'kn' },
             { key: 'T', label: 'Tangent', cmd: 'kt' },
-            { key: 'S', label: 'Smooth joint', cmd: 'kg' },
             { key: 'E', label: 'Equal', cmd: 'ke' },
             { key: 'M', label: 'Midpoint', cmd: 'km' },
             { key: 'Y', label: 'Symmetric', cmd: 'ks' },

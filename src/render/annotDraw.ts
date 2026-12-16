@@ -5,7 +5,7 @@ import type { Editor } from '../app/editor';
 import { curveRadius, dimAnchor, isDim, type DimConstraint } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { projectOnLine } from '../core/geom';
-import type { Id, Pt } from '../core/types';
+import { isAxis, type Id, type Pt } from '../core/types';
 import { ANNOT_FONT, DIM_FONT, dimLabelPos, type Annot } from './annot';
 import type { View } from './view';
 
@@ -104,12 +104,25 @@ export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen
         }
         case 'pldist':
         case 'lldist': {
-            const [la, lb] = lineEnds(d, c.type === 'pldist' ? c.l : c.l1);
-            const p = c.type === 'pldist' ? pt(d, c.p) : lineEnds(d, c.l2)[0];
-            const f = projectOnLine(p, la, lb).p;
-            dimLine(ctx, S(p), S(f));
+            // The dimension line goes through the label, so it can be dragged along the
+            // measured line; dashed lines go from its arrows to objects that do not reach
+            // that far.
+            const l1 = c.type === 'pldist' ? c.l : c.l1;
+            const [la, lb] = lineEnds(d, l1);
+            const other = c.type === 'pldist' ? [pt(d, c.p)] : lineEnds(d, c.l2);
+            const p = other[0] as Pt, f = projectOnLine(p, la, lb).p;
+            const L = Math.hypot(lb.x - la.x, lb.y - la.y) || 1, u = { x: (lb.x - la.x) / L, y: (lb.y - la.y) / L };
+            const s = (lab.x - f.x) * u.x + (lab.y - f.y) * u.y;
+            const q = { x: p.x + u.x * s, y: p.y + u.y * s }, g = { x: f.x + u.x * s, y: f.y + u.y * s };
+            dimLine(ctx, S(q), S(g));
+            // A label moved past an arrow: the line goes on to it.
+            const mid = { x: (q.x + g.x) / 2, y: (q.y + g.y) / 2 };
+            if (Math.hypot(lab.x - mid.x, lab.y - mid.y) > Math.hypot(q.x - g.x, q.y - g.y) / 2) {
+                seg(ctx, S(Math.hypot(lab.x - q.x, lab.y - q.y) < Math.hypot(lab.x - g.x, lab.y - g.y) ? q : g), sl);
+            }
             ctx.setLineDash([2, 3]);
-            seg(ctx, S({ x: (p.x + f.x) / 2, y: (p.y + f.y) / 2 }), sl);
+            if (!isAxis(l1)) reach(ctx, S, g, u, [la, lb]);
+            reach(ctx, S, q, u, other);
             ctx.setLineDash([]);
             return;
         }
@@ -165,17 +178,62 @@ export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen
             return;
         }
         case 'ang': {
-            const i = S(dimAnchor(d, c));
-            ctx.setLineDash([2, 3]);
-            seg(ctx, i, sl);
-            ctx.setLineDash([]);
-            ctx.beginPath();
-            ctx.arc(i.x, i.y, 3, 0, 2 * Math.PI);
-            ctx.fill();
+            angleArc(ctx, d, S, c, lab);
             return;
         }
     }
 }
+
+// Dashed line from the arrow at `at` to the object it measures (its points, on a line in
+// direction u), when the arrow is beside it.
+function reach(ctx: DimPen, S: (p: Pt) => Pt, at: Pt, u: Pt, pts: readonly Pt[]): void {
+    const t = (p: Pt): number => (p.x - at.x) * u.x + (p.y - at.y) * u.y;
+    const near = pts.reduce((a, b) => (Math.abs(t(b)) < Math.abs(t(a)) ? b : a));
+    if (pts.length > 1 && pts.some((p) => t(p) <= 0) && pts.some((p) => t(p) >= 0)) return; // On the object
+    seg(ctx, S(near), S(at));
+}
+
+// Angle between two lines: an arc with arrows from one to the other through the label, in
+// the angle or the one opposite to it (the same value), and dashed lines from lines that do
+// not reach the arc. A label outside both: the arc goes on to it.
+function angleArc(ctx: DimPen, d: Drawing, S: (p: Pt) => Pt, c: Readonly<DimConstraint & { type: 'ang' }>, lab: Pt): void {
+    const A = lineEnds(d, c.l1), B = lineEnds(d, c.l2), x = dimAnchor(d, c);
+    const dir = (l: [Pt, Pt]): number => Math.atan2(l[1].y - l[0].y, l[1].x - l[0].x);
+    const wrap = (a: number): number => ((a % TAU) + TAU) % TAU;
+    const a1 = dir(A), a2 = dir(B), r = Math.hypot(lab.x - x.x, lab.y - x.y);
+    const val = wrap(c.sgn * (a2 - a1)); // Turned from l1 to l2, the way of the dimension
+    if (r < 1e-12 || Math.min(wrap(a2 - a1), wrap(a1 - a2)) < 1e-9) return;
+    // From `lo` counterclockwise by `sw`; the opposite angle when the label is nearer to it.
+    const lo0 = c.sgn === 1 ? a1 : a2, sw = val, la = Math.atan2(lab.y - x.y, lab.x - x.x);
+    const off = (lo: number): number => Math.abs(Math.atan2(Math.sin(la - lo - sw / 2), Math.cos(la - lo - sw / 2)));
+    const lo = off(lo0 + Math.PI) < off(lo0) ? lo0 + Math.PI : lo0;
+    const at = (a: number): Pt => ({ x: x.x + r * Math.cos(a), y: x.y + r * Math.sin(a) });
+    const sx = S(x), R = Math.hypot(S(at(lo)).x - sx.x, S(at(lo)).y - sx.y);
+    const arc = (from: number, to: number): void => { // Counterclockwise in the drawing (screen Y is flipped)
+        ctx.beginPath();
+        ctx.arc(sx.x, sx.y, R, -to, -from);
+        ctx.stroke();
+    };
+    const t = wrap(la - lo);
+    if (t <= sw) arc(lo, lo + sw);
+    else if (t - sw < TAU - t) arc(lo, lo + t);
+    else arc(lo - (TAU - t), lo + sw);
+    const head = (a: number, ccw: boolean): void => {
+        const p = S(at(a));
+        arrow(ctx, p.x, p.y, ccw ? -Math.sin(a) : Math.sin(a), ccw ? -Math.cos(a) : Math.cos(a));
+    };
+    head(lo, false);
+    head(lo + sw, true);
+    ctx.setLineDash([2, 3]);
+    for (const [l, id, a] of [[A, c.l1, c.sgn === 1 ? lo : lo + sw], [B, c.l2, c.sgn === 1 ? lo + sw : lo]] as const) {
+        if (isAxis(id)) continue;
+        const u = { x: Math.cos(a), y: Math.sin(a) }, end = at(a);
+        reach(ctx, S, end, u, l.filter((p) => (p.x - x.x) * u.x + (p.y - x.y) * u.y > 1e-9).length ? l : [x]);
+    }
+    ctx.setLineDash([]);
+}
+
+const TAU = 2 * Math.PI;
 
 function labelBox(ctx: CanvasRenderingContext2D, a: Annot, fg: string, bg: string, border: string | null): void {
     const x0 = a.c.x - a.w / 2, y0 = a.c.y - a.h / 2;

@@ -177,7 +177,7 @@ export const MENUS: Menu[] = [
         { label: 'Coincident', cmd: 'kc', phase: 2 }, { label: 'Point on object', cmd: 'ko', phase: 2 },
         { label: 'Horizontal', cmd: 'kh', phase: 2 }, { label: 'Vertical', cmd: 'kv', phase: 2 },
         { label: 'Parallel', cmd: 'kp', phase: 2 }, { label: 'Perpendicular', cmd: 'kn', phase: 2 },
-        { label: 'Tangent', cmd: 'kt', phase: 2 }, { label: 'Smooth joint', cmd: 'kg', phase: 7 },
+        { label: 'Tangent', cmd: 'kt', phase: 2 },
         { label: 'Equal', cmd: 'ke', phase: 2 },
         { label: 'Midpoint', cmd: 'km', phase: 2 }, { label: 'Symmetric', cmd: 'ks', phase: 2 },
         { label: 'Fix point', cmd: 'kf', phase: 2 }, { label: 'Fix entity', cmd: 'kx', phase: 2 },

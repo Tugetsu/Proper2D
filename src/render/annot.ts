@@ -10,7 +10,7 @@ import { isAngleDim,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { evalExpr, isPlainNumber, type ParamValues } from '../core/expr';
-import { entityPointIds, segView, type Id, type Pt } from '../core/types';
+import { entityPointIds, isReserved, segView, type Id, type Pt } from '../core/types';
 import type { View } from './view';
 
 export const ANNOT_FONT = '11px ui-monospace, Consolas, monospace';
@@ -32,7 +32,7 @@ export interface Annot {
 }
 
 export const GLYPH_TEXT: Readonly<Record<string, string>> = {
-    hor: 'H', ver: 'V', horp: 'H', verp: 'V', par: '//', perp: '\u22a5', tan: 'T', smooth: 'G1', eq: '=', on: 'o', mid: 'M',
+    hor: 'H', ver: 'V', horp: 'H', verp: 'V', par: '//', perp: '\u22a5', tan: 'T', smooth: 'T', bis: '1/2', eq: '=', on: 'o', mid: 'M',
     sym: 'S', symp: 'S', fix: 'F', fixent: 'F',
 };
 
@@ -159,9 +159,9 @@ export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
     if (d.constraintCount === 0) return out;
     const owners = pointOwners(d);
     const visibleC = (c: Readonly<Constraint>): boolean => {
-        const ents = constraintEntityRefs(c);
+        const ents = constraintEntityRefs(c).filter((e) => !isReserved(e)); // The axes do not hide anything
         if (ents.length) return ents.every((e) => o.visible(d.ownerOf(e)));
-        return constraintPointRefs(c).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
+        return constraintPointRefs(c).filter((p) => !isReserved(p)).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
     };
     for (const c of d.constraints()) {
         if (o.hidden?.has(c.id) || !visibleC(c)) continue;
@@ -188,6 +188,7 @@ export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
             if (p) targets.push(p);
         } else if (ents.length) {
             for (const e of ents) {
+                if (isReserved(e)) continue;
                 const p = glyphPos(d, v, e, next(perEntity, e));
                 if (p) targets.push(p);
             }

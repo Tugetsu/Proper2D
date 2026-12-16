@@ -74,6 +74,12 @@ function AppTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => void
                     {' ' + AUTO_LABELS[k]}
                 </label>
             ))}
+            <div class="pref-head">New drawings</div>
+            <label class="dlg-field pref-check">
+                <input type="checkbox" data-pref="axes" checked={p.axes}
+                    onChange={(e) => { setP({ axes: (e.target as HTMLInputElement).checked }); }} />
+                {' X and Y axes and origin'}
+            </label>
             <div class="pref-head">Files</div>
             <Choice label="Autosave" testid="autosaveMin" value={p.autosaveMin}
                 options={opts(AUTOSAVE_CHOICES, (v) => (v === 0 ? 'Off' : 'Every ' + v + ' min'))} onSet={(v) => { setP({ autosaveMin: v }); }} />
@@ -137,6 +143,11 @@ function DrawingTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => 
                 onSet={(v) => { set({ anglePrecision: v }); }} />
             <Num label={'Grid spacing (' + f.unit + ', 0 = automatic)'} testid="grid" value={f.grid}
                 onSet={(v) => { set({ grid: v }); }} />
+            <label class="dlg-field pref-check">
+                <input type="checkbox" data-pref="draw-axes" checked={f.axes}
+                    onChange={(e) => { set({ axes: (e.target as HTMLInputElement).checked }); }} />
+                {' X and Y axes and origin (construction lines that dimensions and constraints can use)'}
+            </label>
         </div>
     );
 }

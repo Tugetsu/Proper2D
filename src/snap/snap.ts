@@ -3,7 +3,7 @@
 // Exclusive modes (end, middle, ...) take the candidate nearest to the cursor among
 // entities within EXCLUSIVE_RANGE x snap radius; if there is none, the cursor is used.
 // Auto snap looks within the snap radius and takes the first mode that has a candidate,
-// in the priority order end > intersection > middle > center > perpendicular >
+// in the priority order end > origin of the drawing > intersection > middle > center > perpendicular >
 // tangential > on entity > grid.
 
 import { centerPoints, endPoints, entityShape, midPoints, P } from '../core/entities';
@@ -22,7 +22,7 @@ import { itemsNear } from '../core/spatial';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
     'tangential' | 'reference' | 'refpoints' | 'distance' | 'auto';
-export type SnapType = Exclude<SnapMode, 'auto'>;
+export type SnapType = Exclude<SnapMode, 'auto'> | 'origin';
 
 export const SNAP_CODES: Readonly<Record<SnapMode, string>> = {
     free: 'sf', grid: 'sg', end: 'se', middle: 'sm', center: 'sc', on: 'st', intersection: 'si',
@@ -35,7 +35,7 @@ export const SNAP_LABEL: Readonly<Record<SnapMode, string>> = {
     reference: 'Selection reference points', refpoints: 'Reference points', distance: 'Distance from end', auto: 'Auto',
 };
 
-export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'intersection', 'middle', 'center', 'reference',
+export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'origin', 'intersection', 'middle', 'center', 'reference',
     'perpendicular', 'tangential', 'on', 'grid'];
 
 export const DEFAULT_SNAP_RADIUS_PX = 10;
@@ -57,6 +57,7 @@ export interface SnapInput {
     snappable: (id: Id) => boolean; // Visible and not frozen
     exclude?: ReadonlySet<Id>; // Entities being edited / previewed
     refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
+    origin?: boolean; // The origin of the drawing is a snap point (axes switched on)
     distance?: number; // Distance snap (SD): mm from the nearer end along the entity
 }
 
@@ -114,9 +115,10 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             return [{ p: { x: snapToGrid(inp.cursor.x, inp.gridSpacing), y: snapToGrid(inp.cursor.y, inp.gridSpacing) },
                 entity: null }];
         }
+        case 'origin': return inp.origin ? [{ p: { x: 0, y: 0 }, entity: null }] : [];
         case 'end':
             for (const e of ents) for (const p of endPoints(e.s)) c.push({ p, entity: e.id });
-            return c;
+            return inp.mode === 'end' ? [...c, ...candidates('origin', inp, ents)] : c;
         case 'middle':
             for (const e of ents) for (const p of midPoints(e.s)) c.push({ p, entity: e.id });
             return c;
@@ -154,7 +156,7 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
                     c.push({ p, entity: e.id });
                 }
             }
-            return c;
+            return [...c, ...candidates('origin', inp, ents)];
         case 'distance': {
             const dd = inp.distance ?? 0;
             for (const e of ents) for (const p of fromEnds(e.s, dd)) c.push({ p, entity: e.id });
