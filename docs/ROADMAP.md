@@ -718,6 +718,79 @@ The owner's answers are in DECISIONS.md (Phase 16).
   drawings; whether copies of a group follow each other when one is edited; and if groups
   get exposed parameters as parts have
 
+## Phase 19 - Owner test notes on 0.3.0 (2026-12-17, built the same day)
+
+Collected from the owner's message and screenshots. The answers are in DECISIONS.md (Phase 19).
+"Now" notes tell what 0.3.0 did.
+
+### Smart dimension as in Alibre
+- [x] One line picked: the dimension follows the cursor and a click on an empty place puts it
+      there. Near the line it is the length; above the highest or below the lowest point the
+      horizontal distance; right of the rightmost or left of the leftmost point the vertical
+      distance. Now a line always gives its length, and Enter instead of a click ends it
+- [x] The same three ways (nearest, horizontal, vertical) for two points, and for a point or a
+      circle with a circle
+- [x] A click on a second object instead: two lines give the angle, parallel lines the distance
+      (works now; the placing with the cursor is new)
+- [x] A circle or arc as the second object, which is not possible now. A dialog asks which part
+      of it is meant. Point to circle: center, inside (nearest edge), outside (farthest edge)
+- [x] A circle picked first: diameter (arc: radius) when the next click is on an empty place;
+      with a second circle or arc a dialog with the part of both: outside, center or inside of
+      each, or the middle between the two centers at one end. The 13 choices of Alibre, in its
+      order: outside - outside, outside - middle, middle - outside, center - center, inside -
+      inside, inside - middle, middle - inside, outside - center, center - outside, outside -
+      inside, inside - outside, center - inside, inside - center
+- [x] The dialog shows a picture of the chosen way
+- Dimensions to the edge of a circle are new constraint types: solver, file format (new
+  version and migration). DXF export has no dimensions (SPEC 14), so nothing changed there
+
+### Measure
+- [x] The distance is shown on the canvas at the dashed line, not only in the box at the cursor
+
+### Tools and menus
+- [x] The key panel and the right-click menu show the same symbols as the tools pane, in every
+      row
+- [x] Modify > Copy becomes Modify > Pattern with the grid and circular array. Duplicate goes
+      from there; it stays in the Edit menu (Ctrl+D)
+- [x] Tools pane: the title of a group is not repeated ("Circle D C" stands there twice,
+      "Shape D S" too)
+- [x] A slot gets a construction line between the centers of its ends (a circular slot a
+      construction arc), so that it can be dimensioned from its center or its ends. The three
+      slot tools of Alibre are there since Phase 16 (D S L)
+
+### Construction lines
+- [x] Always drawn with no width (one pixel), whatever lineweight they or their layer have
+- [x] Drawn in a darker shade of their layer's color: a blue layer gives dark blue, black (shown
+      white on the dark canvas) dark grey. A color that is dark already still has to be seen on
+      the canvas
+
+### Typed values
+- [x] Every value typed while an object is drawn becomes a dimension, for all objects. Now only
+      lines, circles (center and radius), arcs by center, slots and rectangles without rounded
+      corners do it; Rectangle with size, rounded rectangles, polygons, stars and ellipses do not
+- [x] The corner radius of a rectangle is a dimension on one corner; the other corners are equal
+      to it as now
+- [x] Bug: Enter in the last box (corners, corner radius) only takes the value and places
+      nothing; the next Enter ends the tool and the typed shape is gone. Checked 2026-12-17 with
+      polygons and rectangles. Enter in any box has to place the object with all typed values,
+      as a left click does. A right click ends the tool, as now
+- No dimension exists for the start and end angle of an ellipse arc, nor for the number of
+  corners of a polygon: these only shape the new object
+- The orange color of typed values stays (the owner likes it)
+
+### Layers
+- [x] Next to show / hide: an eye for the dimensions (in the blue of the dimensions) and one
+      for the constraints (in their green), for each layer. Now only the constraint symbols of
+      the whole drawing can be switched
+
+### Right pane as in Altium
+- [x] Panels can be tabs of one place: dragged on another panel they become a tab there, dragged
+      above or below it they stand on their own as now
+- [x] A + button at the right opens a dialog with the panels that can be added
+- [x] The library becomes a panel of the right pane; the left pane has only the tools
+- [x] Parameters: a bin instead of the x to delete one, and no Add button (Enter or leaving the
+      row adds it)
+
 ---
 
 ## Appendix A - QCAD feature mapping

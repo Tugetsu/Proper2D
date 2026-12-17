@@ -166,7 +166,8 @@ describe('layer dialog', () => {
         const id = ed.addLayer();
         const done = layerDialog(ed, id);
         const spec = currentDialog();
-        expect(spec?.fields?.map((f) => f.key)).toEqual(['name', 'parent', 'color', 'lineweight', 'linetype', 'export', 'snap', 'frozen', 'construction']);
+        expect(spec?.fields?.map((f) => f.key)).toEqual(['name', 'parent', 'color', 'lineweight', 'linetype', 'export', 'snap', 'frozen', 'construction',
+            'dims', 'cons']);
         const v = Object.fromEntries((spec?.fields ?? []).map((f) => [f.key, f.value]));
         answerDialog('ok', '', { ...v, name: '0' }); // Taken
         await new Promise((r) => setTimeout(r));

@@ -150,7 +150,7 @@ test('parameters panel drives a dimension; rename follows; constraint deleted fr
     await page.getByTestId('dim-editor').press('Escape');
     await page.getByTestId('param-name').fill('w');
     await page.getByTestId('param-expr').fill('20 * 2');
-    await page.getByTestId('param-add').click();
+    await page.getByTestId('param-expr').press('Enter');
     await expect(page.locator('[data-param=w] .pval')).toHaveText('40');
     const value = page.locator('[data-panel=constraints] tr[data-constraint] input[aria-label^="Value of"]');
     await value.fill('w + 5');

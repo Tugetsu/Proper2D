@@ -72,11 +72,11 @@ Key rules:
   back and reported. Destructive operations (delete, boolean, explode) may drop
   constraints but must report how many.
 - Renderer reads the model; it never owns state.
-- UI layout: tool palette (draw tools and constraint tools) on the LEFT, property
-  editor, layer list and the other panels on the RIGHT, message line and status bar at
+- UI layout: only the tool palette (draw tools and constraint tools) on the LEFT, property
+  editor, layer list, library and the other panels on the RIGHT, message line and status bar at
   the bottom (owner decision 2026-12-11, replaces palette right / panels left). Panels
-  in the right dock can be reordered by drag, hidden and collapsed; the dock can be
-  minimized.
+  in the right dock can be reordered by drag, put together as tabs, hidden and collapsed;
+  the dock can be minimized.
 
 ## Stack and dependencies
 

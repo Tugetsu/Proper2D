@@ -14,6 +14,7 @@ export type SlotPath =
 
 export interface Slot {
     id: Id; // Polyline: side (right or outer), end at b, other side, end at a
+    mid: Id; // Construction line or arc between the centers of the ends
     sides: [Id, Id];
     a: Id; // Center points of the ends
     b: Id;
@@ -82,5 +83,7 @@ export function addSlot(tx: Tx, path: SlotPath, r: number): Slot {
     s.forEach((g, i) => tx.addConstraint({ type: 'tan', e1: g, e2: s[(i + 1) % 4] ?? 0 }));
     // Between two circles around one center the ends are equal already.
     if (c === null) tx.addConstraint({ type: 'eq', e1: s[1], e2: s[3] });
-    return { id, sides: [s[0], s[2]], a, b, c, across: [v1, v2] };
+    // The center line or arc, between the centers of the ends (owner 2026-12-17).
+    const mid = tx.addEntity({ type: 'polyline', v: [a, b], segs: [side(true)], closed: false, construction: true });
+    return { id, mid, sides: [s[0], s[2]], a, b, c, across: [v1, v2] };
 }

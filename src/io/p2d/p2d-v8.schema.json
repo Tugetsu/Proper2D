@@ -1,0 +1,2110 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://proper2d.invalid/schema/p2d-v8.json",
+    "title": "Proper2D drawing, format version 5",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "format",
+        "version",
+        "units",
+        "settings",
+        "layers",
+        "params",
+        "points",
+        "entities",
+        "constraints",
+        "groups",
+        "parts",
+        "images"
+    ],
+    "properties": {
+        "format": {
+            "const": "proper2d"
+        },
+        "version": {
+            "const": 8
+        },
+        "units": {
+            "const": "mm"
+        },
+        "part": {
+            "$ref": "#/$defs/partMeta"
+        },
+        "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "precision",
+                "anglePrecision",
+                "unit",
+                "grid",
+                "currentLayer"
+            ],
+            "properties": {
+                "precision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                },
+                "anglePrecision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                },
+                "unit": {
+                    "enum": [
+                        "mm",
+                        "in"
+                    ]
+                },
+                "grid": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "currentLayer": {
+                    "$ref": "#/$defs/id"
+                },
+                "ltscale": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "fonts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                            "name",
+                            "kind",
+                            "source",
+                            "path"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "kind": {
+                                "enum": [
+                                    "outline",
+                                    "single"
+                                ]
+                            },
+                            "source": {
+                                "enum": [
+                                    "file",
+                                    "system"
+                                ]
+                            },
+                            "path": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "layerStates": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                            "name",
+                            "layers"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "layers": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "layer",
+                                        "visible",
+                                        "frozen",
+                                        "locked"
+                                    ],
+                                    "properties": {
+                                        "layer": {
+                                            "$ref": "#/$defs/id"
+                                        },
+                                        "visible": {
+                                            "type": "boolean"
+                                        },
+                                        "frozen": {
+                                            "type": "boolean"
+                                        },
+                                        "locked": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "axes": {
+                    "const": false
+                }
+            }
+        },
+        "nextId": {
+            "$ref": "#/$defs/id"
+        },
+        "layers": {
+            "$ref": "#/$defs/layersList"
+        },
+        "params": {
+            "$ref": "#/$defs/paramsList"
+        },
+        "points": {
+            "$ref": "#/$defs/pointsList"
+        },
+        "entities": {
+            "$ref": "#/$defs/entitiesList"
+        },
+        "constraints": {
+            "$ref": "#/$defs/constraintsList"
+        },
+        "groups": {
+            "$ref": "#/$defs/groupsList"
+        },
+        "parts": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/part"
+            }
+        },
+        "images": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "id",
+                    "name",
+                    "mime",
+                    "w",
+                    "h",
+                    "data",
+                    "path"
+                ],
+                "properties": {
+                    "id": {
+                        "$ref": "#/$defs/id"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "mime": {
+                        "enum": [
+                            "image/png",
+                            "image/jpeg"
+                        ]
+                    },
+                    "w": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "h": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "data": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+                    },
+                    "path": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    "$defs": {
+        "id": {
+            "type": "integer",
+            "minimum": 1
+        },
+        "pointRef": {
+            "description": "A point, or the origin (-1)",
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/id"
+                },
+                {
+                    "const": -1
+                }
+            ]
+        },
+        "lineRef": {
+            "description": "An entity or segment, or the X (-4) or Y (-5) axis",
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/id"
+                },
+                {
+                    "enum": [
+                        -4,
+                        -5
+                    ]
+                }
+            ]
+        },
+        "hex": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$"
+        },
+        "linetype": {
+            "enum": [
+                "CONTINUOUS",
+                "DASHED",
+                "HIDDEN",
+                "CENTER",
+                "DOT",
+                "DASHDOT",
+                "PHANTOM",
+                "BORDER",
+                "DIVIDE"
+            ]
+        },
+        "layer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "id",
+                "name",
+                "parent",
+                "color",
+                "linetype",
+                "lineweight",
+                "visible",
+                "frozen",
+                "locked",
+                "export",
+                "construction"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/id"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "parent": {
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "$ref": "#/$defs/id"
+                        }
+                    ]
+                },
+                "color": {
+                    "$ref": "#/$defs/hex"
+                },
+                "linetype": {
+                    "$ref": "#/$defs/linetype"
+                },
+                "lineweight": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "visible": {
+                    "type": "boolean"
+                },
+                "frozen": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "type": "boolean"
+                },
+                "export": {
+                    "type": "boolean"
+                },
+                "construction": {
+                    "type": "boolean"
+                },
+                "snap": {
+                    "const": false
+                },
+                "dims": {
+                    "const": false
+                },
+                "cons": {
+                    "const": false
+                }
+            }
+        },
+        "attrs": {
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/id"
+                },
+                "layer": {
+                    "$ref": "#/$defs/id"
+                },
+                "color": {
+                    "oneOf": [
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "$ref": "#/$defs/hex"
+                        },
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 255
+                        }
+                    ]
+                },
+                "linetype": {
+                    "oneOf": [
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "$ref": "#/$defs/linetype"
+                        }
+                    ]
+                },
+                "lineweight": {
+                    "oneOf": [
+                        {
+                            "const": "bylayer"
+                        },
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "construction": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "type": "boolean"
+                },
+                "ltscale": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                }
+            }
+        },
+        "entity": {
+            "type": "object",
+            "required": [
+                "id",
+                "type",
+                "layer"
+            ],
+            "oneOf": [
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "p"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "point"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "p1",
+                        "p2"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "line"
+                        },
+                        "p1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "p2": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p1",
+                            "p2",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "s",
+                        "e"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "arc"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "s": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "s",
+                            "e",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "r"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "circle"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "r": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "r",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "v",
+                        "segs",
+                        "closed"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "polyline"
+                        },
+                        "v": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": {
+                                "$ref": "#/$defs/id"
+                            }
+                        },
+                        "segs": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "id",
+                                            "k"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "k": {
+                                                "const": "line"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "id",
+                                            "k",
+                                            "c",
+                                            "ccw"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "k": {
+                                                "const": "arc"
+                                            },
+                                            "c": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "ccw": {
+                                                "type": "boolean"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "id",
+                                            "k",
+                                            "h1",
+                                            "h2"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "k": {
+                                                "const": "cubic"
+                                            },
+                                            "h1": {
+                                                "$ref": "#/$defs/id"
+                                            },
+                                            "h2": {
+                                                "$ref": "#/$defs/id"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        "closed": {
+                            "type": "boolean"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "v",
+                            "segs",
+                            "closed",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "m",
+                        "ratio"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "ellipse"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "m": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "ratio": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "m",
+                            "ratio",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "c",
+                        "m",
+                        "ratio",
+                        "s",
+                        "e"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "ellipseArc"
+                        },
+                        "c": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "m": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "ratio": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                        },
+                        "s": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "c",
+                            "m",
+                            "ratio",
+                            "s",
+                            "e",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "degree",
+                        "poles",
+                        "knots",
+                        "weights",
+                        "fit"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "spline"
+                        },
+                        "degree": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "poles": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": {
+                                "$ref": "#/$defs/id"
+                            }
+                        },
+                        "knots": {
+                            "type": "array",
+                            "minItems": 4,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "weights": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                            }
+                        },
+                        "fit": {
+                            "oneOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "type": "array",
+                                    "minItems": 2,
+                                    "items": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": 2,
+                                        "items": {
+                                            "type": "number"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "degree",
+                            "poles",
+                            "knots",
+                            "weights",
+                            "fit",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "p",
+                        "text",
+                        "font",
+                        "fontKind",
+                        "height",
+                        "angle",
+                        "spacing",
+                        "lineSpacing",
+                        "halign",
+                        "valign"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "text"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "text": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "font": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "fontKind": {
+                            "enum": [
+                                "outline",
+                                "single"
+                            ]
+                        },
+                        "height": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "angle": {
+                            "type": "number"
+                        },
+                        "spacing": {
+                            "type": "number"
+                        },
+                        "lineSpacing": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "halign": {
+                            "enum": [
+                                "left",
+                                "center",
+                                "right"
+                            ]
+                        },
+                        "valign": {
+                            "enum": [
+                                "baseline",
+                                "middle",
+                                "top"
+                            ]
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p",
+                            "text",
+                            "font",
+                            "fontKind",
+                            "height",
+                            "angle",
+                            "spacing",
+                            "lineSpacing",
+                            "halign",
+                            "valign",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "b",
+                        "d",
+                        "part",
+                        "scale",
+                        "mirror",
+                        "overrides"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "partRef"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "d": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "part": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "scale": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "mirror": {
+                            "type": "boolean"
+                        },
+                        "distort": {
+                            "type": "array",
+                            "items": {
+                                "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                        },
+                        "overrides": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string",
+                                "minLength": 1
+                            }
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "b",
+                            "d",
+                            "part",
+                            "scale",
+                            "distort",
+                            "mirror",
+                            "overrides",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                },
+                {
+                    "$ref": "#/$defs/attrs",
+                    "required": [
+                        "p",
+                        "image",
+                        "ax",
+                        "ay",
+                        "opacity",
+                        "brightness",
+                        "contrast",
+                        "invert"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "image"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "image": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "ax": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "ay": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "brightness": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                        },
+                        "contrast": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                        },
+                        "invert": {
+                            "type": "boolean"
+                        }
+                    },
+                    "propertyNames": {
+                        "enum": [
+                            "id",
+                            "type",
+                            "layer",
+                            "p",
+                            "image",
+                            "ax",
+                            "ay",
+                            "opacity",
+                            "brightness",
+                            "contrast",
+                            "invert",
+                            "color",
+                            "linetype",
+                            "lineweight",
+                            "ltscale",
+                            "construction",
+                            "locked"
+                        ]
+                    }
+                }
+            ]
+        },
+        "constraint": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "hor",
+                                "ver"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "horp",
+                                "verp"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "par",
+                                "perp"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e1",
+                        "e2"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "tan",
+                                "smooth",
+                                "eq"
+                            ]
+                        },
+                        "e1": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "e2": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "e"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "on"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "mid"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "l"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "sym"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "p"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "symp"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l",
+                        "l1",
+                        "l2"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "bis"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "fix"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "fixent"
+                            ]
+                        },
+                        "e": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "a",
+                        "b",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "dist",
+                                "hdist",
+                                "vdist"
+                            ]
+                        },
+                        "a": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "b": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "l",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "pldist"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "lldist"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "rad",
+                                "dia",
+                                "area",
+                                "arclen",
+                                "minr"
+                            ]
+                        },
+                        "e": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "p",
+                        "e",
+                        "at",
+                        "dir",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "pcdist"
+                            ]
+                        },
+                        "p": {
+                            "$ref": "#/$defs/pointRef"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "at": {
+                            "enum": [
+                                "in",
+                                "out"
+                            ]
+                        },
+                        "dir": {
+                            "enum": [
+                                "near",
+                                "hor",
+                                "ver"
+                            ]
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l",
+                        "e",
+                        "at",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "lcdist"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "e": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "at": {
+                            "enum": [
+                                "in",
+                                "out"
+                            ]
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "e1",
+                        "e2",
+                        "at1",
+                        "at2",
+                        "dir",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "ccdist"
+                            ]
+                        },
+                        "e1": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "e2": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "at1": {
+                            "enum": [
+                                "in",
+                                "out",
+                                "center",
+                                "mid"
+                            ]
+                        },
+                        "at2": {
+                            "enum": [
+                                "in",
+                                "out",
+                                "center",
+                                "mid"
+                            ]
+                        },
+                        "dir": {
+                            "enum": [
+                                "near",
+                                "hor",
+                                "ver"
+                            ]
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "angx"
+                            ]
+                        },
+                        "l": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "id",
+                        "type",
+                        "l1",
+                        "l2",
+                        "sgn",
+                        "expr",
+                        "driving",
+                        "label"
+                    ],
+                    "properties": {
+                        "id": {
+                            "$ref": "#/$defs/id"
+                        },
+                        "type": {
+                            "enum": [
+                                "ang"
+                            ]
+                        },
+                        "l1": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "l2": {
+                            "$ref": "#/$defs/lineRef"
+                        },
+                        "sgn": {
+                            "enum": [
+                                1,
+                                -1
+                            ]
+                        },
+                        "expr": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "driving": {
+                            "type": "boolean"
+                        },
+                        "label": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "number"
+                            }
+                        },
+                        "disabled": {
+                            "const": true
+                        }
+                    }
+                }
+            ]
+        },
+        "layersList": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "$ref": "#/$defs/layer"
+            }
+        },
+        "paramsList": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "expr"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "expr": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "pointsList": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "id",
+                    "x",
+                    "y"
+                ],
+                "properties": {
+                    "id": {
+                        "$ref": "#/$defs/id"
+                    },
+                    "x": {
+                        "type": "number"
+                    },
+                    "y": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
+        "entitiesList": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/entity"
+            }
+        },
+        "constraintsList": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/constraint"
+            }
+        },
+        "groupsList": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "id",
+                    "name",
+                    "members"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "members": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    "closed": {
+                        "const": true
+                    },
+                    "rot": {
+                        "type": "number"
+                    }
+                },
+                "dependentRequired": {
+                    "rot": [
+                        "closed"
+                    ],
+                    "closed": [
+                        "rot"
+                    ]
+                }
+            }
+        },
+        "partContent": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "layers",
+                "params",
+                "points",
+                "entities",
+                "constraints",
+                "groups"
+            ],
+            "properties": {
+                "layers": {
+                    "$ref": "#/$defs/layersList"
+                },
+                "params": {
+                    "$ref": "#/$defs/paramsList"
+                },
+                "points": {
+                    "$ref": "#/$defs/pointsList"
+                },
+                "entities": {
+                    "$ref": "#/$defs/entitiesList"
+                },
+                "constraints": {
+                    "$ref": "#/$defs/constraintsList"
+                },
+                "groups": {
+                    "$ref": "#/$defs/groupsList"
+                }
+            }
+        },
+        "partMeta": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "name",
+                "description",
+                "category",
+                "tags",
+                "exposed"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "description": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "exposed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "part": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "id",
+                "name",
+                "description",
+                "category",
+                "tags",
+                "exposed",
+                "source",
+                "content"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/id"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "description": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "exposed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "library",
+                                "path",
+                                "hash"
+                            ],
+                            "properties": {
+                                "library": {
+                                    "type": "string"
+                                },
+                                "path": {
+                                    "type": "string"
+                                },
+                                "hash": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    ]
+                },
+                "content": {
+                    "$ref": "#/$defs/partContent"
+                }
+            }
+        }
+    }
+}

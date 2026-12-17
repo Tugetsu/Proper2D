@@ -3,7 +3,7 @@
 // click tools OA OP OD OB OT OR OX. No DOM.
 
 import type { Tx } from '../core/drawing';
-import { commitTyped, typedLine, typedRect, type Typed } from './typed';
+import { angxLabel, commitTyped, constructionLine, dim, sized, typedCircle, typedDirection, typedLine, typedRect, type Typed } from './typed';
 import { lineAngle } from '../core/entities';
 import { curveDeriv, curveRange } from '../core/curve';
 import { angleTo, arcFrom3, dist, polar, type PathPart, type Shape } from '../core/geom';
@@ -14,9 +14,10 @@ import {
 } from '../core/polyedit';
 import {
     addShape, polygonFromCorner, polygonFromSide, polygonFromSideMiddle, polygonSideSide, rect3Corners, rectCorners,
-    rectSized, starVerts, type ShapeKind,
+    rectSized, starVerts, type ShapeKind, type ShapeResult,
 } from '../core/shapes';
-import { MIN_LENGTH } from '../core/tolerance';
+import { isPlainNumber } from '../core/expr';
+import { MIN_LENGTH, TRANSFORM_EPS } from '../core/tolerance';
 import type { Id, Pt } from '../core/types';
 import { openPolylineAt } from '../core/connect';
 import type { Grown } from '../core/autoconstrain';
@@ -72,7 +73,7 @@ const MODE_CHOICES = [
 ] as const;
 
 // Options kept between uses of the tool (this session).
-const PL = { mode: 'line' as PlMode, radius: 10, dir: 'left' as 'left' | 'right', cons: true };
+const PL = { mode: 'line' as PlMode, radius: 10, radiusText: '', dir: 'left' as 'left' | 'right', cons: true };
 
 export class PolylineTool extends Tool {
     readonly id = 'py'; // QCAD PL; PL places a line here (DECISIONS 2026-12-12)
@@ -150,7 +151,8 @@ export class PolylineTool extends Tool {
             return;
         }
         this.tangent.push(PL.mode === 'tangent' && b !== 0 && (this.pts.length >= 2 || this.cont !== null));
-        this.typed.push(PL.mode === 'line' ? this.host.typed?.() ?? null : null);
+        this.typed.push(PL.mode === 'line' ? this.host.typed?.() ?? null
+            : PL.mode === 'radius' ? sized(this.host, { radius: sizeText(this.host, PL.radiusText, PL.radius) }) : null);
         this.bulges.push(b);
         this.pts.push(p);
         this.through = null;
@@ -187,6 +189,7 @@ export class PolylineTool extends Tool {
         if (PL.mode === 'radius') {
             if (!(v > 0)) return false;
             PL.radius = this.host.len(v);
+            PL.radiusText = String(v);
             return true;
         }
         if (!a || PL.mode !== 'line') return false;
@@ -270,7 +273,11 @@ export class PolylineTool extends Tool {
             if (withTyped) {
                 typed.forEach((t, i) => {
                     const seg = segs[i], p = prev(i);
-                    if (t && seg !== undefined) typedLine(tx, t, seg, p !== undefined && tx.drawing.geo(p)?.type === 'line' ? p : null);
+                    if (!t || seg === undefined) return;
+                    const g = tx.drawing.geo(seg), c = g?.type === 'arc' ? tx.drawing.point(g.c) : undefined;
+                    const a = pts[i], b = pts[i + 1];
+                    if (c && a && b) typedCircle(tx, t, seg, dist(c, a), angleTo(c, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
+                    else typedLine(tx, t, seg, p !== undefined && tx.drawing.geo(p)?.type === 'line' ? p : null);
                 });
             }
         };
@@ -368,6 +375,7 @@ export class PolylineTool extends Tool {
                 const r = this.host.evalLen(value);
                 if (!(r > 0)) return 'Radius must be greater than zero';
                 PL.radius = r;
+                PL.radiusText = value;
                 return null;
             }
             case 'dir':
@@ -392,6 +400,24 @@ export class PolylineTool extends Tool {
 export const SHAPE = {
     cons: true, round: 0, n: 6, starN: 5, ratio: 0.5, w: 100, h: 50, angle: 0, ax: 0, ay: 0,
 };
+
+// What was typed for the sizes (an expression stays an expression while it gives the value).
+const SHAPE_TEXT: Partial<Record<'round' | 'w' | 'h' | 'angle' | 'ratio', string>> = {};
+
+// `text` when it still gives the length v (mm), else v as text.
+function sizeText(host: ToolHost, text: string | undefined, v: number): string {
+    try {
+        if (text !== undefined && text.trim() !== '' && Math.abs(host.evalLen(text) - v) < MIN_LENGTH) return text;
+    } catch { /* A parameter of another drawing */ }
+    return host.lengthText(v);
+}
+
+function plainText(host: ToolHost, text: string | undefined, v: number): string {
+    try {
+        if (text !== undefined && text.trim() !== '' && Math.abs(host.evalExpr(text) - v) < MIN_LENGTH) return text;
+    } catch { /* A parameter of another drawing */ }
+    return String(v);
+}
 
 const ANCHORS = [
     { id: '0,0', label: 'Bottom left' }, { id: '1,0', label: 'Bottom center' }, { id: '2,0', label: 'Bottom right' },
@@ -438,10 +464,16 @@ export const SHAPES: Readonly<Record<string, ShapeDef>> = {
         opts: ['starN', 'ratio', 'cons'] },
 };
 
+// Distance of p from the line a-b, positive to its left.
+function across(a: Pt, b: Pt, p: Pt): number {
+    return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / (dist(a, b) || 1);
+}
+
 export class ShapeTool extends Tool {
     readonly id: string;
     readonly label: string;
     private pts: Pt[] = [];
+    private texts: Typed | null = null; // Typed at the steps before
 
     constructor(host: ToolHost, private readonly def: ShapeDef) {
         super(host);
@@ -454,8 +486,11 @@ export class ShapeTool extends Tool {
 
     point(p: Pt): void {
         const pts = [...this.pts, p];
+        const now = this.host.typed?.() ?? null;
+        const typed = now && this.texts ? { ...now, text: new Map([...this.texts.text, ...now.text]) } : now ?? this.texts;
         if (pts.length < this.def.prompts.length) {
             this.pts = pts;
+            this.texts = typed;
             this.host.setRelZero(p);
             return;
         }
@@ -468,27 +503,85 @@ export class ShapeTool extends Tool {
         const kind = this.def.kind;
         const ok = commitTyped(this.host, this.label, (tx, t) => {
             const s = addShape(tx, kind, verts, { round: kind === 'rect' ? SHAPE.round : 0, constrain: SHAPE.cons }, center);
-            const e = tx.drawing.entity(s.id);
-            if (t && this.id === 're' && SHAPE.cons && SHAPE.round === 0 && e?.type === 'polyline') typedRect(tx, t, e.segs.map((g) => g.id));
-        });
+            if (t) this.dims(tx, t, s);
+        }, SHAPE.cons ? this.sizes(typed) : null);
         if (ok) {
             this.pts = [];
+            this.texts = null;
             this.host.setRelZero(p);
         }
+    }
+
+    // What becomes dimensions: the values typed in the boxes, and the sizes given as options.
+    private sizes(typed: Typed | null): Typed | null {
+        const own: Record<string, string> = {}, h = this.host;
+        if (this.id === 'rs') {
+            own['w'] = sizeText(h, SHAPE_TEXT.w, SHAPE.w);
+            own['h'] = sizeText(h, SHAPE_TEXT.h, SHAPE.h);
+            own['angle'] = plainText(h, SHAPE_TEXT.angle, SHAPE.angle);
+        }
+        if (this.def.kind === 'rect' && SHAPE.round > 0) own['round'] = sizeText(h, SHAPE_TEXT.round, SHAPE.round);
+        if (Object.keys(own).length === 0) return typed;
+        const o = sized(h, own);
+        return { ...o, text: new Map([...o.text, ...(typed?.text ?? [])]) };
+    }
+
+    private dims(tx: Tx, t: Typed, s: ShapeResult): void {
+        const e = tx.drawing.entity(s.id);
+        if (e?.type !== 'polyline') return;
+        const segs = e.segs.map((g) => g.id), seg = segs[0] ?? 0;
+        if (this.def.kind === 'rect') {
+            const round = segs.length === 8; // Arcs and sides by turns
+            typedRect(tx, t, round ? segs.filter((_, i) => i % 2 === 1) : segs, round ? segs.filter((_, i) => i % 2 === 0) : []);
+            return;
+        }
+        if (this.id === 'pg2') {
+            typedLine(tx, t, seg, null);
+            return;
+        }
+        const [outer, inner] = s.helpers.map((id) => tx.drawing.entity(id));
+        const radius = t.text.get('radius'), angle = t.text.get('angle'), v0 = e.v[0], v1 = e.v[1];
+        if (outer?.type !== 'circle' || v0 === undefined || v1 === undefined) return;
+        const p = tx.drawing.point(outer.c), q = tx.drawing.point(v0), b = tx.drawing.point(v1);
+        if (!p || !q || !b) return;
+        if (this.id === 'pg3') { // The radius and the direction of a side
+            const m = { x: (q.x + b.x) / 2, y: (q.y + b.y) / 2 }, u = angleTo(q, b), dir = angleTo(p, m);
+            if (radius !== undefined) dim(tx, { type: 'pldist', p: outer.c, l: seg }, radius, [Math.cos(u) * t.off, Math.sin(u) * t.off]);
+            if (angle === undefined) return;
+            if (isPlainNumber(angle) && Math.abs(Math.sin(2 * dir)) < TRANSFORM_EPS) {
+                tx.addConstraint({ type: Math.abs(Math.sin(dir)) < 0.5 ? 'ver' : 'hor', l: seg });
+                return;
+            }
+            const pm = tx.addPoint(m.x, m.y), l = constructionLine(tx, outer.c, pm);
+            tx.addConstraint({ type: 'mid', p: pm, l: seg });
+            dim(tx, { type: 'angx', l }, angle, angxLabel(dir, t.off * 3));
+            return;
+        }
+        typedCircle(tx, t, outer.id, outer.r, angleTo(p, q) + Math.PI / SHAPE.n);
+        if (angle !== undefined) typedDirection(tx, t, outer.c, v0, angle);
+        if (radius === undefined || inner?.type !== 'circle') return;
+        const k = plainText(this.host, SHAPE_TEXT.ratio, SHAPE.ratio);
+        const size = isPlainNumber(radius) && isPlainNumber(k) ? String(Number((Number(radius) * Number(k)).toFixed(9))) : '(' + radius + ')*(' + k + ')';
+        typedCircle(tx, { ...t, text: new Map([['radius', size]]) }, inner.id, inner.r, angleTo(p, q) + Math.PI);
     }
 
     override escape(): boolean {
         if (this.pts.length === 0) return false;
         this.pts.pop();
+        this.texts = null;
         return true;
     }
 
-    override finish(): void { this.pts = []; }
+    override finish(): void {
+        this.pts = [];
+        this.texts = null;
+    }
 
     // Value boxes (Phase 11): rectangle width and height; polygon and star radius and
-    // angle; a side (PG2, R3 first side) length and angle.
+    // angle; a side (PG2, R3 first side) length and angle, then the height of R3.
     override inputs(cursor: Pt, rel: boolean): InputField[] {
-        const a = this.pts[0];
+        const a = this.pts[0], b = this.pts[1];
+        if (a && b && this.id === 'r3') return [{ key: 'h', label: 'Height', kind: 'length', value: Math.abs(across(a, b, cursor)) }];
         if (!a || this.pts.length !== 1) return [];
         switch (this.id) {
             case 're': return [{ key: 'w', label: 'Width', kind: 'length', value: Math.abs(cursor.x - a.x) },
@@ -501,7 +594,11 @@ export class ShapeTool extends Tool {
         }
     }
     override inputPoint(locked: Locked, cursor: Pt, rel: boolean): Pt {
-        const a = this.pts[0];
+        const a = this.pts[0], b = this.pts[1];
+        if (a && b && this.id === 'r3') {
+            const h = locked.get('h');
+            return h === undefined ? cursor : polar(b, h, angleTo(a, b) + (across(a, b, cursor) < 0 ? -1 : 1) * Math.PI / 2);
+        }
         if (!a || this.pts.length !== 1) return cursor;
         switch (this.id) {
             case 're': {
@@ -582,6 +679,7 @@ export class ShapeTool extends Tool {
                 const r = len();
                 if (!(r >= 0)) return 'Corner radius must be 0 or more';
                 SHAPE.round = r;
+                SHAPE_TEXT.round = value;
                 return null;
             }
             case 'n': {
@@ -597,6 +695,7 @@ export class ShapeTool extends Tool {
                 const r = num();
                 if (!(r > 0 && r < 1)) return 'Inner ratio must be between 0 and 1';
                 SHAPE.ratio = r;
+                SHAPE_TEXT.ratio = value;
                 return null;
             }
             case 'w':
@@ -604,9 +703,13 @@ export class ShapeTool extends Tool {
                 const v = len();
                 if (!(v > 0)) return (key === 'w' ? 'Width' : 'Height') + ' must be greater than zero';
                 SHAPE[key] = v;
+                SHAPE_TEXT[key] = value;
                 return null;
             }
-            case 'angle': SHAPE.angle = num(); return null;
+            case 'angle':
+                SHAPE.angle = num();
+                SHAPE_TEXT.angle = value;
+                return null;
             case 'ref': {
                 const m = /^([012]),([012])$/.exec(value);
                 if (!m) return 'ref must be x,y with 0, 1 or 2 (e.g. 1,1 = center)';

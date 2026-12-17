@@ -14,7 +14,7 @@ import { P2dError, parseP2d, parseP2dFile } from '../../src/io/p2d/reader';
 import { writeP2d } from '../../src/io/p2d/writer';
 import { writeDxfR12 } from '../../src/io/dxf/writer';
 
-const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v7.schema.json', 'utf8')) as object;
+const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true });
 const valid = ajv.compile(schema);
 
@@ -52,7 +52,7 @@ describe('.p2d version 2: parts and instances', () => {
     it('round trip keeps part definitions (nested), instances and overrides; schema valid', () => {
         const { d } = sample();
         const text = writeP2d(d);
-        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 7,/);
+        expect(text).toMatch(/^\{\n"format": "proper2d",\n"version": 8,/);
         expect(text).toContain('"parts": [\n{"id": ');
         expect(text).toContain('"type": "partRef"');
         expect(/[^\x20-\x7e\n]/.test(text)).toBe(false);

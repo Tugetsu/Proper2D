@@ -20,12 +20,13 @@ command line. Digits open boxes next to the cursor (see 2).
   which point X and Y refer to, lock aspect, rotate and mirror buttons.
 - **Tools pane** (left): one symbol per category, with its key letters. A click on a
   category of Draw starts its basic tool; the other tools are below. A category with
-  several groups (Modify) has a symbol for each group too. The Library tab holds the part
-  library.
+  several groups (Modify) has a symbol for each group too.
 - **Drawing area** (middle): wheel zooms at the cursor; middle drag or Space + drag pans.
-- **Right dock**: Layers, Groups, Properties, Constraints and Parameters panels. Drag a
-  panel's title to reorder, "-" collapses it, "x" hides it (View menu shows it again),
-  ">" folds the dock to a strip.
+- **Right dock**: Layers, Groups, Properties, Constraints, Parameters and Library panels. Drag
+  a panel by its title: dropped on another panel it becomes a tab there, dropped at the upper
+  or lower edge of one it stands on its own. "-" collapses a panel, "x" hides it, the + button
+  at the top opens the list of panels (the Library is hidden at first), ">" folds the dock to
+  a strip.
 - **Message line** (bottom): what the active tool waits for, and the last message. A click
   opens the older messages. Nothing is typed there.
 - **Status bar**: cursor position, what is selected ("Line 59", "3 lines, 1 circle",
@@ -94,7 +95,7 @@ is the width. A slot keeps its shape: the joints stay tangent and the ends equal
 Points can be clicked (with snapping) or typed. A digit opens the boxes X and Y next to the
 cursor (or the length and angle of the next segment); `@` opens X and Y measured from the
 last point. Tab goes to the next box, Enter gives the point. An empty box follows the
-cursor. Numbers of the tool (radius, corners of a polygon) have boxes there too, and its
+cursor. Enter in any box places the object with all typed values, as a left click does. Numbers of the tool (radius, corners of a polygon) have boxes there too, and its
 choices are on the tool's card: click them, or T and their letter.
 
 Every number can be an expression with parameters: `w/2`, `len*sin(30)`. While you type,
@@ -105,8 +106,9 @@ in the Parameters panel.
 While you draw a line or a polyline its length and angle show beside the segment, with an
 arc from the X axis (or from the previous segment: press Tab, then click X
 beside the angle). Type in the boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
-typed stays as a dimension**: length, angle, radius or diameter of a circle, width and
-height of a rectangle. An angle along an axis becomes a horizontal or vertical constraint.
+typed stays as a dimension**, for every object: length, angle, radius or diameter, width and
+height, the corner radius of a rectangle (on one corner, the others are equal to it). To change
+it later, double-click the dimension. An angle along an axis becomes a horizontal or vertical constraint.
 
 **Snaps** (Snap menu and toolbar): free, grid, end, middle, center, on entity,
 intersection, perpendicular, tangential and auto, plus restrictions (orthogonal,
@@ -151,7 +153,7 @@ fonts of the computer too, each name in its own font (a browser asks first).
 - Arrow keys move the selection by one grid step (Shift: 10 steps).
 - F5 / F6 rotate by 90 degrees; the Modify menu has move / copy, rotate, scale, mirror,
   flip, align and more.
-- Arrange: align, distribute, grid array and circular array.
+- Arrange: align and distribute. Modify > Pattern (M C): grid array and circular array.
 - Moving never changes a shape: circles, arcs and ellipses keep their size, a moved line its
   length and direction. Lines connected to them follow. Where that is not possible the
   object stops and the message line tells why.
@@ -189,14 +191,24 @@ Constraints keep the drawing's intent when something changes.
   symmetric, fix point, fix entity. Pick the geometry (entities or points) after starting
   the command. Symmetric: the axis, the object that stays, then the one that becomes its
   mirror image.
-- **Dimension menu**: smart dimension (C D S; adapts to what you pick, stays on until Esc), distance,
+- **Smart dimension** (C D S) covers most needs and stays on until Esc. Click an object; the
+  dimension follows the cursor, and a click on an empty place puts it there:
+  - a line, or two points: near it the length; above or below it the horizontal distance;
+    beside it the vertical distance;
+  - a circle: the diameter, an arc: the radius;
+  - a second line: the angle, or the distance when they are parallel;
+  - a circle or an arc as the second object: a dialog asks which part of it is meant (center,
+    inside = nearest edge, outside = farthest edge). Between two circles "middle" is the middle
+    between their centers. The picture shows the choice.
+- **Dimension menu**: smart dimension, distance,
   horizontal, vertical, point-line, line-line, radius, diameter, angle, angle from the
   X axis, arc length and area. A dimension drives the geometry; a dimension on geometry that is already fixed
   becomes a reference (it only measures). (C D M) switches a dimension between the two.
 - Double-click a dimension to type its value; it can be an expression such as `w/2`.
 - **Measure** (I, also in the Dimension menu): one object shows its sizes (length, radius,
   area, also of the closed outline it belongs to), a second object or point the distance, or
-  the angle of two lines. The result is at the cursor and on the message line; nothing is
+  the angle of two lines. The distance stands at its dashed line, and everything is at the cursor
+  and on the message line; nothing is
   added to the drawing. Esc ends it.
 - Colors: green = fully constrained, red = conflict, orange = redundant. The status bar
   shows the degrees of freedom left.
@@ -213,14 +225,17 @@ The Parameters panel holds named values: `width = 120`, `hole = width / 10`. Use
 any number field, in dimensions and in typed coordinates. Expressions know + - * / ^,
 parentheses, sin cos tan asin acos atan atan2 (degrees), sqrt abs min max round floor
 ceil and pi. Renaming a parameter updates every use. A new one can also be made where a
-value is typed: `name=10`.
+value is typed: `name=10`. In the panel, type the name and the value in the empty row: Enter
+adds it, and so does leaving the row. The bin deletes one.
 
 ## 8. Layers
 
-The Layers panel shows each layer with its color, an eye (shown) and a lock. A click makes a
+The Layers panel shows each layer with its color, three eyes and a lock. The white eye shows
+the layer, the blue one the dimensions of its objects, the green one their constraint symbols. A click makes a
 layer the current one (blue dot); + adds a layer and - deletes the current one. A
 double-click opens its dialog: name, parent layer, color, line weight, line type,
-exportable, snappable, frozen and construction. Layers can have sublayers
+exportable, snappable, frozen and construction. Construction lines are always one pixel wide
+and a darker shade of their color. Layers can have sublayers
 (they inherit visible, frozen, locked, export and construction). The Layer menu shows
 only the current layer, hides, freezes or locks all others, duplicates and purges
 layers, and saves layer states.
@@ -244,8 +259,8 @@ layers, and saves layer states.
 A part is a reusable drawing with its own parameters. Part > Create part from selection
 makes a part from the selection; Insert part places instances of it. Instances have
 their own values for the part's exposed parameters. Edit part changes the part, and so
-every instance; the Library tab then has an **Exit part editing** button. Delete removes a
-part from the drawing or a file from the library (it asks first). The Library tab lists library parts; the Part menu exports and imports
+every instance; the Library panel then has an **Exit part editing** button. Delete removes a
+part from the drawing or a file from the library (it asks first). The Library panel (P L P) lists library parts; the Part menu exports and imports
 part files and whole libraries as a zip.
 
 ## 11. Images

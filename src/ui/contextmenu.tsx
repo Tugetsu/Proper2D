@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Editor } from '../app/editor';
+import { commandIcon, nodeIcon, RowIcon } from './icons';
 import { isGroup, keyPathOf, KEY_TREE, nodeAt, type KeyNode } from '../app/keytree';
 
 // Only a mouse that really moved opens or closes submenus: one opened with a letter must
@@ -38,6 +39,7 @@ function NodeItem({ ed, n, level, run }: { ed: Editor; n: KeyNode; level: number
                 ed.closeContextMenu();
                 run(n.cmd);
             }}>
+            <RowIcon name={nodeIcon([...ed.contextPath.slice(0, level), n.key])} />
             <span class="key">{n.key}</span><span class="ctx-label">{n.label}</span><span class="menu-key">{group ? '\u25B8' : ''}</span>
         </button>
     );
@@ -108,7 +110,7 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
                         onClick={() => {
                             ed.closeContextMenu();
                             run(it.cmd);
-                        }}><span class="key">{i < 9 ? i + 1 : ''}</span><span class="ctx-label">{it.label}</span><span class="menu-key">{keyPathOf(it.cmd)?.split('').join(' ') ?? ''}</span></button>
+                        }}><RowIcon name={commandIcon(it.cmd)} /><span class="key">{i < 9 ? i + 1 : ''}</span><span class="ctx-label">{it.label}</span><span class="menu-key">{keyPathOf(it.cmd)?.split('').join(' ') ?? ''}</span></button>
                 ))}
                 {items.length > 0 && <hr />}
                 {KEY_TREE.items.map((n) => <NodeItem key={n.key} ed={ed} n={n} level={0} run={run} />)}

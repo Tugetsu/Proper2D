@@ -200,6 +200,8 @@ export const MENUS: Menu[] = [
         { label: 'Move and rotate', cmd: 'mr', phase: 4 }, { label: 'Rotate two', cmd: 'r2', phase: 4 },
         { label: 'Align reference points', cmd: 'ae', phase: 4 }, { label: 'Align...', cmd: 'ma', phase: 4 },
         'sep',
+        { label: 'Pattern: grid array', cmd: 'ay', phase: 4 }, { label: 'Pattern: circular array', cmd: 'ac', phase: 4 },
+        'sep',
         { label: 'Trim', cmd: 'rm', phase: 6 }, { label: 'Extend', cmd: 'ex', phase: 15 },
         { label: 'Intersect', cmd: 'ix', phase: 15 }, { label: 'Offset', cmd: 'of', phase: 6 },
         { label: 'Round', cmd: 'rn', phase: 6 }, { label: 'Chamfer', cmd: 'ch', phase: 6 },
@@ -287,8 +289,6 @@ export const MENUS: Menu[] = [
         'sep',
         { label: 'Distribute horizontally', cmd: 'dist-h', phase: 4 },
         { label: 'Distribute vertically', cmd: 'dist-v', phase: 4 },
-        'sep',
-        { label: 'Grid array', cmd: 'ay', phase: 4 }, { label: 'Circular array', cmd: 'ac', phase: 4 },
     ] },
     { label: 'Part', items: [
         { label: 'Create part from selection', cmd: 'bc', phase: 8 }, { label: 'Insert part', cmd: 'bi', phase: 8 },

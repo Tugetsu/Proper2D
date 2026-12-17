@@ -72,3 +72,19 @@ export function isHexColor(s: string): boolean {
 
 // Standard colors offered first in pickers (ACI 1..9 and white).
 export const STANDARD_ACI: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+// Construction lines are a darker shade of their color (owner 2026-12-17, Phase 19). A color
+// that is dark already, or would be lost on the paper, goes towards grey instead.
+const CONSTRUCTION_SHADE = 0.55;
+const DARK_LUMA = 60; // Darkest that still shows on black, 0..255
+const GREY = 0x80;
+
+export function constructionColor(hex: string, lightPaper: boolean): string {
+    const v = parseInt(hex.slice(1), 16);
+    const rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    const luma = (c: readonly number[]): number => 0.299 * (c[0] ?? 0) + 0.587 * (c[1] ?? 0) + 0.114 * (c[2] ?? 0);
+    let out = rgb.map((c) => c * CONSTRUCTION_SHADE);
+    const towards = lightPaper ? luma(rgb) < DARK_LUMA / 2 : luma(out) < DARK_LUMA;
+    for (let k = 0; towards && k < 10 && luma(out) < DARK_LUMA; k++) out = out.map((c) => c + (GREY - c) * 0.2);
+    return '#' + out.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('');
+}

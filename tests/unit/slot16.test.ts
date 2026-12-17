@@ -79,6 +79,18 @@ describe('slot geometry', () => {
 });
 
 describe('slot tools', () => {
+    it.each([['sl1', 'line'], ['sl2', 'arc'], ['sl3', 'arc']])('%s: a construction %s between the centers of the ends (Phase 19)', (cmd, k) => {
+        ed.runCommand(cmd);
+        for (const [x, y] of cmd === 'sl1' ? [[0, 0], [40, 10]] : cmd === 'sl2' ? [[0, 0], [30, 0], [0, 30]] : [[30, 0], [21, 21], [0, 30]]) click(x ?? 0, y ?? 0);
+        click(25, 25);
+        const mid = [...ed.drawing.entities()].find((e) => e.type === 'polyline' && !e.closed) as PolylineEnt;
+        const s = slots()[0] as PolylineEnt;
+        expect([mid.construction, mid.segs[0]?.k]).toEqual([true, k]);
+        expect(new Set(mid.v)).toEqual(new Set(s.segs.flatMap((g, i) => (g.k === 'arc' && i % 2 === 1 ? [g.c] : []))));
+        expect(state()).toEqual({ dof: cmd === 'sl1' ? 5 : 6, red: 0, conf: 0 }); // As without it
+        expect(errors()).toEqual([]);
+    });
+
     it('straight: two centers and the width; it stays a slot when a side is dragged', () => {
         ed.runCommand('sl1');
         click(0, 0);

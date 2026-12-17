@@ -135,13 +135,14 @@ export function DrawInputs({ ed, onPlaced }: { ed: Editor; onPlaced: () => void 
             next?.select();
         } else if (e.key === 'Enter') {
             e.preventDefault();
-            if (key === null) { // An option: take the value and go on with the mouse
+            if (key === null) { // An option: take the value, then the same as a click (owner 2026-12-17)
                 const bad = el.value === ed.boxOptions().find((o) => o.key === el.dataset['opt'])?.value ? null
                     : ed.setBoxOption(el.dataset['opt'] ?? '', el.value, true);
                 if (bad) return;
                 el.blur();
                 if (t?.enterInBox) ed.enter();
-                return;
+                // A step that picks an object, or no cursor on the canvas: only the value.
+                if (t?.enterInBox || !t?.wantsPoint || (!ed.cursorWorld && !ed.inputLocked.size)) return;
             }
             ed.inputEnter();
             // Next step: keep typing in the first box.

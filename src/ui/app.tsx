@@ -1,6 +1,5 @@
 // Application shell (SPEC 3 layout): menu bar, main toolbar, transform bar, left dock
-// (property editor, layer list), drawing area, right dock (tool palette), message line,
-// status bar. Global keyboard handling (SPEC 3.2).
+// (tools), drawing area, right dock (panels), message line, status bar. Global keyboard handling (SPEC 3.2).
 
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { flushSync } from 'preact/compat';
@@ -17,7 +16,6 @@ import { PrefsDialog } from './prefs';
 import { ContextMenu } from './contextmenu';
 import { RightDock } from './dock';
 import { MenuBar } from './menubar';
-import { LibraryPanel } from './library';
 import { Palette } from './palette';
 import { MainToolbar } from './toolbars';
 import { TransformBar } from './transformBar';
@@ -235,21 +233,13 @@ export function App({ ed, actions, solver }: Props) {
             <MainToolbar ed={ed} run={run} />
             <TransformBar ed={ed} run={run} />
             <div class="main">
-                <aside class={'dock left' + (ed.leftTab === 'library' ? ' wide' : '')} aria-label="Left dock">
-                    <div class="dock-tabs" role="tablist">
-                        <button role="tab" aria-selected={ed.leftTab === 'tools'} class={ed.leftTab === 'tools' ? 'on' : ''}
-                            onClick={() => { ed.leftTab = 'tools'; ed.changed(); }}>Tools</button>
-                        <button role="tab" aria-selected={ed.leftTab === 'library'} class={ed.leftTab === 'library' ? 'on' : ''}
-                            data-testid="tab-library" onClick={() => { ed.leftTab = 'library'; ed.changed(); }}>Library</button>
-                    </div>
-                    {ed.leftTab === 'tools' ? <Palette ed={ed} run={run} /> : <LibraryPanel ed={ed} actions={actions} />}
-                </aside>
+                <aside class="dock left" aria-label="Left dock"><Palette ed={ed} run={run} /></aside>
                 <div class="drawing-wrap">
                     <DrawingArea ed={ed} />
                     <EditBanner ed={ed} />
                     <ContextMenu ed={ed} run={run} />
                 </div>
-                <RightDock ed={ed} deleteLayer={deleteLayer} />
+                <RightDock ed={ed} actions={actions} deleteLayer={deleteLayer} />
             </div>
             {ed.docks.cmdline && <MessageLine ed={ed} />}
             {ed.docks.status && <StatusBar ed={ed} solver={solver()} />}

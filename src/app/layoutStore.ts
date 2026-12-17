@@ -9,7 +9,9 @@ const PANELS: readonly PanelId[] = ALL_PANELS;
 
 interface StoredLayout {
     docks: Editor['docks'];
-    order: PanelId[];
+    order?: PanelId[]; // Before the tabs (Phase 19)
+    places?: PanelId[][];
+    front?: PanelId[];
     collapsed: PanelId[];
     rightMin: boolean;
     auto?: Editor['solve']['auto']; // Auto-constraint switches (Phase 2)
@@ -24,7 +26,7 @@ export interface KeyValueStore {
 
 function snapshot(ed: Editor): StoredLayout {
     return {
-        docks: { ...ed.docks }, order: [...ed.panelOrder], collapsed: [...ed.panelCollapsed], rightMin: ed.rightDockMin,
+        docks: { ...ed.docks }, places: ed.panelPlaces.map((p) => [...p]), front: [...ed.panelFront], collapsed: [...ed.panelCollapsed], rightMin: ed.rightDockMin,
         auto: { ...ed.solve.auto }, glyphs: ed.showGlyphs, stateColors: ed.stateColors,
     };
 }
@@ -44,10 +46,13 @@ export function loadLayout(ed: Editor, store: KeyValueStore): void {
             if (typeof l.docks[k] === 'boolean') ed.docks[k] = l.docks[k];
         }
     }
-    if (Array.isArray(l.order)) {
-        const known = l.order.filter((p): p is PanelId => PANELS.includes(p));
-        ed.panelOrder = [...new Set([...known, ...PANELS])];
+    const stored: unknown = l.places ?? l.order?.map((p) => [p]);
+    if (Array.isArray(stored)) {
+        const seen = new Set<PanelId>(); // Each panel once; those the layout does not know at the end
+        ed.panelPlaces = [...stored.filter((p): p is PanelId[] => Array.isArray(p)), ...PANELS.map((p) => [p])]
+            .map((place) => place.filter((p) => PANELS.includes(p) && !seen.has(p) && !!seen.add(p))).filter((p) => p.length);
     }
+    if (Array.isArray(l.front)) ed.panelFront = new Set(l.front.filter((p) => PANELS.includes(p)));
     if (Array.isArray(l.collapsed)) ed.panelCollapsed = new Set(l.collapsed.filter((p) => PANELS.includes(p)));
     if (typeof l.rightMin === 'boolean') ed.rightDockMin = l.rightMin;
     if (l.auto && typeof l.auto === 'object') {

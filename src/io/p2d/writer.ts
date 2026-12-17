@@ -13,7 +13,9 @@ export const P2D_FORMAT = 'proper2d';
 // Version 6 (Phase 15): partRef "distort" (optional).
 // Version 7 (Phase 16): constraints on the axes and the origin (reserved ids -1 .. -5), bisector,
 // equal ellipses, nextId, layer "snap" and settings "axes" (all optional).
-export const P2D_VERSION = 7;
+// Version 8 (Phase 19): dimensions to circle edges (pcdist, lcdist, ccdist), minor radius
+// (minr), layer "dims" and "cons" (optional).
+export const P2D_VERSION = 8;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -44,7 +46,7 @@ function layerRec(l: Readonly<Layer>): Val {
     return {
         id: l.id, name: l.name, parent: l.parent, color: l.color, linetype: l.linetype, lineweight: l.lineweight,
         visible: l.visible, frozen: l.frozen, locked: l.locked, export: l.export, construction: l.construction,
-        ...(l.snap === false ? { snap: false } : {}),
+        ...(l.snap === false ? { snap: false } : {}), ...(l.dims === false ? { dims: false } : {}), ...(l.cons === false ? { cons: false } : {}),
     };
 }
 
@@ -104,13 +106,20 @@ function entityRec(e: Readonly<Entity>): Val {
     return r;
 }
 
-// Key order: id, type, point refs, entity refs, then (dimensions) sgn, expr, driving, label.
+// Key order: id, type, point refs, entity refs, then (dimensions) sgn, at, at1,
+// at2, dir, expr, driving, label.
 function constraintRec(c: Readonly<Constraint>): Val {
     const r: Record<string, Val> = { id: c.id, type: c.type };
     const f = c as unknown as Record<string, number>; // Ref keys are numeric ids by type definition
     for (const k of [...CONSTRAINT_POINT_KEYS[c.type], ...CONSTRAINT_ENTITY_KEYS[c.type]]) r[k] = f[k] ?? null;
     if (isDim(c)) {
         if (c.type === 'ang') r['sgn'] = c.sgn;
+        if (c.type === 'pcdist' || c.type === 'lcdist') r['at'] = c.at;
+        if (c.type === 'ccdist') {
+            r['at1'] = c.at1;
+            r['at2'] = c.at2;
+        }
+        if (c.type === 'pcdist' || c.type === 'ccdist') r['dir'] = c.dir;
         r['expr'] = c.expr;
         r['driving'] = c.driving;
         r['label'] = [c.label[0], c.label[1]];

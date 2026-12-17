@@ -37,6 +37,7 @@ function choose(x: number, y: number): void {
     if (ed.tool?.prompt.startsWith('Click near')) click(x, y);
 }
 const last = (): Readonly<Entity> | undefined => [...ed.drawing.entities()].at(-1);
+const lastArc = (): Readonly<Entity> | undefined => [...ed.drawing.entities()].filter((e) => e.type === 'arc').at(-1); // Construction lines may follow
 const errors = (): string[] => ed.messages.filter((m) => m.level === 'error').map((m) => m.text);
 const near = (a: Pt | undefined, b: Pt, digits = 6): void => {
     expect(a?.x).toBeCloseTo(b.x, digits);
@@ -132,27 +133,27 @@ describe('arc variants', () => {
         click(0, 0);
         click(10, 0);
         click(5, -2); // The short arc below the chord
-        let a = arc(last());
+        let a = arc(lastArc());
         expect(a.r).toBeCloseTo(10, 9);
         expect(a.sweep).toBeLessThan(Math.PI);
         cmd('a2', 'a=90');
         click(0, 20);
         click(10, 20);
         click(5, 17);
-        a = arc(last());
+        a = arc(lastArc());
         expect(a.sweep).toBeCloseTo(Math.PI / 2, 9);
         expect(a.r).toBeCloseTo(10 / Math.SQRT2, 9);
         cmd('al', 'l=12');
         click(0, 40);
         click(10, 40);
         click(5, 38);
-        a = arc(last());
+        a = arc(lastArc());
         expect(a.r * a.sweep).toBeCloseTo(12, 6);
         cmd('ah', 'h=5');
         click(0, 60);
         click(10, 60);
         click(5, 55);
-        a = arc(last());
+        a = arc(lastArc());
         expect(a.r).toBeCloseTo(5, 9); // Half circle
         expect(Math.min(...[a.s, a.e].map((q) => q.y))).toBeCloseTo(60, 9);
     });

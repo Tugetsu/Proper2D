@@ -2,7 +2,7 @@
 // constraint glyphs, laid out by annot.ts.
 
 import type { Editor } from '../app/editor';
-import { curveRadius, dimAnchor, isDim, type DimConstraint } from '../core/constraints';
+import { curveRadius, dimAnchor, edgeSpan, isDim, type DimConstraint } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { projectOnLine } from '../core/geom';
 import { isAxis, type Id, type Pt } from '../core/types';
@@ -75,41 +75,53 @@ function lineEnds(d: Drawing, id: Id): [Pt, Pt] {
     return [pt(d, e.p1), pt(d, e.p2)];
 }
 
+// Dimension along the line from a to b, beside it at the label.
+function aligned(ctx: DimPen, S: (p: Pt) => Pt, a: Pt, b: Pt, lab: Pt): void {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
+    const o = (lab.x - (a.x + b.x) / 2) * nx + (lab.y - (a.y + b.y) / 2) * ny;
+    const d1 = { x: a.x + nx * o, y: a.y + ny * o }, d2 = { x: b.x + nx * o, y: b.y + ny * o };
+    seg(ctx, S(a), S(d1));
+    seg(ctx, S(b), S(d2));
+    dimLine(ctx, S(d1), S(d2));
+}
+
+// Horizontal or vertical dimension from a to b with its line at the label.
+function straight(ctx: DimPen, S: (p: Pt) => Pt, a: Pt, b: Pt, lab: Pt, type: 'hdist' | 'vdist'): void {
+    const at = (p: Pt): Pt => (type === 'hdist' ? { x: p.x, y: lab.y } : { x: lab.x, y: p.y });
+    seg(ctx, S(a), S(at(a)));
+    seg(ctx, S(b), S(at(b)));
+    dimLine(ctx, S(at(a)), S(at(b)));
+}
+
 // Geometry of one dimension (label drawn separately), in screen units of the view.
 export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen'>, c: Readonly<DimConstraint>): void {
     const S = (p: Pt): Pt => v.toScreen(p);
     const lab = dimLabelPos(d, c);
     const sl = S(lab);
     switch (c.type) {
-        case 'dist': {
-            const a = pt(d, c.a), b = pt(d, c.b);
-            const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
-            const o = (lab.x - (a.x + b.x) / 2) * nx + (lab.y - (a.y + b.y) / 2) * ny;
-            const d1 = { x: a.x + nx * o, y: a.y + ny * o }, d2 = { x: b.x + nx * o, y: b.y + ny * o };
-            seg(ctx, S(a), S(d1));
-            seg(ctx, S(b), S(d2));
-            dimLine(ctx, S(d1), S(d2));
+        case 'pcdist':
+        case 'ccdist': {
+            const s = edgeSpan(d, c);
+            if (c.dir === 'near') aligned(ctx, S, s.a, s.b, lab);
+            else straight(ctx, S, s.a, s.b, lab, c.dir === 'hor' ? 'hdist' : 'vdist');
             return;
         }
+        case 'dist': aligned(ctx, S, pt(d, c.a), pt(d, c.b), lab); return;
         case 'hdist':
         case 'vdist': {
-            const a = pt(d, c.a), b = pt(d, c.b);
-            const d1 = c.type === 'hdist' ? { x: a.x, y: lab.y } : { x: lab.x, y: a.y };
-            const d2 = c.type === 'hdist' ? { x: b.x, y: lab.y } : { x: lab.x, y: b.y };
-            seg(ctx, S(a), S(d1));
-            seg(ctx, S(b), S(d2));
-            dimLine(ctx, S(d1), S(d2));
+            straight(ctx, S, pt(d, c.a), pt(d, c.b), lab, c.type);
             return;
         }
+        case 'lcdist':
         case 'pldist':
         case 'lldist': {
             // The dimension line goes through the label, so it can be dragged along the
             // measured line; dashed lines go from its arrows to objects that do not reach
             // that far.
-            const l1 = c.type === 'pldist' ? c.l : c.l1;
+            const l1 = c.type === 'lldist' ? c.l1 : c.l;
             const [la, lb] = lineEnds(d, l1);
-            const other = c.type === 'pldist' ? [pt(d, c.p)] : lineEnds(d, c.l2);
+            const other = c.type === 'pldist' ? [pt(d, c.p)] : c.type === 'lcdist' ? [edgeSpan(d, c).b] : lineEnds(d, c.l2);
             const p = other[0] as Pt, f = projectOnLine(p, la, lb).p;
             const L = Math.hypot(lb.x - la.x, lb.y - la.y) || 1, u = { x: (lb.x - la.x) / L, y: (lb.y - la.y) / L };
             const s = (lab.x - f.x) * u.x + (lab.y - f.y) * u.y;
@@ -148,6 +160,18 @@ export function drawDimGeometry(ctx: DimPen, d: Drawing, v: Pick<View, 'toScreen
             const sL = Math.hypot(edge.x - from.x, edge.y - from.y) || 1;
             arrow(ctx, edge.x, edge.y, (edge.x - from.x) / sL, (edge.y - from.y) / sL);
             if (c.type === 'dia') arrow(ctx, from.x, from.y, -(edge.x - from.x) / sL, -(edge.y - from.y) / sL);
+            return;
+        }
+        case 'minr': {
+            const e = d.geo(c.e);
+            if (e?.type !== 'ellipse' && e?.type !== 'ellipseArc') return;
+            // Along the minor axis, on the side of the label.
+            const o = pt(d, e.c), m = pt(d, e.m), n = { x: -(m.y - o.y) * e.ratio, y: (m.x - o.x) * e.ratio };
+            const k = (lab.x - o.x) * n.x + (lab.y - o.y) * n.y < 0 ? -1 : 1, i = S(o), t = S({ x: o.x + k * n.x, y: o.y + k * n.y });
+            const L = Math.hypot(t.x - i.x, t.y - i.y) || 1;
+            seg(ctx, i, t);
+            seg(ctx, t, sl);
+            arrow(ctx, t.x, t.y, (t.x - i.x) / L, (t.y - i.y) / L);
             return;
         }
         case 'area':
@@ -248,6 +272,25 @@ function labelBox(ctx: CanvasRenderingContext2D, a: Annot, fg: string, bg: strin
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(a.text, a.c.x, a.c.y + 0.5);
+}
+
+// A dimension not added yet, at the cursor (Smart dimension), and the length of the line that
+// Measure shows.
+export function drawGhost(ctx: CanvasRenderingContext2D, ed: Editor, c: Readonly<DimConstraint>, text: string): void {
+    const s = ed.view.toScreen(dimLabelPos(ed.drawing, c));
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = ctx.fillStyle = ANNOT_COLORS.dim;
+    drawDimGeometry(ctx, ed.drawing, ed.view, c);
+    drawTag(ctx, s, text);
+    ctx.restore();
+}
+
+// A value on the canvas in the look of a dimension label, centered at s (screen).
+export function drawTag(ctx: CanvasRenderingContext2D, s: Pt, text: string): void {
+    ctx.font = DIM_FONT;
+    labelBox(ctx, { id: 0, dim: true, text, c: s, w: ctx.measureText(text).width + 8, h: 17 }, ANNOT_COLORS.dim, ANNOT_COLORS.labelBg, null);
 }
 
 export function drawAnnots(ctx: CanvasRenderingContext2D, ed: Editor, annots: readonly Annot[], now: number): void {

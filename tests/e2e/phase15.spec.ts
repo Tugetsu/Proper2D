@@ -54,7 +54,7 @@ test('zoom keys, middle double-click and interface size', async ({ page }) => {
     const p = await at(page, 10, 10);
     await page.mouse.dblclick(p.x, p.y, { button: 'middle' });
     await expect.poll(scale).toBeCloseTo(fit, 6);
-    const width = (): Promise<number> => page.evaluate(() => document.querySelector('.dock-tabs button')?.getBoundingClientRect().height ?? 0);
+    const width = (): Promise<number> => page.evaluate(() => document.querySelector('.pal-cat')?.getBoundingClientRect().height ?? 0);
     const w0 = await width();
     await page.evaluate(() => { const ed = window.__proper2d?.editor; if (ed) { ed.prefs.uiScale = 175; ed.changed(); } });
     await expect.poll(width).toBeGreaterThan(w0 * 1.3);
@@ -120,8 +120,7 @@ test('Library pane: exit part editing, delete a part from the drawing and from t
         const store = h.actions.library.manager.stores.find((s) => s.kind === 'browser');
         if (!store) throw new Error('no browser library');
         await h.actions.library.exportPart(pid, store, 'Plate.p2d');
-        ed.leftTab = 'library';
-        ed.changed();
+        ed.showPanel('library');
     });
     const panel = page.getByTestId('library-panel');
     await panel.locator('.lib-item').first().click();

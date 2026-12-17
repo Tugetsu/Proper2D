@@ -1,6 +1,7 @@
 // Pick tools: constraint and dimension tools ask for points and entities one by one
 // (click near a node to pick the point, on an entity to pick the entity). No DOM.
 
+import type { DimConstraint } from '../core/constraints';
 import type { EntityType, Id, Pt } from '../core/types';
 import { Tool, type ToolHost } from './tool';
 
@@ -86,7 +87,7 @@ export function wantsText(wants: readonly Want[]): string {
 }
 
 export class PickTool extends Tool {
-    private picks: Pick[] = [];
+    protected picks: Pick[] = [];
     hoverPick: Pick | null = null;
 
     constructor(protected override readonly host: PickHost, readonly id: string, readonly label: string,
@@ -105,7 +106,7 @@ export class PickTool extends Tool {
     }
 
     // What is under the cursor for a step: something not picked yet when there is.
-    private find(world: Pt, st: PickStep): Pick | null {
+    protected find(world: Pt, st: PickStep): Pick | null {
         const skip = new Set(this.picks.map((p) => p.id));
         return this.host.pickAt(world, st.wants, st.axes, skip) ?? this.host.pickAt(world, st.wants, st.axes);
     }
@@ -143,6 +144,11 @@ export class PickTool extends Tool {
         this.picks = [];
         if (!this.flow.repeat) this.host.exitTool();
     }
+
+    // A dimension drawn at the cursor, not added yet (Smart dimension).
+    ghost(): DimConstraint | null { return null; }
+    // Values shown on the canvas (Measure: the distance at its line).
+    tags(): { p: Pt; text: string }[] { return []; }
 
     point(_p: Pt): void { /* Picks come through pick() */ }
 

@@ -68,19 +68,23 @@ Default layout (dark theme, black drawing area like QCAD's default):
   Modify, Measure, Select, Snap). Clicking a category shows its tools in a sub-palette; a
   category of Draw starts its basic tool. The symbol of a category never changes, shows
   its key letters, and the pane never scrolls sideways (Phase 16).
-- Property editor (left): shows and edits the properties of the selection:
+- Property editor (right): shows and edits the properties of the selection:
   layer, color, linetype, lineweight (each "ByLayer" or explicit), construction flag,
   and geometry fields (line: start, end, length, angle; arc: center, radius, start and
   end angle, sweep, length; circle: center, radius, diameter; polyline: vertex list,
   closed, total length, area). Editing a geometry field runs through the solver like
   a drag. Multi-selection shows common fields; differing values show "*varies*".
-- Layer list (left): see section 8.
-- Parameters panel (left): name, expression, value, error. See section 7.
-- Constraints panel (left): list of constraints of the selection (or all), with
+- Layer list (right): see section 8.
+- Parameters panel (right): name, expression, value, error. See section 7.
+- Constraints panel (right): list of constraints of the selection (or all), with
   value fields for dimensions, delete buttons, conflict/redundancy highlighting.
-- Panels in the right dock can be reordered by dragging their title, hidden (View menu
-  brings them back) and collapsed to their title; the whole dock can be minimized to a
-  thin strip. The arrangement is remembered by the application.
+- Panels of the right dock (Layers, Groups, Properties, Constraints, Parameters, Library) are
+  dragged by their title: on another panel they become a tab there, above or below it they
+  stand on their own (Phase 19). They can be hidden and collapsed to their title; a + button
+  opens the list of panels. The whole dock can be minimized to a thin strip. The arrangement
+  is remembered by the application.
+- Every row of the key panel, the right-click menu and the menu bar shows the symbol its
+  command has in the tools pane.
 - Icons: SVG, 24 px, taken from FreeCAD (LGPL-2.1-or-later; Sketcher and Draft
   workbench icons), QCAD Community Edition (GPL-3.0) or drawn new. Each icon file's
   origin and license is recorded in `THIRD_PARTY.md`. The UI must look consistent:
@@ -264,15 +268,24 @@ bisector (made by the bisector tool), fix (lock point coordinates), fix entity (
 
 Dimensional (value = expression): distance point-point, horizontal distance, vertical
 distance, point-line distance, line-line distance (parallel lines), radius, diameter,
-angle between lines, arc length (later), ellipse radii (later).
+angle between lines, angle from the X axis, arc length, area, ellipse radii, and distances to
+the nearest or farthest edge of a circle or arc from a point, a line or another circle
+(Phase 19).
 
 Each dimensional constraint is driving (changes geometry) or reference (only measures
 and shows the value). Reference dimensions replace QCAD's annotation dimensions.
 A dimension added to geometry that is already determined becomes a reference dimension.
 The label shows the value only (a formula such as `10 / 3` shows 3.333); double click
-opens the editor with the full formula, which is kept. The Distance tool adapts to the
-picks: a line (length), two points, a point and a line (closest distance), two parallel
-lines (distance) or two other lines (angle), a circle (diameter), an arc (radius).
+opens the editor with the full formula, which is kept.
+
+Smart dimension (Phase 19, as in Alibre) adapts to the picks and follows the cursor; a click
+on an empty place puts it there. A line or two points: near them the shortest distance, above
+or below them the horizontal, beside them the vertical one. A point and a line: the closest
+distance; two lines: the distance when parallel, else the angle; a circle: the diameter; an
+arc: the radius. A circle or arc as one of two objects: a dialog with a picture asks for the
+part of it (center, inside, outside; between two circles also the middle of their centers).
+
+A value typed while an object is drawn becomes a driving dimension of it (Phase 19).
 
 Each constraint can be disabled: it stays in the drawing but the solver ignores it. A
 new geometric constraint (or one enabled again) that conflicts with older ones or makes
@@ -289,7 +302,8 @@ connected ones, and a moved line keeps its length and direction. A move that wou
 size to change stops at the last possible place and tells why.
 
 Measure is one tool (Phase 16): an object (sizes, and the area of its closed outline), or
-two objects or points (distance, or angle of two lines). Nothing is added.
+two objects or points (distance, or angle of two lines). The distance stands at its line on
+the canvas too. Nothing is added.
 
 ### 7.2 Parameters
 
@@ -329,8 +343,10 @@ two objects or points (distance, or angle of two lines). Nothing is added.
 - Layer tree with sublayers (QCAD-like). Properties: name, color, linetype,
   lineweight, visible, frozen (hidden and not selectable), locked (visible, not
   selectable), exportable (included in DXF/SVG/PDF/PNG export), construction (never
-  exported, drawn dashed), snappable (off: seen, not snapped to).
-- The layer list shows color, name, current mark, shown and locked; the rest is in a dialog
+  exported, drawn dashed, one pixel wide and darker than the layer's color), snappable (off:
+  seen, not snapped to), and an eye each for the dimensions and the constraint symbols of its
+  objects (Phase 19).
+- The layer list shows color, name, current mark, shown, the two eyes and locked; the rest is in a dialog
   (double-click). Delete is beside Add and deletes the current layer.
 - One current layer; new entities go to it. Layer "0" always exists.
 - Entity color/linetype/lineweight are "ByLayer" by default and can be overridden per
@@ -429,7 +445,7 @@ standard nut, logo, finger-joint tab.
   parameters, description, category, tags). Subfolders are categories.
   Desktop app: real folders. Browser: a folder picked with the File System Access API
   (Chromium), otherwise a library stored in browser storage with zip import/export.
-- **Library panel** (left dock tab): category tree, search by name/tag, thumbnails,
+- **Library panel** (right dock): category tree, search by name/tag, thumbnails,
   drag-and-drop or double-click to insert, preview with exposed parameters to set
   before inserting.
 - Inserting from a library folder copies the definition into the drawing and records

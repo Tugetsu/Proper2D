@@ -6,8 +6,10 @@ import type { Editor } from '../app/editor';
 import { HANDLE_PX, handleOffset, isCorner } from '../app/transformBox';
 import { constraintEntityRefs, constraintPointRefs } from '../core/constraints';
 import { PickTool } from '../tools/pick';
-import { drawAnnots } from './annotDraw';
+import { dimText } from './annot';
+import { drawAnnots, drawGhost, drawTag } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityBox, entityShape, isConstruction, P } from '../core/entities';
+import { constructionColor } from '../core/colors';
 import { textLayout } from '../core/text';
 import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
@@ -74,6 +76,7 @@ function screenColor(...a: Parameters<typeof effectiveColor>): string {
 }
 
 const CONSTRUCTION_DASH = [6, 4];
+const consColor = (...a: Parameters<typeof effectiveColor>): string => constructionColor(screenColor(...a), lightPaper);
 const MIN_DASH_PX = 3; // Shortest dash / gap on screen: a zoomed-out pattern grows to this (never solid)
 
 // Path of a shape in screen space (also used by the PNG export).
@@ -501,8 +504,9 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
         const k = k0 * g.k; // px per item mm
         // Layer "0" items with ByLayer attributes follow the instance's own color / linetype.
         const own = g.ent.color === 'bylayer' && layer?.id === instLayer?.id && e.color !== 'bylayer';
-        const col = style.state ?? screenColor(own ? e : g.ent, layer);
-        const w = Math.max(1, effectiveLineweight(g.ent, layer) * v.scale);
+        const cons = isConstruction(g.ent, layer);
+        const col = style.state ?? (cons ? consColor(own ? e : g.ent, layer) : screenColor(own ? e : g.ent, layer));
+        const w = cons ? 1 : Math.max(1, effectiveLineweight(g.ent, layer) * v.scale);
         if (style.halo) {
             ctx.strokeStyle = style.halo;
             setWidth(ctx, w + style.haloW, k0);
@@ -510,7 +514,7 @@ function drawInstance(ctx: CanvasRenderingContext2D, d: Drawing, v: View, base: 
             ctx.stroke(g.path);
         }
         setWidth(ctx, style.hover ? w + 1.5 : w, k0);
-        const dash = g.none || isConstruction(g.ent, layer) ? CONSTRUCTION_DASH
+        const dash = g.none || cons ? CONSTRUCTION_DASH
             : dashFor(effectiveLinetype(g.ent, layer), k * d.settings.ltscale * g.ent.ltscale);
         ctx.setLineDash(dash.map((x) => x / k0));
         if (g.fill) {
@@ -744,7 +748,8 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             continue;
         }
         const s = entityShape(d, e);
-        const w = Math.max(1, effectiveLineweight(e, layer) * v.scale);
+        const cons = isConstruction(e, layer); // One pixel wide, a darker shade
+        const w = cons ? 1 : Math.max(1, effectiveLineweight(e, layer) * v.scale);
         // Picked polyline segments (constraint tools) get the halo on that segment only.
         const pickedParts = e.type === 'polyline' && s.k === 'path'
             ? s.parts.filter((_, i) => pickedEnts.has(e.segs[i]?.id ?? 0)) : [];
@@ -777,10 +782,11 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
             const state = ed.stateColors ? ed.solve.entityState(id) : 'free';
             const flashing = flashEnts.has(id) || pts.some((p) => flashPts.has(p));
             return flashing || state === 'conflict' ? COLORS.conflict : state === 'redundant' ? COLORS.redundant
-                : state === 'full' ? COLORS.full : screenColor(e, layer);
+                : state === 'full' ? (cons ? constructionColor(COLORS.full, lightPaper) : COLORS.full)
+                    : cons ? consColor(e, layer) : screenColor(e, layer);
         };
         setWidth(ctx, hov ? w + 1.5 : w);
-        ctx.setLineDash(isConstruction(e, layer) ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer),
+        ctx.setLineDash(cons ? CONSTRUCTION_DASH : dashFor(effectiveLinetype(e, layer),
             v.scale * d.settings.ltscale * e.ltscale));
         // A polyline's segments are solved (and colored) one by one.
         const segColors = e.type === 'polyline' && s.k === 'path'
@@ -866,6 +872,9 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         for (const s of tool.dashed()) tracePath(ctx, v, s);
         ctx.stroke();
         ctx.setLineDash([]);
+        for (const t of tool.tags()) drawTag(ctx, v.toScreen(t.p), t.text);
+        const g = tool.ghost();
+        if (g) drawGhost(ctx, ed, g, dimText(d, g, ed.paramValues(), d.settings.precision));
     }
     if (tool && !(tool instanceof PickTool)) {
         ctx.strokeStyle = COLORS.preview;

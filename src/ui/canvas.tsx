@@ -9,6 +9,7 @@ import { isDim } from '../core/constraints';
 import { render } from '../render/renderer';
 import { onImageReady } from '../render/imageCache';
 import { PART_MIME } from './library';
+import { commandIcon, nodeIcon, RowIcon } from './icons';
 
 const READOUT_OFFSET = 16;
 
@@ -131,6 +132,7 @@ function KeyPanel({ ed }: { ed: Editor }) {
                         ed.keyTreeKey(h.key);
                         ed.changed();
                     }}>
+                    <RowIcon name={h.cmd !== null ? commandIcon(h.cmd) : nodeIcon([...(p.path ? p.path.split(' ') : []), h.key])} />
                     <span class="key">{h.key}</span>{h.label}{h.group ? ' ...' : ''}
                 </div>
             ))}

@@ -89,7 +89,8 @@ describe('key tree (Phase 14)', () => {
         expect(nodeAt(['D', 'C', 'T', '3'])).toMatchObject({ cmd: 'ct3' });
         expect(nodeAt(['Q'])).toBeNull();
         expect(keyPathOf('ro')).toBe('MTR');
-        expect(keyPathOf('duplicate')).toBe('MCD'); // Also E D: the first one counts
+        expect(keyPathOf('duplicate')).toBe('ED'); // Not in Modify since Phase 19
+        expect(nodeAt(['M', 'C'])?.label).toBe('Pattern');
         expect(keyPathOf('nope')).toBeNull();
     });
 });

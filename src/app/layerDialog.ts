@@ -7,7 +7,8 @@ import type { Id, Layer } from '../core/types';
 import { ask } from '../ui/dialog';
 import type { Editor } from './editor';
 
-const CHECKS = [['export', 'Exportable'], ['snap', 'Snappable'], ['frozen', 'Frozen'], ['construction', 'Construction']] as const;
+const CHECKS = [['export', 'Exportable'], ['snap', 'Snappable'], ['frozen', 'Frozen'], ['construction', 'Construction'],
+    ['dims', 'Dimensions shown'], ['cons', 'Constraints shown']] as const;
 const yes = (v: boolean): string => (v ? 'yes' : 'no');
 
 export async function layerDialog(ed: Editor, id: Id): Promise<void> {
@@ -17,6 +18,7 @@ export async function layerDialog(ed: Editor, id: Id): Promise<void> {
     let values: Record<string, string> = {
         name: l.name, parent: l.parent === null ? 'none' : String(l.parent), color: l.color, lineweight: String(l.lineweight),
         linetype: l.linetype, export: yes(l.export), snap: yes(l.snap !== false), frozen: yes(l.frozen), construction: yes(l.construction),
+        dims: yes(l.dims !== false), cons: yes(l.cons !== false),
     };
     const parents = ed.layerCmds.parentChoices(id).map((p) => ({ id: String(p.id), label: layerPath(ed.drawing, p) }));
     for (;;) {
@@ -39,6 +41,7 @@ export async function layerDialog(ed: Editor, id: Id): Promise<void> {
             ...(base ? {} : { name: v['name'] ?? l.name, parent: v['parent'] === 'none' ? null : Number(v['parent']) }),
             color: v['color'] ?? l.color, lineweight: Number(v['lineweight']), linetype: v['linetype'] ?? l.linetype,
             export: on('export'), frozen: on('frozen'), construction: on('construction'), snap: on('snap'),
+            dims: on('dims'), cons: on('cons'),
         };
         if (ed.updateLayer(id, patch)) {
             ed.changed();

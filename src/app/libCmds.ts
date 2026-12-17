@@ -23,10 +23,7 @@ export class LibraryCommands {
 
     register(add: (id: string, label: string, run: () => void) => void): void {
         const later = (p: Promise<unknown>): void => { void p.catch((e: unknown) => { this.fail(e); }); };
-        add('bl', 'Library panel', () => {
-            this.ed.leftTab = this.ed.leftTab === 'library' ? 'tools' : 'library';
-            this.ed.changed();
-        });
+        add('bl', 'Library panel', () => { this.ed.togglePanel('library'); });
         add('libexport', 'Export part to library', () => { later(this.exportDialog()); });
         add('libimport', 'Import part file', () => { later(this.importFile()); });
         add('libupdate', 'Update from library', () => { later(this.updateDialog()); });

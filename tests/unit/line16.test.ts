@@ -180,7 +180,9 @@ describe('line tools and constraints work the same on a polyline segment', () =>
     const a1 = { x: -40, y: -3 }, a2 = { x: 40, y: 2 }, b1 = { x: -5, y: -30 }, b2 = { x: 8, y: 45 };
     const run = async (kind: 'line' | 'polyline', fn: () => void, setup = true): Promise<{ geo: string[]; cons: string[]; errs: string[] }> => {
         ed.setDrawing(new Editor().drawing, 't');
-        ed.setSolver(solver);
+        // A fresh one: where several solutions are as good, the one it takes depends on what it
+        // solved before (the order of its variables in memory).
+        ed.setSolver(new Solver(await loadPlaneGcs()));
         ed.setSnapMode('free');
         if (setup) {
             mk(kind, a1, a2);

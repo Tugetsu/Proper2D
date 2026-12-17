@@ -1,6 +1,6 @@
 // Constraints panel and parameters panel (SPEC 3, 7; roadmap Phase 2).
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import {
     constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDimShown, type Constraint,
@@ -8,6 +8,7 @@ import {
 import { constraintObjects } from '../core/names';
 import { evalParams } from '../core/params';
 import { entityPointIds, type Id } from '../core/types';
+import { Icon } from './icons';
 
 // Text field that commits on Enter / blur and resets on Escape or refusal.
 function CommitInput({ value, onCommit, label, testid, placeholder }: {
@@ -116,7 +117,7 @@ export function ConstraintsPanel({ ed }: { ed: Editor }) {
                                         ed.selectedConstraints = new Set([c.id]);
                                         ed.selection.clear();
                                         ed.deleteSelection();
-                                    }}>x</button>
+                                    }}><Icon name="bin" /></button>
                                 </td>
                             </tr>
                         );
@@ -142,6 +143,19 @@ export function ParamsPanel({ ed }: { ed: Editor }) {
     const ev = evalParams(params);
     const [name, setName] = useState('');
     const [expr, setExpr] = useState('');
+    const nameBox = useRef<HTMLInputElement>(null), exprBox = useRef<HTMLInputElement>(null);
+    // Enter goes to the box that is still empty, else adds and starts the next one.
+    const key = (e: KeyboardEvent): void => {
+        e.stopPropagation();
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (name.trim() !== '' && expr.trim() === '') {
+            exprBox.current?.focus();
+            return;
+        }
+        add();
+        nameBox.current?.focus();
+    };
     const add = (): void => {
         if (name.trim() === '' || expr.trim() === '') return;
         if (ed.setParam(name.trim(), expr)) {
@@ -163,19 +177,21 @@ export function ParamsPanel({ ed }: { ed: Editor }) {
                                 <td class="pval" title={err ?? ''}>{err ? 'error' : v === undefined ? '' : ed.formatLength(v)}</td>
                                 <td>
                                     <button class="small ghost" aria-label={'Delete parameter ' + p.name} title="Delete"
-                                        onClick={() => { ed.deleteParam(p.name); }}>x</button>
+                                        onClick={() => { ed.deleteParam(p.name); }}><Icon name="bin" /></button>
                                 </td>
                             </tr>
                         );
                     })}
-                    <tr class="add">
-                        <td><input value={name} placeholder="name" aria-label="New parameter name" data-testid="param-name"
+                    <tr class="add" title="Enter adds the parameter, and so does leaving the row" onFocusOut={(e) => {
+                        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) add();
+                    }}>
+                        <td><input ref={nameBox} value={name} placeholder="name" aria-label="New parameter name" data-testid="param-name"
                             onInput={(e) => { setName((e.target as HTMLInputElement).value); }}
-                            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') add(); }} /></td>
-                        <td><input data-expr value={expr} placeholder="expression" aria-label="New parameter expression" data-testid="param-expr"
+                            onKeyDown={key} /></td>
+                        <td><input ref={exprBox} data-expr value={expr} placeholder="expression" aria-label="New parameter expression" data-testid="param-expr"
                             onInput={(e) => { setExpr((e.target as HTMLInputElement).value); }}
-                            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') add(); }} /></td>
-                        <td colSpan={2}><button class="small" data-testid="param-add" onClick={add}>Add</button></td>
+                            onKeyDown={key} /></td>
+                        <td colSpan={2} />
                     </tr>
                 </tbody>
             </table>

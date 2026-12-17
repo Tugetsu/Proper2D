@@ -1,7 +1,8 @@
 // Line, arc and circle variants (ROADMAP Phase 6). Each tool is a spec: steps (points or
 // entity picks), number options and a build function that returns the candidate shapes.
 // One candidate is drawn at once; with several, a click near the wanted one chooses it
-// (the preview shows the one nearest to the cursor). The result is plain geometry. No DOM.
+// (the preview shows the one nearest to the cursor). The given sizes become dimensions (owner
+// 2026-12-17, Phase 19). No DOM.
 
 import {
     arcAB, arcs2PR, arcs2PSweep, centers2, solveCircles, sweepForHeight, sweepForLength, tangentsFromPoint,
@@ -15,9 +16,9 @@ import { carrierOf, type Carrier } from '../core/round';
 import type { Entity, Id, Pt } from '../core/types';
 import type { Tx } from '../core/drawing';
 import { addArc, addCircle, addPolyline } from './create';
-import { commit } from './draw';
 import type { Want } from './pick';
 import { Tool, type ToolHost, type ToolOption } from './tool';
+import { commitTyped, constructionLine, dim, sized, typedCircle, typedLine, typedSweep, type Typed } from './typed';
 
 const DEG = Math.PI / 180;
 
@@ -134,7 +135,9 @@ const LINE_SPECS: Spec[] = [
             if (!l) return [];
             const f = projectOnLine(P(i), l.a, l.b).p;
             const u = unit(sub(l.b, l.a));
-            return [0, Math.PI].map((s) => seg(f, add(f, mul(rot(u, o('a') * DEG + s), o('len')))));
+            // Both run along the angle (its dimension is what was typed).
+            const v = mul(rot(u, o('a') * DEG), o('len'));
+            return [seg(f, add(f, v)), seg(sub(f, v), f)];
         } },
     { id: 'lo', label: 'Orthogonal',
         steps: [{ kind: 'line', prompt: 'Select the line' }, { kind: 'point', prompt: 'Specify the point' }],
@@ -397,19 +400,47 @@ export class ConstructTool extends Tool {
     }
 
     // Lines are polylines with one segment (Phase 16); the bisector stays in the middle.
-    private line(tx: Tx, a: Pt, b: Pt, ids: readonly Id[]): void {
+    private line(tx: Tx, t: Typed | null, a: Pt, b: Pt, ids: readonly Id[]): void {
         const e = tx.drawing.entity(addPolyline(tx, [a, b], [0], false));
         const l = e?.type === 'polyline' ? e.segs[0]?.id : undefined, [l1, l2] = ids;
         if (this.id === 'lb' && l !== undefined && l1 !== undefined && l2 !== undefined) tx.addConstraint({ type: 'bis', l, l1, l2 });
+        if (!t || l === undefined) return;
+        const len = t.text.get('len'), d = t.text.get('d'), ang = t.text.get('a');
+        if (len !== undefined) typedLine(tx, { ...t, text: new Map([['length', len]]) }, l, null);
+        if (l1 === undefined) return;
+        if (d !== undefined) dim(tx, { type: 'lldist', l1, l2: l }, d, [0, 0]);
+        const u = unit(sub(b, a));
+        if (ang !== undefined) dim(tx, { type: 'ang', l1, l2: l, sgn: 1 }, ang, [u.x * t.off * 2, u.y * t.off * 2]);
+    }
+
+    // Sizes of a new circle or arc.
+    private round(tx: Tx, t: Typed, id: Id, s: { r: number; a0?: number; sweep?: number }, from: Id | undefined): void {
+        const r = t.text.get('r'), d = t.text.get('d'), l = t.text.get('l'), h = t.text.get('h'), a = t.text.get('a');
+        const mid = (s.a0 ?? 0) + (s.sweep ?? Math.PI / 2) / 2, out = [Math.cos(mid) * (s.r + t.off), Math.sin(mid) * (s.r + t.off)] as [number, number];
+        if (r !== undefined) typedCircle(tx, { ...t, text: new Map([['radius', r]]) }, id, s.r, mid);
+        if (a !== undefined) typedSweep(tx, t, id, a);
+        if (l !== undefined) dim(tx, { type: 'arclen', e: id }, l, out);
+        if (d !== undefined && from !== undefined) { // Around the same center, d apart
+            const g = tx.drawing.geo(from), n = tx.drawing.geo(id);
+            if ((g?.type !== 'circle' && g?.type !== 'arc') || (n?.type !== 'circle' && n?.type !== 'arc')) return;
+            tx.mergePoints(g.c, n.c);
+            dim(tx, { type: 'ccdist', e1: from, e2: id, at1: 'out', at2: 'in', dir: 'near' }, d, out);
+        }
+        const e = tx.drawing.geo(id);
+        if (h !== undefined && e?.type === 'arc') { // From the chord to the top of the arc
+            dim(tx, { type: 'lcdist', l: constructionLine(tx, e.s, e.e), e: id, at: (s.sweep ?? 0) > Math.PI ? 'out' : 'in' }, h, [0, 0]);
+        }
     }
 
     private create(s: Shape): void {
         const ids = this.picked;
-        commit(this.kh, this.label, (tx) => {
-            if (s.k === 'seg') this.line(tx, s.a, s.b, ids);
-            else if (s.k === 'circle') addCircle(tx, s.c, s.r);
-            else if (s.k === 'arc') addArc(tx, s.c, s.r, s.a0, s.a0 + s.sweep);
-        });
+        commitTyped(this.kh, this.label, (tx, t) => {
+            if (s.k === 'seg') this.line(tx, t, s.a, s.b, ids);
+            else if (s.k === 'circle' || s.k === 'arc') {
+                const id = s.k === 'circle' ? addCircle(tx, s.c, s.r) : addArc(tx, s.c, s.r, s.a0, s.a0 + s.sweep);
+                if (t) this.round(tx, t, id, s, ids[0]);
+            }
+        }, this.vals.size ? sized(this.kh, Object.fromEntries(this.vals)) : null);
     }
 
     override escape(): boolean {

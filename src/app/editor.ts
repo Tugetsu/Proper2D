@@ -124,9 +124,10 @@ export interface Command {
 export const ZOOM_STEP = 1.25;
 const WHEEL_STEP = 1.15;
 
-export type PanelId = 'props' | 'layers' | 'groups' | 'constraints' | 'params';
+export type PanelId = 'props' | 'layers' | 'groups' | 'constraints' | 'params' | 'library';
+export type PanelDrop = 'above' | 'below' | 'tab';
 // Default order (owner decision 2026-12-12): layers, properties, constraints, parameters.
-export const ALL_PANELS: readonly PanelId[] = ['layers', 'groups', 'props', 'constraints', 'params'];
+export const ALL_PANELS: readonly PanelId[] = ['layers', 'groups', 'props', 'constraints', 'params', 'library'];
 
 export interface ContextItem {
     label: string;
@@ -195,9 +196,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     gridOn = true;
     // The X and Y axes and the origin are shown and usable (a setting of the drawing).
     get axesOn(): boolean { return this.drawing.settings.axes !== false; }
-    docks = { layers: true, groups: true, props: true, constraints: true, params: true, cmdline: true, status: true };
+    docks = { layers: true, groups: true, library: false, props: true, constraints: true, params: true, cmdline: true, status: true };
     // Right dock: panel order (top to bottom), collapsed panels, dock minimized.
-    panelOrder: PanelId[] = [...ALL_PANELS];
+    panelPlaces: PanelId[][] = ALL_PANELS.map((p) => [p]); // Places from the top, each with its tabs (Phase 19); hidden panels too
+    panelFront = new Set<PanelId>(); // Tabs in front
     panelCollapsed = new Set<PanelId>();
     rightDockMin = false;
     contextMenu: Pt | null = null; // Screen position of the open context menu
@@ -243,7 +245,6 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     readonly partCmds: PartCommands = new PartCommands(this);
     // In-place part editing: screen map from the editor's (virtual) screen to the real one.
     screenXf: ScreenXf | null = null;
-    leftTab: 'tools' | 'library' = 'tools'; // Left dock tab (BL shows the library panel)
     // Drop of a part from the library panel onto the canvas (set by the library commands):
     // JSON {key, overrides} and the screen point.
     partDrop: ((data: string, screen: Pt) => void) | null = null;
@@ -626,6 +627,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     private typedNow: Typed | null = null;
     typed(): Typed | null { return this.typedNow; }
+    labelOff(): number { return this.view.px(TYPED_LABEL_PX); }
 
     private relAngle(): boolean { return this.angleRelative && (this.tool?.hasPrevDir() ?? false); }
 
@@ -1647,12 +1649,58 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // ---- right dock panels ----
 
-    movePanel(id: PanelId, before: PanelId | null): void {
-        const order = this.panelOrder.filter((p) => p !== id);
-        const i = before === null ? order.length : order.indexOf(before);
-        order.splice(i < 0 ? order.length : i, 0, id);
-        this.panelOrder = order;
+    get panelOrder(): PanelId[] { return this.panelPlaces.flat(); }
+
+    // The panel of a place that is shown: the tab in front, else its first one; null: all hidden.
+    frontPanel(place: readonly PanelId[]): PanelId | null {
+        const shown = place.filter((p) => this.docks[p]);
+        return shown.find((p) => this.panelFront.has(p)) ?? shown[0] ?? null;
+    }
+
+    private bringToFront(id: PanelId): void {
+        for (const p of this.panelPlaces.find((x) => x.includes(id)) ?? []) this.panelFront.delete(p);
+        this.panelFront.add(id);
+        this.panelCollapsed.delete(id);
+    }
+
+    // A panel dropped on another one: a tab there, or a place of its own above or below it.
+    // `on` null: at the end.
+    placePanel(id: PanelId, on: PanelId | null, where: PanelDrop): void {
+        if (id === on) {
+            if (where === 'tab' || (this.panelPlaces.find((p) => p.includes(id))?.length ?? 0) < 2) return;
+            on = this.panelPlaces.find((p) => p.includes(id))?.find((p) => p !== id) ?? null; // Out of its own tabs
+        }
+        const places = this.panelPlaces.map((p) => p.filter((x) => x !== id)).filter((p) => p.length);
+        const i = on === null ? -1 : places.findIndex((p) => p.includes(on));
+        const at = places[i];
+        if (at && where === 'tab') at.push(id);
+        else places.splice(i < 0 ? places.length : where === 'below' ? i + 1 : i, 0, [id]);
+        this.panelPlaces = places;
+        const collapsed = this.panelCollapsed.has(id);
+        this.bringToFront(id);
+        if (collapsed && where !== 'tab') this.panelCollapsed.add(id);
         this.changed();
+    }
+
+    movePanel(id: PanelId, before: PanelId | null): void { this.placePanel(id, before, 'above'); }
+
+    showPanel(id: PanelId): void {
+        this.docks[id] = true;
+        this.rightDockMin = false;
+        this.bringToFront(id);
+        this.changed();
+    }
+
+    hidePanel(id: PanelId): void {
+        this.docks[id] = false;
+        this.panelFront.delete(id);
+        this.changed();
+    }
+
+    // Shows a panel that cannot be seen (hidden, or behind another tab), else hides it.
+    togglePanel(id: PanelId): void {
+        const seen = !this.rightDockMin && this.panelPlaces.some((p) => this.frontPanel(p) === id);
+        if (seen) this.hidePanel(id); else this.showPanel(id);
     }
 
     togglePanelCollapsed(id: PanelId): void {
@@ -1726,7 +1774,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                 text.set(k, expr);
             }
         }
-        this.typedNow = typed && text.size ? { text, rel: this.relAngle(), off: this.view.px(TYPED_LABEL_PX) } : null;
+        this.typedNow = typed && text.size ? { text, rel: this.relAngle(), off: this.labelOff() } : null;
         this.clearInputs(); // The next step starts with empty boxes
         try {
             this.tool.point(p);
@@ -1909,13 +1957,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     // What the key panel shows, or null when it is closed.
-    keyPanel(): { title: string; path: string; entries: { key: string; label: string; group: boolean }[] } | null {
+    keyPanel(): { title: string; path: string; entries: { key: string; label: string; group: boolean; cmd: string | null }[] } | null {
         if (this.keyPath === null) return null;
         const n = this.keyNode(this.keyPath);
         if (n === null || !isGroup(n)) return null;
         return {
             title: this.keyLabel(this.keyPath) || 'Key tree', path: this.keyPath.join(' '),
-            entries: n.items.map((c) => ({ key: c.key, label: c.label, group: isGroup(c) })),
+            entries: n.items.map((c) => ({ key: c.key, label: c.label, group: isGroup(c), cmd: isGroup(c) ? null : c.cmd })),
         };
     }
 
@@ -2267,7 +2315,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     annots(): Annot[] {
         return layoutAnnots(this.drawing, this.view, {
             values: this.paramValues(), precision: this.drawing.settings.precision, visible: (id) => this.isVisible(id),
-            glyphs: this.showGlyphs, hidden: this.hiddenConstraints(),
+            glyphs: this.showGlyphs, hidden: this.hiddenConstraints(), always: this.selectedConstraints,
         });
     }
 
@@ -3102,13 +3150,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             }));
         });
         add('gr', 'Toggle grid', () => { this.gridOn = !this.gridOn; });
-        add('gy', 'Toggle layer list', () => { this.docks.layers = !this.docks.layers; });
-        add('gp', 'Toggle property editor', () => { this.docks.props = !this.docks.props; });
+        add('gy', 'Toggle layer list', () => { this.togglePanel('layers'); });
+        add('gp', 'Toggle property editor', () => { this.togglePanel('props'); });
         add('gm', 'Toggle message line', () => { this.docks.cmdline = !this.docks.cmdline; });
         add('gs', 'Toggle status bar', () => { this.docks.status = !this.docks.status; });
-        add('gc', 'Toggle constraints panel', () => { this.docks.constraints = !this.docks.constraints; });
-        add('gv', 'Toggle parameters panel', () => { this.docks.params = !this.docks.params; });
-        add('groupspanel', 'Toggle groups panel', () => { this.docks.groups = !this.docks.groups; });
+        add('gc', 'Toggle constraints panel', () => { this.togglePanel('constraints'); });
+        add('gv', 'Toggle parameters panel', () => { this.togglePanel('params'); });
+        add('groupspanel', 'Toggle groups panel', () => { this.togglePanel('groups'); });
         // Preferences dialog (Phase 13): opened on a tab; the UI shows it while prefsTab is set.
         add('prefs', 'Application preferences', () => { this.prefsTab = 'app'; });
         add('drawprefs', 'Drawing preferences', () => { this.prefsTab = 'drawing'; });

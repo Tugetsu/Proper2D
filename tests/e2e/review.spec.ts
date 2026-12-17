@@ -105,7 +105,7 @@ test('right dock: drag to reorder, collapse, hide, minimize; remembered after re
     const errors = await boot(page);
     const titles = page.locator('.dock.right .panel-title');
     await expect(titles).toHaveText(['Layers', 'Groups', 'Properties', 'Constraints', 'Parameters']);
-    await page.locator('[data-panel-title=constraints]').dragTo(page.locator('[data-panel=layers]'));
+    await page.locator('[data-panel-title=constraints]').dragTo(page.locator('[data-panel=layers]'), { targetPosition: { x: 120, y: 3 } });
     await expect(titles).toHaveText(['Constraints', 'Layers', 'Groups', 'Properties', 'Parameters']);
     await page.getByRole('button', { name: 'Collapse Layers' }).click();
     await expect(page.locator('[data-panel=layers] .layers')).toHaveCount(0);

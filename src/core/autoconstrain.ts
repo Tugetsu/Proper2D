@@ -53,7 +53,13 @@ function endPointsOf(e: Readonly<Entity>): Id[] {
 export function autoConstrain(tx: Tx, news: readonly Id[], o: Readonly<AutoOptions>, grown: readonly Grown[] = []): Id[] {
     const d = tx.drawing;
     const grew = new Map(grown.map((g) => [g.id, { points: new Set(g.points), segs: new Set(g.segs) }]));
-    const added = [...new Set([...news, ...grew.keys()])];
+    // A construction line between points of other new objects (a slot's center line) belongs to
+    // them: it gets nothing of its own.
+    const helper = (id: Id): boolean => {
+        const e = d.entity(id);
+        return e?.construction === true && entityPointIds(e).every((p) => news.some((o) => o !== id && entityPointIds(d.entity(o) ?? e).includes(p) && d.entity(o)?.construction !== true));
+    };
+    const added = [...new Set([...news, ...grew.keys()])].filter((id) => !helper(id));
     const isNew = (eid: Id, p: Id): boolean => grew.get(eid)?.points.has(p) ?? true;
     const created: Id[] = [];
     const P = (id: Id): Pt => {

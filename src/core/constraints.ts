@@ -3,7 +3,8 @@
 // label offset. Coincident is not a record: it merges points (Tx.mergePoints).
 
 import { arcGeom } from './entities';
-import { angleTo, dist, normAngle, pathArea, projectOnLine, type PathPart } from './geom';
+import { add, angleTo, dist, mul, normAngle, pathArea, projectOnLine, sub, type PathPart } from './geom';
+import { MIN_LENGTH } from './tolerance';
 import { entityPointIds, isReserved, segEnds, type DisplayUnit, type Entity, type Id, type PolylineEnt, type Pt } from './types';
 import { isPlainNumber } from './expr';
 import { unitScale } from './units';
@@ -29,6 +30,14 @@ export type GeoConstraint =
     | { id: Id; disabled?: boolean; type: 'fix'; p: Id } // Point keeps its coordinates
     | { id: Id; disabled?: boolean; type: 'fixent'; e: Id }; // All points (and the radius) of an entity fixed
 
+// Dimensions to the edge of a circle or arc (Phase 19, as in Alibre): which part of it is
+// meant, along the line through the centers. in: the edge towards the other object, out: the
+// far edge, mid: the middle between the two centers.
+export type EdgeAt = 'in' | 'out';
+export type CircleAt = EdgeAt | 'center' | 'mid';
+// Along the line between the centers, horizontal or vertical.
+export type DimDir = 'near' | 'hor' | 'ver';
+
 export type DimConstraint = DimFields & (
     | { id: Id; disabled?: boolean; type: 'dist' | 'hdist' | 'vdist'; a: Id; b: Id } // hdist = b.x - a.x, vdist = b.y - a.y
     | { id: Id; disabled?: boolean; type: 'pldist'; p: Id; l: Id }
@@ -38,6 +47,10 @@ export type DimConstraint = DimFields & (
     | { id: Id; disabled?: boolean; type: 'angx'; l: Id } // CCW angle of a line from the X axis, degrees (Phase 15)
     | { id: Id; disabled?: boolean; type: 'area'; e: Id } // Enclosed area of a circle, ellipse or closed polyline (Phase 12)
     | { id: Id; disabled?: boolean; type: 'arclen'; e: Id } // Length of an arc (Phase 12)
+    | { id: Id; disabled?: boolean; type: 'minr'; e: Id } // Minor radius of an ellipse (Phase 19)
+    | { id: Id; disabled?: boolean; type: 'pcdist'; p: Id; e: Id; at: EdgeAt; dir: DimDir } // Point to a circle's edge
+    | { id: Id; disabled?: boolean; type: 'lcdist'; l: Id; e: Id; at: EdgeAt } // Line to a circle's edge
+    | { id: Id; disabled?: boolean; type: 'ccdist'; e1: Id; e2: Id; at1: CircleAt; at2: CircleAt; dir: DimDir }
 );
 
 // `disabled`: kept in the drawing but ignored by the solver (a newer constraint overrode
@@ -52,7 +65,10 @@ export type NewConstraint = Constraint extends infer C ? C extends Constraint ? 
 export type DimGeo = DimConstraint extends infer C ? C extends DimConstraint ? Omit<C, 'id' | keyof DimFields> : never : never;
 
 export const DIM_TYPES: ReadonlySet<ConstraintType> = new Set(['dist', 'hdist', 'vdist', 'pldist', 'lldist', 'rad', 'dia', 'ang',
-    'angx', 'area', 'arclen']);
+    'angx', 'area', 'arclen', 'minr', 'pcdist', 'lcdist', 'ccdist']);
+
+export type EdgeDim = DimConstraint & { type: 'pcdist' | 'lcdist' | 'ccdist' };
+export const isEdgeDim = (c: Readonly<Constraint>): c is EdgeDim => c.type === 'pcdist' || c.type === 'lcdist' || c.type === 'ccdist';
 
 // Dimensions whose value is an angle in degrees (no length unit).
 export const isAngleDim = (c: { readonly type: string }): boolean => c.type === 'ang' || c.type === 'angx';
@@ -65,7 +81,8 @@ export const CONSTRAINT_LABEL: Readonly<Record<ConstraintType, string>> = {
     bis: 'Bisector',
     fix: 'Fix', fixent: 'Fix entity', dist: 'Distance', hdist: 'Horizontal distance', vdist: 'Vertical distance',
     pldist: 'Point-line distance', lldist: 'Line-line distance', rad: 'Radius', dia: 'Diameter', ang: 'Angle', angx: 'Angle from X axis',
-    area: 'Area', arclen: 'Arc length',
+    area: 'Area', arclen: 'Arc length', minr: 'Minor radius', pcdist: 'Point-circle distance', lcdist: 'Line-circle distance',
+    ccdist: 'Circle-circle distance',
 };
 
 // Field names in file key order: point refs, then entity refs (per type).
@@ -73,13 +90,14 @@ export const CONSTRAINT_POINT_KEYS: Readonly<Record<ConstraintType, readonly str
     hor: [], ver: [], horp: ['a', 'b'], verp: ['a', 'b'], par: [], perp: [], tan: [], smooth: [], eq: [], on: ['p'], mid: ['p'],
     sym: ['a', 'b'], symp: ['a', 'b', 'p'], bis: [], fix: ['p'], fixent: [], dist: ['a', 'b'], hdist: ['a', 'b'],
     vdist: ['a', 'b'], pldist: ['p'], lldist: [], rad: [], dia: [], ang: [], angx: [], area: [], arclen: [],
+    minr: [], pcdist: ['p'], lcdist: [], ccdist: [],
 };
 
 export const CONSTRAINT_ENTITY_KEYS: Readonly<Record<ConstraintType, readonly string[]>> = {
     hor: ['l'], ver: ['l'], horp: [], verp: [], par: ['l1', 'l2'], perp: ['l1', 'l2'], tan: ['e1', 'e2'],
     smooth: ['e1', 'e2'], eq: ['e1', 'e2'], on: ['e'], mid: ['l'], sym: ['l'], symp: [], bis: ['l', 'l1', 'l2'], fix: [], fixent: ['e'], dist: [], hdist: [],
     vdist: [], pldist: ['l'], lldist: ['l1', 'l2'], rad: ['e'], dia: ['e'], ang: ['l1', 'l2'], angx: ['l'],
-    area: ['e'], arclen: ['e'],
+    area: ['e'], arclen: ['e'], minr: ['e'], pcdist: ['e'], lcdist: ['l', 'e'], ccdist: ['e1', 'e2'],
 };
 
 const field = (c: Readonly<Constraint>, k: string): Id => (c as unknown as Record<string, Id>)[k] ?? 0;
@@ -110,7 +128,7 @@ export interface GeoSource {
 
 // lcc = line, circle or arc; tan = lcc or ellipse (arc); on = tan or spline; joint = line, arc or spline
 // area = circle, ellipse or closed polyline; arc = arc (or polyline arc segment)
-type Kind = 'line' | 'curve' | 'lcc' | 'eq' | 'tan' | 'on' | 'joint' | 'any' | 'area' | 'arc';
+type Kind = 'line' | 'curve' | 'lcc' | 'eq' | 'tan' | 'on' | 'joint' | 'any' | 'area' | 'arc' | 'ell';
 
 const isEll = (e: Readonly<Entity>): boolean => e.type === 'ellipse' || e.type === 'ellipseArc';
 
@@ -135,6 +153,7 @@ function kindOk(e: Readonly<Entity> | undefined, k: Kind): boolean {
         case 'any': return true;
         case 'area': return e.type === 'circle' || e.type === 'ellipse' || (e.type === 'polyline' && e.closed);
         case 'arc': return e.type === 'arc';
+        case 'ell': return isEll(e);
     }
 }
 
@@ -144,13 +163,14 @@ const ENTITY_KINDS: Readonly<Record<ConstraintType, readonly Kind[]>> = {
     tan: ['tan', 'tan'], smooth: ['joint', 'joint'], eq: ['eq', 'eq'], on: ['on'], mid: ['line'], sym: ['line'], symp: [],
     bis: ['line', 'line', 'line'], fix: [],
     fixent: ['any'], dist: [], hdist: [], vdist: [], pldist: ['line'], lldist: ['line', 'line'], rad: ['curve'],
-    dia: ['curve'], ang: ['line', 'line'], angx: ['line'], area: ['area'], arclen: ['arc'],
+    dia: ['curve'], ang: ['line', 'line'], angx: ['line'], area: ['area'], arclen: ['arc'], minr: ['ell'], pcdist: ['curve'],
+    lcdist: ['line', 'curve'], ccdist: ['curve', 'curve'],
 };
 
 // Readable problem with a constraint record against the geometry, or null when valid.
 // Constraints that would have to move or size an axis or the origin.
 const NO_AXES: ReadonlySet<ConstraintType> = new Set<ConstraintType>(['hor', 'ver', 'eq', 'mid', 'smooth', 'fix', 'fixent', 'angx', 'rad',
-    'dia', 'area', 'arclen']);
+    'dia', 'area', 'arclen', 'minr']);
 
 export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string | null {
     const name = CONSTRAINT_LABEL[c.type] + ' ' + c.id;
@@ -189,6 +209,12 @@ export function constraintProblem(d: GeoSource, c: Readonly<Constraint>): string
         const own = entityPointIds(e1);
         if (own.includes(field(c, 'p'))) return name + ': point belongs to entity ' + e1.id;
     }
+    if (c.type === 'pcdist' && e1 && (e1.type === 'circle' || e1.type === 'arc') && entityPointIds(e1).includes(c.p)) {
+        return name + ': point belongs to entity ' + e1.id;
+    }
+    if (c.type === 'ccdist' && (c.at1 === 'mid' || c.at1 === 'center') && (c.at2 === 'mid' || c.at2 === 'center')) {
+        return name + ': one of the two has to be an edge';
+    }
     if (isDim(c)) {
         if (!(Number.isFinite(c.label[0]) && Number.isFinite(c.label[1]))) return name + ': bad label';
     }
@@ -212,6 +238,68 @@ export function curveRadius(d: GeoSource, id: Id): number {
     if (e?.type === 'circle') return e.r;
     if (e?.type === 'arc') return arcGeom(P(d, e.c), P(d, e.s), P(d, e.e)).r;
     throw new Error('Entity ' + id + ' is not a circle or arc');
+}
+
+function minorRadius(d: GeoSource, id: Id): number {
+    const e = d.geo(id);
+    if (e?.type !== 'ellipse' && e?.type !== 'ellipseArc') throw new Error('Entity ' + id + ' is not an ellipse');
+    return dist(P(d, e.c), P(d, e.m)) * e.ratio;
+}
+
+export function curveCenter(d: GeoSource, id: Id): Pt {
+    const e = d.geo(id);
+    if (e?.type !== 'circle' && e?.type !== 'arc') throw new Error('Entity ' + id + ' is not a circle or arc');
+    return P(d, e.c);
+}
+
+// What a dimension to the edge of a circle measures: from a to b along the unit vector u.
+// `signed` is negative when the two are the other way round (a point inside the circle). The
+// solver uses signed = k * D + s1 * r1 + s2 * r2 with the distance D of the centers along u.
+export interface EdgeSpan {
+    a: Pt;
+    b: Pt;
+    u: Pt;
+    signed: number;
+    k: number;
+    s1: number;
+    s2: number;
+}
+
+export function edgeSpan(d: GeoSource, c: Readonly<EdgeDim>): EdgeSpan {
+    const C = curveCenter(d, c.type === 'ccdist' ? c.e2 : c.e), r2 = curveRadius(d, c.type === 'ccdist' ? c.e2 : c.e);
+    let A: Pt, r1 = 0, s1 = 0, s2: number, k = 1, dir: DimDir = 'near', flat: Pt | null = null;
+    const sign = (at: CircleAt): number => (at === 'out' ? 1 : at === 'in' ? -1 : 0);
+    if (c.type === 'ccdist') {
+        A = curveCenter(d, c.e1);
+        r1 = curveRadius(d, c.e1);
+        s1 = sign(c.at1);
+        s2 = sign(c.at2);
+        if (c.at1 === 'mid' || c.at2 === 'mid') k = 0.5;
+        dir = c.dir;
+    } else {
+        s2 = sign(c.at);
+        if (c.type === 'pcdist') {
+            A = P(d, c.p);
+            dir = c.dir;
+        } else {
+            const [a, b] = lineEnds(d, c.l), L = dist(a, b) || 1;
+            A = projectOnLine(C, a, b).p;
+            flat = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+        }
+    }
+    const v = sub(C, A), L = Math.hypot(v.x, v.y);
+    let u: Pt;
+    if (dir === 'hor') u = { x: v.x < 0 ? -1 : 1, y: 0 };
+    else if (dir === 'ver') u = { x: 0, y: v.y < 0 ? -1 : 1 };
+    else if (L >= MIN_LENGTH) u = mul(v, 1 / L);
+    else { // Concentric: towards the label
+        const l = Math.hypot(c.label[0], c.label[1]);
+        u = flat ?? (l >= MIN_LENGTH ? { x: c.label[0] / l, y: c.label[1] / l } : { x: 1, y: 0 });
+    }
+    const D = v.x * u.x + v.y * u.y, m = mul(add(A, C), 0.5);
+    const a = c.type === 'ccdist' && c.at1 === 'mid' ? m : add(A, mul(u, -s1 * r1));
+    const b = c.type === 'ccdist' && c.at2 === 'mid' ? m : add(C, mul(u, s2 * r2));
+    return { a, b, u, signed: k * D + s1 * r1 + s2 * r2, k, s1, s2 };
 }
 
 // Signed CCW angle from direction a to direction b, in (-pi, pi].
@@ -268,6 +356,10 @@ export function measureDim(d: GeoSource, c: Readonly<DimConstraint>): number {
             const [p] = lineEnds(d, c.l2);
             return dist(p, projectOnLine(p, a, b).p);
         }
+        case 'minr': return minorRadius(d, c.e);
+        case 'pcdist':
+        case 'lcdist':
+        case 'ccdist': return Math.abs(edgeSpan(d, c).signed);
         case 'rad': return curveRadius(d, c.e);
         case 'dia': return 2 * curveRadius(d, c.e);
         case 'ang': {
@@ -342,6 +434,17 @@ export function dimAnchor(d: GeoSource, c: Readonly<DimConstraint>): Pt {
             const [a, b] = lineEnds(d, c.l1);
             const [p] = lineEnds(d, c.l2);
             return midOf(p, projectOnLine(p, a, b).p);
+        }
+        case 'pcdist':
+        case 'lcdist':
+        case 'ccdist': {
+            const s = edgeSpan(d, c);
+            return midOf(s.a, s.b);
+        }
+        case 'minr': {
+            const e = d.geo(c.e);
+            if (e?.type !== 'ellipse' && e?.type !== 'ellipseArc') throw new Error('Entity ' + c.e + ' is not an ellipse');
+            return P(d, e.c);
         }
         case 'rad':
         case 'dia': {

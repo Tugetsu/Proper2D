@@ -3,6 +3,7 @@
 // editor (hit testing), so what is clickable is what is drawn. No DOM: text widths use
 // a fixed per-character estimate of the monospace annotation font.
 
+import { layerAncestors } from '../core/layers';
 import { arcGeom, entityShape } from '../core/entities';
 import { curveAt, type Cubic } from '../core/curve';
 import { isAngleDim,
@@ -48,7 +49,7 @@ function fmt(v: number, prec: number): string {
 export function dimText(d: Drawing, c: Readonly<DimConstraint>, values: ParamValues, prec: number): string {
     const unit = isAngleDim(c) ? '\u00b0' : '';
     // Area: "A" and the value in mm^2; arc length: the arc sign (ISO 129).
-    const prefix = c.type === 'rad' ? 'R' : c.type === 'dia' ? '\u00d8' : c.type === 'area' ? 'A ' : c.type === 'arclen' ? '\u2322' : '';
+    const prefix = c.type === 'rad' || c.type === 'minr' ? 'R' : c.type === 'dia' ? '\u00d8' : c.type === 'area' ? 'A ' : c.type === 'arclen' ? '\u2322' : '';
     if (!c.driving) return '(' + prefix + fmt(Math.abs(measureDimShown(d, c)), prec) + unit + ')';
     if (isPlainNumber(c.expr)) return prefix + fmt(Number(c.expr), prec) + unit;
     let v = '?';
@@ -139,12 +140,40 @@ function pointOwners(d: Drawing): Map<Id, Id[]> {
     return owners;
 }
 
+// Does `ok` hold for the objects of a constraint? For a point one of the objects that use it
+// is enough. The axes do not hide anything.
+function onObjects(d: Drawing, owners: ReadonlyMap<Id, Id[]>, c: Readonly<Constraint>, ok: (e: Id) => boolean): boolean {
+    const ents = constraintEntityRefs(c).filter((e) => !isReserved(e));
+    if (ents.length) return ents.every((e) => ok(d.ownerOf(e)));
+    return constraintPointRefs(c).filter((p) => !isReserved(p)).every((p) => (owners.get(p) ?? []).some(ok));
+}
+
+// The eyes of the layers for dimensions and for constraint symbols (Phase 19).
+function layersShow(d: Drawing): (entity: Id, dim: boolean) => boolean {
+    if (![...d.layers.values()].some((l) => l.dims === false || l.cons === false)) return () => true;
+    const flags = new Map([...d.layers.values()].map((l) => {
+        const all = [l, ...layerAncestors(d, l)];
+        return [l.id, { dims: all.every((x) => x.dims !== false), cons: all.every((x) => x.cons !== false) }];
+    }));
+    return (id, dim) => {
+        const f = flags.get(d.entity(id)?.layer ?? 0);
+        return !f || (dim ? f.dims : f.cons);
+    };
+}
+
+// Is the dimension shown by the layers of its objects (PDF export)?
+export function layerShowsDim(d: Drawing): (c: Readonly<DimConstraint>) => boolean {
+    const shows = layersShow(d), owners = pointOwners(d);
+    return (c) => onObjects(d, owners, c, (e) => shows(e, true));
+}
+
 export interface AnnotOptions {
     values: ParamValues;
     precision: number;
     visible: (entity: Id) => boolean;
     glyphs: boolean; // Show geometric constraint glyphs
     hidden?: ReadonlySet<Id>; // Inner constraints of closed groups (not shown)
+    always?: ReadonlySet<Id>; // Selected ones are shown also when their layer does not show them
 }
 
 export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
@@ -158,10 +187,10 @@ export function layoutAnnots(d: Drawing, v: View, o: AnnotOptions): Annot[] {
     };
     if (d.constraintCount === 0) return out;
     const owners = pointOwners(d);
+    const shows = layersShow(d);
     const visibleC = (c: Readonly<Constraint>): boolean => {
-        const ents = constraintEntityRefs(c).filter((e) => !isReserved(e)); // The axes do not hide anything
-        if (ents.length) return ents.every((e) => o.visible(d.ownerOf(e)));
-        return constraintPointRefs(c).filter((p) => !isReserved(p)).every((p) => (owners.get(p) ?? []).some((e) => o.visible(e)));
+        const dim = isDim(c), all = o.always?.has(c.id) === true;
+        return onObjects(d, owners, c, (e) => o.visible(e) && (all || shows(e, dim)));
     };
     for (const c of d.constraints()) {
         if (o.hidden?.has(c.id) || !visibleC(c)) continue;

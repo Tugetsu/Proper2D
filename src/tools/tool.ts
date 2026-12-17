@@ -16,6 +16,8 @@ export interface ToolHost {
     exitTool(): void;
     // Values typed in the value boxes for the point being given (tools/typed.ts).
     typed?(): Typed | null;
+    // Distance of a dimension label from what it measures at this zoom, mm.
+    labelOff?(): number;
     isSelectable?(id: Id): boolean;
     readonly selection: ReadonlySet<Id>;
     setSelection(ids: Iterable<Id>): void;

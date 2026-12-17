@@ -5,12 +5,14 @@ import { curveAt, ellParamOfPoint, type Ell } from '../core/curve';
 import type { Tx } from '../core/drawing';
 import { addEllipse } from '../core/ellipse';
 import { angleTo, dist, polar, projectOnLine, type PathPart, type Shape } from '../core/geom';
+import { isPlainNumber } from '../core/expr';
 import { interpolate, toCubics } from '../core/nurbs';
 import {
     addSpline, appendFitPoint, controlNurbs, insertFitPoint, removeFitPoint, setSplineCurve, simplifySpline, validFit,
 } from '../core/spline';
 import type { Id, Pt, SplineEnt } from '../core/types';
 import { commit } from './draw';
+import { commitTyped, dim, sized, typedDirection, type Typed } from './typed';
 import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
@@ -27,6 +29,23 @@ const ellOf = (c: Pt, a: number, b: number, rot: number, t0 = 0, sweep = TAU): E
 
 // ---- ellipses ----
 
+// What was typed for an ellipse as dimensions: the radii along `rot` and across, and the
+// rotation. The entity's own axis is the longer one.
+function typedEllipse(tx: Tx, t: Typed, id: Id, swapped: boolean): void {
+    const e = tx.drawing.entity(id);
+    const c = e?.type === 'ellipse' || e?.type === 'ellipseArc' ? tx.drawing.point(e.c) : undefined;
+    const m = e?.type === 'ellipse' || e?.type === 'ellipseArc' ? tx.drawing.point(e.m) : undefined;
+    if ((e?.type !== 'ellipse' && e?.type !== 'ellipseArc') || !c || !m) return;
+    const a = dist(c, m), u = { x: (m.x - c.x) / a, y: (m.y - c.y) / a };
+    const along = t.text.get(swapped ? 'radius2' : 'length'), across = t.text.get(swapped ? 'length' : 'radius2');
+    if (along !== undefined) dim(tx, { type: 'dist', a: e.c, b: e.m }, along, [u.y * t.off, -u.x * t.off]);
+    if (across !== undefined) dim(tx, { type: 'minr', e: id }, across, [-u.y * (a * e.ratio + t.off), u.x * (a * e.ratio + t.off)]);
+    const ang = t.text.get('angle');
+    if (ang === undefined) return;
+    const turned = isPlainNumber(ang) ? String(Number(ang) + 90) : '(' + ang + ')+90';
+    typedDirection(tx, t, e.c, e.m, swapped ? turned : ang);
+}
+
 // EP / EA: center, end of the first axis, then a point on the other axis or the ratio;
 // EA adds start and end angles (parametric, CCW).
 export class EllipseCPRTool extends Tool {
@@ -36,6 +55,8 @@ export class EllipseCPRTool extends Tool {
     private m: Pt | null = null;
     private b = 0; // Other radius (0: not given yet)
     private t0: number | null = null;
+    private texts = new Map<string, string>(); // Typed radii and rotation
+    private off = 0;
     constructor(host: ToolHost, private readonly arc: boolean) {
         super(host);
         this.id = arc ? 'ea' : 'ep';
@@ -64,16 +85,29 @@ export class EllipseCPRTool extends Tool {
             return;
         }
         if (!this.m) {
-            if (dist(this.c, p) > 0) this.m = p;
+            if (dist(this.c, p) > 0) {
+                this.m = p;
+                this.keep();
+            }
             return;
         }
         if (this.b === 0) {
             const b = this.otherRadius(p);
-            if (b > 0) this.setB(b);
+            if (b > 0) {
+                this.keep();
+                this.setB(b);
+            }
             return;
         }
         const g = this.full();
         if (g) this.angle(ellParamOfPoint(g, p));
+    }
+    // The values typed at this step (the angles of an arc's ends have no dimension).
+    private keep(): void {
+        const t = this.host.typed?.();
+        if (!t) return;
+        this.off = t.off;
+        for (const [k, v] of t.text) this.texts.set(k, v);
     }
     private setB(b: number): void {
         this.b = b;
@@ -87,13 +121,18 @@ export class EllipseCPRTool extends Tool {
         const c = this.c;
         if (!c) return;
         const spec = { c, a: this.a(), b: this.b, rot: this.rot(), ...(t0 !== null && t1 !== null ? { t0, t1 } : {}) };
-        if (commit(this.host, this.arc ? 'Ellipse arc' : 'Ellipse', (tx) => { addEllipse(tx, spec); })) this.reset();
+        const typed = this.texts.size ? { text: new Map(this.texts), rel: false, off: this.off } : null;
+        if (commitTyped(this.host, this.arc ? 'Ellipse arc' : 'Ellipse', (tx, t) => {
+            const id = addEllipse(tx, spec);
+            if (t) typedEllipse(tx, t, id, spec.b > spec.a);
+        }, typed)) this.reset();
     }
     private reset(): void {
         this.c = null;
         this.m = null;
         this.b = 0;
         this.t0 = null;
+        this.texts.clear();
     }
     override inputs(cursor: Pt): InputField[] {
         if (!this.c) return [];
@@ -126,8 +165,13 @@ export class EllipseCPRTool extends Tool {
     }
     override escape(): boolean {
         if (this.t0 !== null) this.t0 = null;
-        else if (this.b !== 0) this.b = 0;
-        else if (this.m) this.m = null;
+        else if (this.b !== 0) {
+            this.b = 0;
+            this.texts.delete('radius2');
+        } else if (this.m) {
+            this.m = null;
+            this.texts.clear();
+        }
         else if (this.c) this.c = null;
         else return false;
         return true;
@@ -188,7 +232,11 @@ export class EllipseSizeTool extends Tool {
             this.host.message('Invalid size', 'error');
             return;
         }
-        if (commit(this.host, 'Ellipse', (tx) => { addEllipse(tx, { c: p, ...s }); })) this.host.setRelZero(p);
+        const half = (x: string): string => (!this.byDiameter ? x : isPlainNumber(x) ? String(Number(x) / 2) : '(' + x + ')/2');
+        if (commitTyped(this.host, 'Ellipse', (tx, t) => {
+            const id = addEllipse(tx, { c: p, ...s });
+            if (t) typedEllipse(tx, t, id, s.b > s.a);
+        }, sized(this.host, { length: half(this.sx), radius2: half(this.sy), angle: this.ang }))) this.host.setRelZero(p);
     }
     override options(): ToolOption[] {
         const n = this.byDiameter ? ['dx', 'Diameter X', 'dy', 'Diameter Y'] : ['rx', 'Radius X', 'ry', 'Radius Y'];

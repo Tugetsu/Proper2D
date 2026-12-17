@@ -161,7 +161,7 @@ test('library panel: browser library, thumbnails, search, parameters, double-cli
         await lib.exportPart(ed.drawing.parts()[0]?.id ?? 0, store, 'Holes/Hole plate.p2d');
         await lib.refresh();
     });
-    await page.getByTestId('tab-library').click();
+    await page.evaluate(() => { window.__proper2d?.editor.runCommand('bl'); });
     const panel = page.getByTestId('library-panel');
     await expect(panel).toBeVisible();
     await panel.getByRole('treeitem', { name: 'Browser library' }).click();

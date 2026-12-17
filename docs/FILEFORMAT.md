@@ -1,6 +1,6 @@
 # .p2d file format
 
-Version 7 (Phase 16: constraints on the axes and the origin, bisector, next number). Every format change
+Version 8 (Phase 19: dimensions to circle edges, eyes of a layer). Every format change
 bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
 `src/io/p2d/p2d-v7.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
 `tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts`, `tests/unit/area12.test.ts`,
@@ -34,7 +34,7 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `7` |
+| `version` | integer | Format version, currently `8` |
 | `units` | `"mm"` | Unit of all stored lengths; always mm (the display unit is `settings.unit`) |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
 | `settings` | object | See below |
@@ -80,6 +80,8 @@ Key order: `id, name, parent, color, linetype, lineweight, visible, frozen, lock
 export, construction`, and `snap` when it is off.
 
 - `snap`: `false` when nothing snaps to the objects of the layer (version 7); missing means on.
+- `dims`, `cons` (version 8): `false` when the dimensions / the constraint symbols of the
+  layer's objects are not shown; missing means shown.
 - `parent`: `null` for a top-level layer, else the id of its parent layer (Phase 12). No
   cycles. A sublayer is hidden, frozen, locked, not exported or construction when its
   parent is (inherited, not stored); color, linetype and lineweight are its own.
@@ -162,6 +164,10 @@ Key order: `id, type`, the point references, the entity references, then for `an
 | `area` | `e` | Dimension: enclosed area (mm^2) of a circle, ellipse or closed polyline (version 4) |
 | `arclen` | `e` | Dimension: length of an arc or polyline arc segment (version 4) |
 | `angx` | `l` | Dimension: CCW angle of a line from the X axis in degrees (version 6) |
+| `minr` | `e` | Dimension: minor radius of an ellipse (version 8) |
+| `pcdist` | `p`, `e`, `at`, `dir` | Dimension: point to the edge of a circle or arc (version 8) |
+| `lcdist` | `l`, `e`, `at` | Dimension: line to the edge of a circle or arc (version 8) |
+| `ccdist` | `e1`, `e2`, `at1`, `at2`, `dir` | Dimension: between two circles or arcs (version 8) |
 | `ang` | `l1`, `l2`, `sgn` | Dimension: angle from `l1` to `l2` in degrees, CCW for `sgn` 1, CW for -1 |
 
 Constraints (and only they) can also refer to the axes and the origin of the drawing, which
@@ -170,6 +176,10 @@ the Y axis.
 
 Dimension keys:
 
+- `at`, `at1`, `at2` (version 8): the part of the circle: `in` (nearest edge) or `out`
+  (farthest edge); for `ccdist` also `center`, and `mid` for the middle between the two centers.
+  At least one of `at1` and `at2` is an edge (two centers are a `dist`).
+- `dir` (version 8): `near` (shortest), `hor` or `ver`.
 - `expr`: value expression (mm, degrees for `ang` and `angx`), not empty; may use parameters
   (`w / 2`). The formula is kept; the drawing shows its value.
 - `driving`: `true` drives the geometry, `false` is a reference dimension (measures
@@ -333,3 +343,5 @@ picked position.
 - Version 7 (2026-12-16, Phase 16): constraints on the axes and the origin, `bis`, `eq` of
   ellipses, `nextId`, layer `snap`, `settings.axes`. Migration 6 -> 7 keeps the drawing as it
   is (none of these could occur in version 6).
+- Version 8 (2026-12-17, Phase 19): `minr`, `pcdist`, `lcdist` and `ccdist` dimensions, layer
+  `dims` and `cons`. Migration 7 -> 8 keeps the drawing as it is.

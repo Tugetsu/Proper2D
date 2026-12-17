@@ -903,6 +903,45 @@ Append-only. Format: date - question - decision - reason.
 - Round line ends and corners are drawn only for lines wider than 2 px on the screen: on thin
   lines they do not show, and they took about a quarter of the frame rate with many part copies.
 
+### Phase 19 (planned)
+
+- 2026-12-17 - The eyes for dimensions and constraints are per layer - owner.
+- 2026-12-17 - Menus show the tools' symbols; no picture at the cursor for now - owner.
+- 2026-12-17 - In the dimension between two circles "middle" is the middle between their
+  centers (Alibre's picture) - owner.
+- 2026-12-17 - Typed values become dimensions for all objects by default, the corner radius
+  too - owner.
+- 2026-12-17 - Enter in a value box does what a left click does: it places the object. A right
+  click ends the tool, as now - owner.
+
+### Phase 19 (built; Claude's choices while building)
+
+- 2026-12-17 - Smart dimension: beyond the highest and the side at once, the way the cursor is
+  further out wins. Level and plumb lines always give their length. Enter still puts the
+  dimension at its usual place, so nobody has to unlearn it.
+- 2026-12-17 - A dimension to the edge of a circle keeps the radius where it can: the circle
+  moves, it does not grow.
+- 2026-12-17 - Around one center (a ring) the dimension goes to the side of its label.
+- 2026-12-17 - On a rectangle with round corners the typed width and height go from side to side
+  (the straight part of a side is shorter).
+- 2026-12-17 - Changing the radius, length or angle in the property editor changes the dimension
+  that holds it, if there is one; otherwise typed values could not be changed there any more.
+- 2026-12-17 - Auto-constraints leave out new construction lines between points of other new
+  objects (the center line of a slot): they would be redundant.
+- 2026-12-17 - Eyes of a layer: a dimension between two layers is shown when both show theirs; a
+  sublayer follows its parents; a selected one is always shown, so that it can be edited. PDF
+  export leaves hidden ones out. File format version 8 (`dims`, `cons` of a layer, and the
+  dimensions to circle edges).
+- 2026-12-17 - Pattern keeps the letter C (M C G, M C C): letters do not change, and P is
+  Polyline. The arrays moved from the Arrange menu to the Modify menu, so that both places agree.
+- 2026-12-17 - The menu bar has the symbols too. 83 were drawn new (GPL, as the others). The
+  choices of a running tool (T) have no symbols.
+- 2026-12-17 - Right pane: near the upper or lower edge of a panel a dropped one gets its own
+  place, elsewhere it becomes a tab. The + dialog lists all panels with check marks. The library
+  is hidden at first; P L P or + shows it. A panel command shows a panel that is behind a tab,
+  and hides it only when it can be seen.
+- 2026-12-17 - Constraints are deleted with the bin as well, as parameters are.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

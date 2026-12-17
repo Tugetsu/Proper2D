@@ -7,7 +7,7 @@ import { addSlot, slotError, slotParts, slotRadius, slotSide, type Slot, type Sl
 import { ANGLE_EQ, AUTO_HV_ANGLE } from '../core/tolerance';
 import type { Pt } from '../core/types';
 import { lineInputs, linePoint, normAngle, Tool, type InputField, type Locked, type ToolHost } from './tool';
-import { commitTyped, dim, typedLine, type Typed } from './typed';
+import { commitTyped, constructionLine, dim, typedLine, type Typed } from './typed';
 
 const TAU = 2 * Math.PI;
 
@@ -127,13 +127,9 @@ export class SlotTool extends Tool {
         if (radius !== undefined) dim(tx, { type: 'dist', a: s.c, b: first }, radius, [0, t.off]);
         if (sweep === undefined) return;
         // The angle needs two lines: construction lines from the center to the ends.
-        const c = s.c, [l1, l2] = [s.a, s.b].map((p) => tx.addEntity({ type: 'polyline', v: [c, p], segs: [{ k: 'line' }], closed: false, construction: true }));
-        const seg = (id: number | undefined): number => {
-            const e = tx.drawing.entity(id ?? 0);
-            return e?.type === 'polyline' ? e.segs[0]?.id ?? 0 : 0;
-        };
+        const l1 = constructionLine(tx, s.c, s.a), l2 = constructionLine(tx, s.c, s.b);
         const m = path.a0 + path.sweep / 2;
-        dim(tx, { type: 'ang', l1: seg(l1), l2: seg(l2), sgn: 1 }, sweep, [Math.cos(m) * path.r / 2, Math.sin(m) * path.r / 2]);
+        dim(tx, { type: 'ang', l1, l2, sgn: 1 }, sweep, [Math.cos(m) * path.r / 2, Math.sin(m) * path.r / 2]);
     }
 
     override escape(): boolean {

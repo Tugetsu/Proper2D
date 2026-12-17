@@ -6,7 +6,7 @@ import type { TransactOptions } from '../core/drawing';
 import type { Id, Pt } from '../core/types';
 import { lineAngle } from '../core/entities';
 import { addArc, addCircle, addLine, addPointEntity } from './create';
-import { commitTyped, typedCircle, typedLine, type Typed } from './typed';
+import { commitTyped, sized, typedCircle, typedDirection, typedLine, type Typed } from './typed';
 import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
@@ -134,7 +134,10 @@ export class LineAngleTool extends Tool {
             this.host.message('Invalid angle or length', 'error');
             return;
         }
-        if (commit(this.host, this.label, (tx) => { addLine(tx, e[0], e[1]); })) this.host.setRelZero(e[1]);
+        if (commitTyped(this.host, this.label, (tx, t) => {
+            const id = addLine(tx, e[0], e[1]);
+            if (t) typedLine(tx, t, id, null);
+        }, sized(this.host, { length: this.lengthExpr, angle: this.angleExpr }))) this.host.setRelZero(e[1]);
     }
     override value(v: number): boolean {
         this.lengthExpr = String(v);
@@ -265,7 +268,10 @@ export class CircleSizeTool extends Tool {
             this.host.message('Invalid size', 'error');
             return;
         }
-        if (commit(this.host, 'Circle', (tx) => { addCircle(tx, p, r); })) this.host.setRelZero(p);
+        if (commitTyped(this.host, 'Circle', (tx, t) => {
+            const id = addCircle(tx, p, r);
+            if (t) typedCircle(tx, t, id, r);
+        }, sized(this.host, { [this.byDiameter ? 'diameter' : 'radius']: this.expr }))) this.host.setRelZero(p);
     }
     override value(v: number): boolean {
         this.expr = String(v);
@@ -399,17 +405,22 @@ export class ArcCPATool extends Tool {
         const c = this.c;
         if (!c) return;
         const [s, e] = this.dir === 'ccw' ? [this.a0, a1] : [a1, this.a0];
-        const r = this.r;
+        const r = this.r, ccw = this.dir === 'ccw', now = this.host.typed?.() ?? null, before = this.typedR ?? now;
+        const all = before ? { ...before, text: new Map([...(this.typedR?.text ?? []), ...(now?.text ?? [])]) } : null;
         if (commitTyped(this.host, 'Arc', (tx, t) => {
-            const id = addArc(tx, c, r, s, e);
-            if (t) typedCircle(tx, t, id, r);
-        }, this.typedR)) {
+            const id = addArc(tx, c, r, s, e), g = tx.drawing.entity(id);
+            if (!t || g?.type !== 'arc') return;
+            typedCircle(tx, t, id, r);
+            const start = t.text.get('start'), end = t.text.get('end');
+            if (start !== undefined) typedDirection(tx, t, g.c, ccw ? g.s : g.e, start);
+            if (end !== undefined) typedDirection(tx, t, g.c, ccw ? g.e : g.s, end);
+        }, all)) {
             this.c = null;
             this.r = 0;
             this.typedR = null;
         }
     }
-    private typedR: Typed | null = null; // Radius typed at the step before
+    private typedR: Typed | null = null; // Radius and start angle typed at the step before
     override value(v: number): boolean {
         if (!this.c) return false;
         if (this.r === 0) {

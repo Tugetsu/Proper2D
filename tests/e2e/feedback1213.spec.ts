@@ -88,6 +88,7 @@ test('C D S on the canvas: smart dimension; Measure only in the value box shows 
     await expect(page.getByTestId('key-panel')).toContainText('Smart');
     await page.keyboard.press('s');
     await click(page, 20, 20); // The circle: diameter
+    await click(page, 45, 35); // Its place (Phase 19)
     await expect(page.getByTestId('dim-editor')).toBeVisible();
     await page.screenshot({ path: SHOTS + 'feedback-measure-only-box.png' });
     // Ticking applies at once, no Enter (owner feedback 2026-12-13, Phase 11).

@@ -17,7 +17,8 @@ import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
 import { MIN_LENGTH } from '../core/tolerance';
 import type { Entity, EntityType, Id, ImageEnt, PartRefEnt, PolylineEnt } from '../core/types';
 import { frameVectors, imageFrame } from '../core/image';
-import { evalExpr } from '../core/expr';
+import { isActive, isDim } from '../core/constraints';
+import { evalExpr, isPlainNumber } from '../core/expr';
 import { evalParams } from '../core/params';
 import { instanceAngle, instanceEval, overrideValues } from '../core/parts';
 import { partLength } from '../core/geom';
@@ -370,6 +371,29 @@ export function applyProperty(d: Drawing, ids: ReadonlySet<Id>, key: string, raw
     }, pin.length ? { pin } : {});
 }
 
+// A size that a driving dimension holds is changed in the dimension (Phase 19: objects drawn
+// with typed sizes have them). Returns false when the field has none.
+function editDimension(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, src: string, evalNum: (s: string) => number): boolean {
+    const times = (k: number): string => (k === 1 ? src : isPlainNumber(src) ? String(Number(src) * k) : '(' + src + ')*' + k);
+    for (const c of d.constraints()) {
+        if (!isDim(c) || !c.driving || !isActive(c)) continue;
+        let expr: string | null = null;
+        if ((c.type === 'rad' || c.type === 'dia') && c.e === e.id) {
+            if (key === 'radius') expr = times(c.type === 'rad' ? 1 : 2);
+            else if (key === 'diameter') expr = times(c.type === 'dia' ? 1 : 0.5);
+        } else if (c.type === 'dist' && e.type === 'line' && key === 'length' && [c.a, c.b].includes(e.p1) && [c.a, c.b].includes(e.p2)) expr = src;
+        else if (c.type === 'angx' && c.l === e.id && key === 'angle') expr = src;
+        else if (c.type === 'minr' && c.e === e.id && key === 'rb') expr = src;
+        else if (c.type === 'dist' && (e.type === 'ellipse' || e.type === 'ellipseArc') && key === 'ra'
+            && [c.a, c.b].includes(e.c) && [c.a, c.b].includes(e.m)) expr = src;
+        if (expr === null) continue;
+        if (!Number.isFinite(evalNum(src))) throw new Error('Not a number');
+        tx.updateConstraint(c.id, { expr });
+        return true;
+    }
+    return false;
+}
+
 function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: string | boolean,
     evalNum: (s: string) => number): void {
     const str = typeof raw === 'string' ? raw : String(raw);
@@ -440,6 +464,7 @@ function applyOne(tx: Tx, d: Drawing, e: Readonly<Entity>, key: string, raw: str
             default: break;
         }
     }
+    if (editDimension(tx, d, e, key, str, evalNum)) return;
     const v = evalNum(str);
     const mv = (pid: number, x: number, y: number): void => { tx.movePoint(pid, x, y); };
     switch (e.type) {

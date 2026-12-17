@@ -100,13 +100,13 @@ export function PropertyEditor({ ed }: { ed: Editor }) {
 // A layer row (owner 2026-12-15, Phase 16): the mark of the current layer, color, name, shown
 // and locked. A click makes the layer current, a double-click opens its dialog.
 function LayerRow({ ed, l, depth, current }: { ed: Editor; l: Readonly<Layer>; depth: number; current: boolean }) {
-    const flag = (key: 'visible' | 'locked', label: string, icon: string) => (
-        <button type="button" class={'lflag' + (l[key] ? ' on' : '')} data-flag={key} role="switch" aria-checked={l[key]}
+    const flag = (key: 'visible' | 'locked' | 'dims' | 'cons', label: string, icon: string, on = l[key] !== false) => (
+        <button type="button" class={'lflag' + (on ? ' on' : '')} data-flag={key} role="switch" aria-checked={on}
             aria-label={label + ' ' + l.name} title={label}
             onDblClick={(e) => { e.stopPropagation(); }}
             onClick={(e) => {
                 e.stopPropagation();
-                ed.updateLayer(l.id, { [key]: !l[key] });
+                ed.updateLayer(l.id, { [key]: !on });
                 ed.changed();
             }}><Icon name={icon} /></button>
     );
@@ -122,6 +122,8 @@ function LayerRow({ ed, l, depth, current }: { ed: Editor; l: Readonly<Layer>; d
             <span class="lcolor" style={{ background: l.color }} />
             <span class="lname" data-layer-name={l.name} style={{ paddingLeft: String(depth * 12) + 'px' }}>{l.name}</span>
             {flag('visible', l.visible ? 'Shown' : 'Hidden', l.visible ? 'eye' : 'eye-off')}
+            {flag('dims', l.dims === false ? 'Dimensions hidden' : 'Dimensions shown', l.dims === false ? 'eye-off' : 'eye')}
+            {flag('cons', l.cons === false ? 'Constraints hidden' : 'Constraints shown', l.cons === false ? 'eye-off' : 'eye')}
             {flag('locked', l.locked ? 'Locked' : 'Not locked', l.locked ? 'padlock' : 'padlock-open')}
         </div>
     );

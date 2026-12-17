@@ -133,11 +133,15 @@ export function classify(m: Readonly<Affine>): TransformKind {
 
 // Constraints kept by any similarity transform (values of distance dimensions scale).
 const SIMILAR_OK: ReadonlySet<string> = new Set(['par', 'perp', 'tan', 'eq', 'on', 'mid', 'sym', 'symp', 'bis', 'fix',
-    'fixent', 'ang', 'angx', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen']);
+    'fixent', 'ang', 'angx', 'dist', 'pldist', 'lldist', 'rad', 'dia', 'area', 'arclen', 'minr', 'pcdist', 'lcdist', 'ccdist']);
 // Constraints kept by any affine transform (an area scales by the determinant).
 const AFFINE_OK: ReadonlySet<string> = new Set(['angx', 'par', 'mid', 'symp', 'fix', 'fixent', 'area']);
 const ORIENT: ReadonlySet<string> = new Set(['hor', 'ver', 'horp', 'verp', 'hdist', 'vdist']);
-const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia', 'arclen']);
+const LENGTH_DIMS: ReadonlySet<string> = new Set(['dist', 'pldist', 'lldist', 'rad', 'dia', 'arclen', 'minr', 'pcdist', 'lcdist',
+    'ccdist']);
+// Constraints along an axis: they cannot follow every turn.
+const oriented = (c: Readonly<Constraint>): boolean => ORIENT.has(c.type)
+    || ((c.type === 'pcdist' || c.type === 'ccdist') && c.dir !== 'near');
 
 export interface TransformPlan {
     entities: Id[];
@@ -258,13 +262,13 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             }
             continue;
         }
-        if (ig !== null && moved.has(ig) && ORIENT.has(c.type)) {
+        if (ig !== null && moved.has(ig) && oriented(c)) {
             // In the group's frame: only sizes change, and a mirror turns the local y axis.
             if (c.type === 'vdist' && kind.mirrored) scaleDim(c, kind.k, { ...withoutId(c), a: c.b, b: c.a });
-            else if (c.type === 'hdist' || c.type === 'vdist') scaleDim(c, kind.k);
+            else if (isDim(c)) scaleDim(c, kind.k);
             continue;
         }
-        if (ORIENT.has(c.type)) {
+        if (oriented(c) && (kind.similarity || ORIENT.has(c.type))) {
             const ax = kind.axes;
             if (!ax) {
                 if (!ref) plan.dropOrient.push(c.id);
@@ -272,7 +276,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
             }
             const conv = convertOrient(c, ax);
             if (conv === null) continue; // Unchanged
-            const f = c.type === 'hdist' ? ax.x.k : c.type === 'vdist' ? ax.y.k : 1;
+            const f = c.type === 'hdist' ? ax.x.k : c.type === 'vdist' ? ax.y.k : isDim(c) ? kind.k : 1;
             scaleDim(c, f, conv);
             continue;
         }
@@ -314,6 +318,10 @@ const isDimNew = (c: NewConstraint): c is NewConstraint & { expr: string } => 'e
 
 // H/V-type constraint under an axis-aligned map; null when it stays as it is.
 function convertOrient(c: Readonly<Constraint>, ax: { x: AxisMap; y: AxisMap }): NewConstraint | null {
+    if (c.type === 'pcdist' || c.type === 'ccdist') { // Never negative: only the axis can change
+        const to = (c.dir === 'hor' ? ax.x : ax.y).to;
+        return { ...withoutId(c), dir: to === 'x' ? 'hor' : 'ver' } as NewConstraint;
+    }
     const base = withoutId(c) as unknown as Record<string, unknown>;
     const along = (t: string): AxisMap => (t === 'hor' || t === 'horp' || t === 'hdist' ? ax.x : ax.y);
     const mp = along(c.type);
@@ -336,7 +344,7 @@ function convertOrient(c: Readonly<Constraint>, ax: { x: AxisMap; y: AxisMap }):
 // horizontal / vertical meant the group's own axes; in world terms they are converted
 // (a quarter turn swaps them) or, at other angles, cannot be kept (null: disable).
 export function orientToWorld(c: Readonly<Constraint>, rot: number): NewConstraint | 'keep' | null {
-    if (!ORIENT.has(c.type)) return 'keep';
+    if (!oriented(c)) return 'keep';
     let kind: TransformKind;
     try {
         kind = classify(rotate(rot));

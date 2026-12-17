@@ -445,7 +445,8 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
         ed.editNodes();
         click(30, 25);
         click(10, 0, { ...NO, shift: true });
-        cmd('d'); // Smart dimension
+        cmd('d'); // Smart dimension: takes them, then asks for the place (Phase 19)
+        ed.enter();
         const c = ed.drawing.constraints().at(-1);
         expect(c?.type).toBe('pldist');
         expect(c?.type === 'pldist' ? [c.p, c.l] : []).toEqual([line(l3 ?? 0).e.p2, l1]);
@@ -460,13 +461,13 @@ describe('selected nodes and the generic distance (owner decisions 2026-12-12)',
             tx.addEntity({ type: 'arc', c: tx.addPoint(200, 0), s: tx.addPoint(230, 0), e: tx.addPoint(200, 30) });
         });
         ed.escape();
-        // Each dimension opens its value editor and ends the tool (Escape closes the editor).
+        // Enter puts each at its usual place and opens its value editor (Escape closes it).
         const da = (...pts: [number, number][]): void => {
             cmd('d');
             for (const [x, y] of pts) click(x, y);
+            ed.enter();
         };
-        da([20, 0]);
-        ed.enter(); // Line length
+        da([20, 0]); // Line length
         ed.escape();
         da([0, 0], [0, 10]); // Two points: the starts of l1 and l2
         ed.escape();
@@ -522,7 +523,7 @@ describe('key tree on the canvas (owner 2026-12-14, Phase 14; replaces the key h
         ed.typeOnCanvas('g');
         const geo = ed.keyPanel();
         expect(geo?.title).toBe('Constrain and dimension > Geometric');
-        expect(geo?.entries.find((e) => e.key === 'H')).toEqual({ key: 'H', label: 'Horizontal', group: false });
+        expect(geo?.entries.find((e) => e.key === 'H')).toEqual({ key: 'H', label: 'Horizontal', group: false, cmd: 'kh' });
         ed.typeOnCanvas('o');
         expect(ed.keyPanel()).toBeNull();
         expect(ed.tool?.id).toBe('ko');

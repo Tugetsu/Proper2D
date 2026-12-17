@@ -5,7 +5,7 @@
 
 import { connectedIds } from '../core/connect';
 import { entityShape, P } from '../core/entities';
-import { angleTo, dist, normAngle, projectOnLine, type Shape } from '../core/geom';
+import { angleTo, dist, mid, normAngle, projectOnLine, type Shape } from '../core/geom';
 import { shapeDistance } from '../core/measure';
 import { entityName, lower, pointName } from '../core/names';
 import { outlineArea, totalLength } from '../core/outline';
@@ -26,6 +26,7 @@ const FLOW: PickFlow = {
 interface Result {
     lines: string[];
     mark: Shape | null; // Between the nearest points
+    tag?: string; // The distance, at the mark
 }
 
 export class MeasureTool extends PickTool {
@@ -89,7 +90,7 @@ export class MeasureTool extends PickTool {
             const a = normAngle(angleTo(r.a, r.b));
             if (k1.kind === 'point' && k2.kind === 'point') lines.push('Angle: ' + ed.formatAngle(a < 0 ? a + 2 * Math.PI : a));
         } else lines.push('They touch or cross');
-        return { lines, mark: { k: 'seg', a: r.a, b: r.b } };
+        return { lines, mark: { k: 'seg', a: r.a, b: r.b }, tag: ed.formatLength(r.d) };
     }
 
     // A click: the first object is measured at once, the second with the first. A click on
@@ -122,6 +123,11 @@ export class MeasureTool extends PickTool {
     override dashed(): Shape[] {
         const m = this.shown()?.mark;
         return m ? [m] : [];
+    }
+    // The distance at the middle of the dashed line (owner 2026-12-17, Phase 19).
+    override tags(): { p: Pt; text: string }[] {
+        const s = this.shown();
+        return s?.mark?.k === 'seg' && s.tag !== undefined ? [{ p: mid(s.mark.a, s.mark.b), text: s.tag }] : [];
     }
     override escape(): boolean {
         const had = super.escape() || this.last !== null;

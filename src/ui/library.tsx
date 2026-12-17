@@ -1,4 +1,4 @@
-// Library panel (left dock tab, SPEC 11.3): the drawing's parts and the libraries with
+// Library panel (right dock, SPEC 11.3): the drawing's parts and the libraries with
 // their category tree, search by name / tag, generated thumbnails, a preview with the
 // exposed parameters to set before inserting; double-click or drag onto the drawing
 // inserts. Drawing parts can be edited from here.

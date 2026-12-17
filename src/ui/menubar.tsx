@@ -6,6 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { comboFor, DEFAULT_KEYS } from '../app/keymap';
 import type { FileRef } from '../app/platform';
+import { commandIcon, RowIcon } from './icons';
 import { MENUS, type MenuItem } from './menus';
 
 function enabled(ed: Editor, it: MenuItem): boolean {
@@ -47,7 +48,7 @@ export function MenuBar({ ed, onCommand, recent = [], onRecent }: { ed: Editor; 
                                         setOpen(null);
                                         if (it.cmd) onCommand(it.cmd);
                                     }}>
-                                    <span>{it.label}</span>
+                                    <span class="menu-label"><RowIcon name={it.cmd ? commandIcon(it.cmd) : null} />{it.label}</span>
                                     <span class="menu-key">{menuKey(ed, it)}</span>
                                 </button>
                             ))}

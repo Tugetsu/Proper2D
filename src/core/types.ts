@@ -212,6 +212,8 @@ export interface Layer {
     export: boolean;
     construction: boolean;
     snap?: boolean; // false: shown, but not snapped to (Phase 16); absent = true
+    dims?: boolean; // false: dimensions of its objects are not shown (Phase 19); absent = true
+    cons?: boolean; // false: constraint symbols of its objects are not shown; absent = true
 }
 
 // Group (SPEC 10): members are entity ids or group ids (nested groups). Each entity

@@ -12,7 +12,7 @@ import type { Drawing } from '../../core/drawing';
 import type { ParamValues } from '../../core/expr';
 import type { Shape } from '../../core/geom';
 import type { Pt } from '../../core/types';
-import { dimText, dimLabelPos } from '../../render/annot';
+import { dimText, dimLabelPos, layerShowsDim } from '../../render/annot';
 import { drawDimGeometry, type DimPen } from '../../render/annotDraw';
 import type { ExportGeom } from '../exportGeom';
 
@@ -196,9 +196,9 @@ export function writePdf(g: ExportGeom, o: PdfOptions = {}): PdfResult {
         const view = { toScreen: (p: Pt): Pt => ({ x: (ox + s * p.x) * PT, y: H - (oy + s * p.y) * PT }) };
         const pen = new PdfPen(ops, H);
         ops.push('0 0 0 RG 0 0 0 rg 0.5 w');
-        const labels: string[] = [];
+        const labels: string[] = [], shown = layerShowsDim(d);
         for (const c of d.constraints()) {
-            if (!isDim(c) || c.disabled) continue;
+            if (!isDim(c) || c.disabled || !shown(c)) continue;
             const dc = c;
             try {
                 drawDimGeometry(pen, d, view, dc);

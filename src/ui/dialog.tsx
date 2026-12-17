@@ -2,6 +2,7 @@
 // and resolves with the pressed button id and the field value.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { DimPicture } from './dimpicture';
 import { FontSelect } from './fontselect';
 
 export interface DialogSpec {
@@ -18,6 +19,8 @@ export interface DialogSpec {
     // Called with the field values when the dialog opens and after every change (live
     // preview); the text it returns (if any) is shown under the fields.
     onChange?: (values: Record<string, string>) => string | undefined;
+    // One of several ways, as a list with a picture of the chosen one; returned in `values`.
+    choices?: { key: string; value: string; options: readonly { id: string; label: string }[]; picture: 'circles' | 'point' | 'line' };
     side?: boolean; // At the right edge with a clear backdrop, so the canvas stays visible
 }
 
@@ -65,7 +68,7 @@ export function answerDialog(button: string, value?: string, values?: Record<str
 }
 
 function initialValues(s: DialogSpec): Record<string, string> {
-    return Object.fromEntries((s.fields ?? []).map((f) => [f.key, f.value]));
+    return { ...(s.choices ? { [s.choices.key]: s.choices.value } : {}), ...Object.fromEntries((s.fields ?? []).map((f) => [f.key, f.value])) };
 }
 
 function close(r: DialogResult): void {
@@ -101,9 +104,11 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
     const [value, setValue] = useState(s.field?.value ?? '');
     const [values, setValues] = useState<Record<string, string>>(() => initialValues(s));
     const first = useRef<HTMLButtonElement>(null);
+    const firstChoice = useRef<HTMLInputElement>(null);
     const firstInput = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
     useEffect(() => {
-        if (firstInput.current) {
+        if (firstChoice.current) firstChoice.current.focus(); // The arrow keys go through them
+        else if (firstInput.current) {
             firstInput.current.focus();
             firstInput.current.select();
         } else first.current?.focus();
@@ -116,7 +121,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
         } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
-        } else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') {
+        } else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'text' || e.target.type === 'radio')) {
             e.preventDefault();
             close({ button: s.buttons[0]?.id ?? s.cancel, value, values });
         }
@@ -136,6 +141,22 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                             {s.field.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                         </select>
                     </label>
+                )}
+                {s.choices && (
+                    <div class="dlg-choices">
+                        <div role="radiogroup" aria-label={s.title}>
+                            {s.choices.options.map((o) => {
+                                const key = s.choices?.key ?? '', on = values[key] === o.id;
+                                return (
+                                    <label key={o.id}>
+                                        <input type="radio" name={key} value={o.id} checked={on} ref={on ? firstChoice : undefined}
+                                            onChange={() => { set(key, o.id); }} /> {o.label}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <DimPicture kind={s.choices.picture} part={Number(values[s.choices.key] ?? 0)} />
+                    </div>
                 )}
                 {(s.fields ?? []).map((f) => {
                     const text = !f.options && !f.check && !f.color, isFirst = text && firstText;

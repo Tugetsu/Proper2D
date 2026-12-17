@@ -5,7 +5,7 @@
 
 import type { GcsWrapper, SketchPrimitive } from '@salusoft89/planegcs';
 import {
-    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, dimFactor, enclosedArea, isDim, type Constraint,
+    constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, curveEnds, curveRadius, dimFactor, edgeSpan, enclosedArea, isDim, isEdgeDim, type Constraint, type EdgeDim,
 } from '../core/constraints';
 import type { Drawing } from '../core/drawing';
 import { anchorPoints, closedInfo, innerGroupOf, toLocal, toWorld, type ClosedInfo } from '../core/closedGroups';
@@ -439,6 +439,61 @@ function ent(d: Drawing, id: Id): Readonly<Entity> {
     return e;
 }
 
+// Distance to the edge of a circle (Phase 19): k * D + s1 * r1 + s2 * r2 = value, with the
+// distance D of the centers (or of the center from the line) as a free parameter and a chain
+// of differences for the sum. Which way round the two are is taken from the drawing.
+function edgePrims(d: Drawing, c: Readonly<EdgeDim>, id: string, v: number): SketchPrimitive[] {
+    const g = edgeSpan(d, c), out: SketchPrimitive[] = [];
+    let n = 0;
+    const free = (val: number): string => {
+        const name = FREE + 'e' + String(n++) + '_' + c.id;
+        out.push({ id: name, type: 'param', value: val } as unknown as SketchPrimitive);
+        return name;
+    };
+    const center = (e: Id): Id => {
+        const x = ent(d, e);
+        if (x.type !== 'circle' && x.type !== 'arc') throw new SolveError(CONSTRAINT_LABEL[c.type] + ' ' + c.id + ' does not fit its geometry', [c.id]);
+        return x.c;
+    };
+    const e2 = c.type === 'ccdist' ? c.e2 : c.e, q = center(e2);
+    const p = c.type === 'ccdist' ? center(c.e1) : c.type === 'pcdist' ? c.p : null;
+    const Q = P(d, q), radius = (e: Id): { o_id: string; prop: 'radius' } => ({ o_id: EID(e), prop: 'radius' });
+    let sum: string | null = null, at = 0; // The sum so far, and its value now
+    const A0 = p === null ? null : P(d, p);
+    const one = c.type !== 'lcdist' && c.dir === 'near' && A0 !== null && Math.hypot(Q.x - A0.x, Q.y - A0.y) < MIN_LENGTH;
+    if (!one) { // Around one center there is no distance between them
+        const dir = c.type === 'lcdist' ? 'near' : c.dir;
+        const D = (g.signed - (c.type === 'ccdist' ? g.s1 * curveRadius(d, c.e1) : 0) - g.s2 * curveRadius(d, e2)) / g.k;
+        const full = free(D);
+        if (c.type === 'lcdist') out.push({ id: id + 'd', type: 'p2l_distance', p_id: PID(q), l_id: EID(c.l), distance: full });
+        else if (p !== null && dir === 'near') out.push({ id: id + 'd', type: 'p2p_distance', p1_id: PID(p), p2_id: PID(q), distance: full });
+        else if (p !== null) {
+            const prop = dir === 'hor' ? 'x' : 'y', A = P(d, p), back = dir === 'hor' ? Q.x < A.x : Q.y < A.y;
+            out.push({ id: id + 'd', type: 'difference', param1: { o_id: PID(back ? q : p), prop }, param2: { o_id: PID(back ? p : q), prop }, difference: full });
+        }
+        sum = full;
+        at = D;
+        if (g.k !== 1) { // Half of it: what is left after taking it away is the same
+            at = D / 2;
+            sum = free(at);
+            out.push({ id: id + 'h', type: 'difference', param1: sum, param2: full, difference: sum });
+        }
+    }
+    const add = (s: number, e: Id, tag: string): void => {
+        if (s === 0) return;
+        const r = curveRadius(d, e);
+        const from: string | number = sum ?? 0, to = free(at + s * r);
+        // to = from + s * r
+        out.push({ id: id + tag, type: 'difference', param1: s > 0 ? from : to, param2: s > 0 ? to : from, difference: radius(e) });
+        sum = to;
+        at += s * r;
+    };
+    if (c.type === 'ccdist') add(g.s1, c.e1, 'p');
+    add(g.s2, e2, 'q');
+    if (sum !== null) out.push({ id, type: 'equal', param1: sum, param2: g.signed < 0 ? -v : v });
+    return out;
+}
+
 // PlaneGCS primitives of one constraint.
 function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValues, all: readonly Readonly<Constraint>[]): SketchPrimitive[] {
     const id = 'c' + c.id;
@@ -561,6 +616,14 @@ function constraintPrims(d: Drawing, c: Readonly<Constraint>, values: ParamValue
             const par = all.some((o) => o.type === 'par' && !o.disabled && ((o.l1 === c.l1 && o.l2 === c.l2) || (o.l1 === c.l2 && o.l2 === c.l1)));
             if (!par) out.push({ id: id + 'p', type: 'parallel', l1_id: EID(c.l1), l2_id: EID(c.l2) });
             return out;
+        }
+        case 'pcdist':
+        case 'lcdist':
+        case 'ccdist': return edgePrims(d, c, id, value(d, c, values));
+        case 'minr': {
+            const v = value(d, c, values);
+            if (!(v > 0)) throw new SolveError('Minor radius ' + c.id + ' must be greater than zero', [c.id]);
+            return [{ id, type: 'equal', param1: { o_id: EID(c.e), prop: 'radmin' }, param2: v }];
         }
         case 'rad':
         case 'dia': {
@@ -834,7 +897,7 @@ function runOnce(gcs: GcsWrapper, prims: SketchPrimitive[]): Pass {
     const splineDof = 4 * prims.filter((p) => p.type === 'bspline').length;
     return {
         status,
-        out: [...free, ...gcs.sketch_index.get_primitives().map((p) => ({ ...p }))],
+        out: [...free.map((p) => ({ ...p, value: gcs.get_sketch_param_value(p.id) }) as unknown as SketchPrimitive), ...gcs.sketch_index.get_primitives().map((p) => ({ ...p }))],
         dof: gcs.gcs.dof() - splineDof,
         conflicting: gcs.get_gcs_conflicting_constraints(),
         redundant: gcs.get_gcs_redundant_constraints(),
@@ -959,7 +1022,7 @@ export class Solver {
         // Pass 1 converges. Its rank analysis (DOF, redundant, conflicting) is made at
         // the start state; pass 2 repeats the analysis from the solved state, where it is
         // reliable (SPEC 7.3; DECISIONS 2026-12-12: always two passes, budget 100 ms).
-        const r1 = runOnce(this.gcs, prims);
+        const r1 = this.keepingRadii(d, comp, prims) ?? runOnce(this.gcs, prims);
         const areas = loopAreas(d, comp);
         let fit: AreaFit | null = null;
         let r2: Pass;
@@ -994,6 +1057,23 @@ export class Solver {
         };
         if (ok && r2.dof === 0) res.entityFree = new Map(comp.entities.map((id) => [id, 0]));
         return res;
+    }
+
+    // A dimension to the edge of a circle moves the circle, its radius only changes when it
+    // has to (Phase 19). Null: nothing to keep, or it cannot be solved like that.
+    private keepingRadii(d: Drawing, comp: Component, prims: SketchPrimitive[]): Pass | null {
+        const keep = new Map<Id, SketchPrimitive>();
+        for (const cid of comp.constraints) {
+            const c = d.constraint(cid);
+            if (!c || !isEdgeDim(c)) continue;
+            for (const e of c.type === 'ccdist' ? [c.e1, c.e2] : [c.e]) {
+                keep.set(e, { id: 'keep' + e, type: 'equal', param1: { o_id: EID(e), prop: 'radius' }, param2: curveRadius(d, e) });
+            }
+        }
+        if (keep.size === 0) return null;
+        const r = runOnce(this.gcs, [...prims, ...keep.values()]);
+        if (!OK_STATUS(r.status) || r.conflicting.length) return null;
+        return { ...r, out: r.out.filter((p) => !p.id.startsWith('keep')) };
     }
 
     // Constraints whose points are all fixed have no unknowns, so the solver ignores

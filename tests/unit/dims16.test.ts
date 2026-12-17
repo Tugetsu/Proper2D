@@ -72,15 +72,18 @@ describe('the axes and the origin as picks', () => {
         ed.runCommand('d');
         click(45, 20); // The line
         click(80, 0); // The X axis
+        click(70, 10); // The place
         const [c] = cons('lldist') as (DimConstraint & { l1: Id; l2: Id })[];
         expect(c).toMatchObject({ l1: AXIS_X, l2: l, expr: '20' });
         ed.editingDim = null;
         click(30, 20); // Its start point
         click(0, 60); // The Y axis
+        click(15, 30);
         expect(cons('pldist')[0]).toMatchObject({ l: AXIS_Y, expr: '30' });
         ed.editingDim = null;
         click(60, 20);
         click(0, 0); // The origin
+        click(30, 15);
         expect(cons('dist')[0]).toMatchObject({ b: ORIGIN_PT });
     });
 

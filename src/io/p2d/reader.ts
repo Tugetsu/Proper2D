@@ -89,7 +89,7 @@ function lineweight(v: unknown, where: string): Lineweight {
 }
 
 const LAYER_KEYS = ['id', 'name', 'parent', 'color', 'linetype', 'lineweight', 'visible', 'frozen', 'locked', 'export',
-    'construction', 'snap'];
+    'construction', 'snap', 'dims', 'cons'];
 const ATTR_KEYS = ['color', 'linetype', 'lineweight', 'ltscale', 'construction', 'locked'];
 const GEO_KEYS: Record<string, readonly string[]> = {
     point: ['p'], line: ['p1', 'p2'], arc: ['c', 's', 'e'], circle: ['c', 'r'], polyline: ['v', 'segs', 'closed'],
@@ -176,6 +176,8 @@ function readLayer(o: Obj, where: string): Layer {
         visible: bool(o, 'visible', where), frozen: bool(o, 'frozen', where), locked: bool(o, 'locked', where),
         export: bool(o, 'export', where), construction: bool(o, 'construction', where),
         ...('snap' in o && !bool(o, 'snap', where) ? { snap: false } : {}),
+        ...('dims' in o && !bool(o, 'dims', where) ? { dims: false } : {}),
+        ...('cons' in o && !bool(o, 'cons', where) ? { cons: false } : {}),
     };
 }
 
@@ -288,7 +290,7 @@ function readConstraint(o: Obj, where: string): Constraint {
     const t = type as ConstraintType;
     const refs = [...CONSTRAINT_POINT_KEYS[t], ...CONSTRAINT_ENTITY_KEYS[t]];
     const dim = DIM_TYPES.has(t);
-    const extra = t === 'ang' ? ['sgn'] : [];
+    const extra = t === 'ang' ? ['sgn'] : t === 'pcdist' ? ['at', 'dir'] : t === 'lcdist' ? ['at'] : t === 'ccdist' ? ['at1', 'at2', 'dir'] : [];
     onlyKeys(o, ['id', 'type', ...refs, ...extra, ...(dim ? ['expr', 'driving', 'label'] : []), 'disabled'], where);
     const c: Record<string, unknown> = { id: id(o, 'id', where), type: t };
     // Points and lines may be the origin and the axes (reserved negative ids).
@@ -303,6 +305,8 @@ function readConstraint(o: Obj, where: string): Constraint {
         if (sgn !== 1 && sgn !== -1) fail(where, '"sgn" must be 1 or -1');
         c['sgn'] = sgn;
     }
+    for (const k of ['at', 'at1', 'at2']) if (extra.includes(k)) c[k] = oneOf(o, k, where, k === 'at' ? ['in', 'out'] : ['in', 'out', 'center', 'mid']);
+    if (extra.includes('dir')) c['dir'] = oneOf(o, 'dir', where, ['near', 'hor', 'ver']);
     if (dim) {
         const expr = str(o, 'expr', where);
         if (expr.trim() === '') fail(where, '"expr" must not be empty');

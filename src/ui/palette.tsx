@@ -8,7 +8,7 @@
 import { useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { isGroup, nodeAt, type KeyNode } from '../app/keytree';
-import { hasIcon, Icon } from './icons';
+import { commandIcon, Icon, nodeIcon } from './icons';
 
 export interface PaletteSection {
     title: string; // Group label ('' for single commands)
@@ -50,30 +50,14 @@ export interface PaletteGroup {
     cmd: string | null;
 }
 
-// Symbols of the groups; the others take the one of their first tool.
-const GROUP_ICON: Record<string, string> = { 'M A': 'align-left', 'M P': 'cat-polyline', 'M L': 'lock', G: 'group', 'C G': 'cat-constrain', 'C A': 'ka' };
-
 function groupAt(path: string[]): PaletteGroup {
     const n = nodeAt(path), keys = path.join(' '), sections = sectionsOf(path);
-    const first = sections[0]?.tools[0]?.id ?? '';
-    return { keys, label: n?.label ?? '', icon: GROUP_ICON[keys] ?? toolIcon(first), sections, cmd: n && !isGroup(n) ? n.cmd : null };
+    return { keys, label: n?.label ?? '', icon: nodeIcon(path) ?? '', sections, cmd: n && !isGroup(n) ? n.cmd : null };
 }
 
 function category(id: string, label: string, keys: string, paths: string[][]): Category {
     const groups = paths.map((p) => groupAt(p)), sections = groups.flatMap((g) => g.sections);
     return { id, label, keys, groups, sections, tools: sections.flatMap((s) => s.tools.map((t) => t.id)) };
-}
-
-const SNAP_TOOL_ICON: Record<string, string> = {
-    sa: 'snap-auto', sf: 'snap-free', sg: 'snap-grid', se: 'snap-end', sm: 'snap-middle', sc: 'snap-center',
-    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sk: 'snap-reference',
-    en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw', scaleby: 'sz',
-    eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
-    sr: 'snap-refpoints', sd: 'snap-distance', el: 'restrict-steps',
-};
-
-function toolIcon(id: string): string {
-    return SNAP_TOOL_ICON[id] ?? (hasIcon(id) ? id : 'cat-point');
 }
 
 const M = (k: string): string[] => ['M', k];
@@ -117,7 +101,7 @@ export function Palette({ ed, run }: { ed: Editor; run: (id: string) => void }) 
             <button key={t.id + t.keys} class={'pal-tool' + (activeId === t.id ? ' active' : '')} data-tool={t.id} data-keys={t.keys}
                 title={(c?.label ?? t.id) + ' (' + t.keys + ')'} aria-label={c?.label ?? t.id}
                 onMouseDown={noFocus} onClick={() => { run(t.id); }}>
-                <Icon name={toolIcon(t.id)} /><span class="pal-key">{t.keys.slice(-1)}</span>
+                <Icon name={commandIcon(t.id) ?? ''} /><span class="pal-key">{t.keys.slice(-1)}</span>
             </button>
         );
     };
@@ -156,7 +140,7 @@ export function Palette({ ed, run }: { ed: Editor; run: (id: string) => void }) 
                     )}
                     {group?.sections.map((sec) => (
                         <div key={sec.keys + sec.title} class="pal-section">
-                            {sec.title && (many || cat.sections.length > 1) && (
+                            {sec.title && sec.keys !== cat.keys && (many || cat.sections.length > 1) && ( // Not the category's title again
                                 <div class="pal-sec-title">{sec.title}<span class="pal-keys">{sec.keys}</span></div>
                             )}
                             <div class="pal-grid">{sec.tools.map(tool)}</div>

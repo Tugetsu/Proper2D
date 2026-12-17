@@ -29,6 +29,9 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 6 -> 7 (Phase 16): constraints on the axes and the origin, bisector, "nextId", layer
     // "snap", settings "axes". All are optional, so the content stays as it is.
     6: (f) => ({ ...f }),
+    // 7 -> 8 (Phase 19): dimensions to circle edges, minor radius, layer "dims" and "cons".
+    // Version 7 files have none, so the content stays as it is.
+    7: (f) => ({ ...f }),
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.

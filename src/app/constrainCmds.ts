@@ -5,7 +5,7 @@
 import { mirrorObject, mirrorPoints, plainObject } from '../core/symmetric';
 import { angxLabel } from '../tools/typed';
 import { isAngleDim,
-    CONSTRAINT_LABEL, curveEnds, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
+    CONSTRAINT_LABEL, curveEnds, dimAnchor, dimFactor, measureDim, measureDimShown, type DimGeo, signedAngle, type DimConstraint, type NewConstraint,
 } from '../core/constraints';
 import type { Tx } from '../core/drawing';
 import { angleTo, dist } from '../core/geom';
@@ -14,6 +14,7 @@ import { entityPointIds, isAxis, ORIGIN_PT, type Entity, type Id, type Pt } from
 import {
     PickTool, picksFit, wantMatches, wantsText, type AxesUse, type Pick, type PickFlow, type PickStep, type Want,
 } from '../tools/pick';
+import { DimTool } from './dimTool';
 import type { Editor } from './editor';
 import { fmtNum } from './format';
 
@@ -302,7 +303,7 @@ export class ConstraintCommands {
             }));
         };
         switch (code) {
-            case 'd': this.distance(code, L); return; // Smart: picks the type (owner 2026-12-13)
+            case 'd': this.smart(); return;
             case 'da': twoPts('dist'); return; // Forced: two points or a line's length
             case 'dh': twoPts('hdist'); return;
             case 'dv': twoPts('vdist'); return;
@@ -370,54 +371,24 @@ export class ConstraintCommands {
 
     // Two lines: parallel ones get a line-line distance, others an angle (owner decision
     // 2026-12-12).
-    private lineLine(L: string, l1: Id, l2: Id): boolean {
+    linePair(l1: Id, l2: Id): { rec: NewConstraint; label: string } {
         if (isAxis(l2)) [l1, l2] = [l2, l1]; // Measured at the end of the real line
         const ang = this.lineAngleBetween(l1, l2);
-        if (Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE) {
-            this.ed.message('The lines are not parallel: angle dimension');
-            return this.addDim('Angle', this.angleRec(l1, l2));
-        }
-        return this.addDim(L, this.dimRec({ type: 'lldist', l1, l2 }));
+        return Math.min(ang, Math.PI - ang) > LLDIST_PARALLEL_ANGLE ? { rec: this.angleRec(l1, l2), label: 'Angle' }
+            : { rec: this.dimRec({ type: 'lldist', l1, l2 }), label: 'Line-line distance' };
     }
 
-    // Smart dimension (D) for whatever is picked: a line (its length; Enter after the
-    // first pick), two points, a point and a line (closest distance), two lines (distance
-    // when parallel, else angle), a circle (diameter) or an arc (radius).
-    private distance(code: string, L: string): void {
-        const d = this.ed.drawing;
-        const flow = this.steps((p) => {
-            const [a] = p;
-            if (!a) return { prompt: 'Select a point, line, circle or arc', wants: ['point', 'lcc'], axes: 'both' };
-            if (p.length > 1) return null;
-            if (a.kind === 'point') return { prompt: 'Select a second point or a line', wants: ['point', 'line'], axes: 'both' };
-            if (isAxis(a.id)) return { prompt: 'Select the line or point to measure from the axis', wants: ['point', 'line'], axes: 'origin' };
-            if (a.type === 'line') {
-                return { prompt: 'Select a second line or a point, or press Enter for the length', wants: ['point', 'line'], axes: 'both', optional: true };
-            }
-            return null;
-        }, (p) => {
-            const [a, b] = p;
-            if (!a) return false;
-            const ea = a.kind === 'entity' ? d.geo(a.id) : undefined;
-            const eb = b?.kind === 'entity' ? d.geo(b.id) : undefined;
-            if (!b) {
-                if (ea?.type === 'line') return this.addDim(L, this.pointDim('dist', ea.p1, ea.p2));
-                if (ea?.type === 'circle') return this.addDim('Diameter', this.dimRec({ type: 'dia', e: ea.id }));
-                if (ea?.type === 'arc') return this.addDim('Radius', this.dimRec({ type: 'rad', e: ea.id }));
-                return false;
-            }
-            if (a.kind === 'point' && b.kind === 'point') return this.addDim(L, this.pointDim('dist', a.id, b.id));
-            if (ea?.type === 'line' && eb?.type === 'line') return this.lineLine(L, ea.id, eb.id);
-            const pt = a.kind === 'point' ? a : b;
-            const ln = a.kind === 'point' ? eb : ea;
-            if (ln?.type !== 'line') return false;
-            if (entityPointIds(ln).includes(pt.id)) {
-                this.ed.message('The point is on the line itself; pick a point elsewhere', 'error');
-                return false;
-            }
-            return this.addDim('Point-line distance', this.dimRec({ type: 'pldist', p: pt.id, l: ln.id }));
-        });
-        this.tool(code, L, flow);
+    private lineLine(L: string, l1: Id, l2: Id): boolean {
+        const { rec, label } = this.linePair(l1, l2);
+        if (rec.type === 'ang') this.ed.message('The lines are not parallel: angle dimension');
+        return this.addDim(rec.type === 'ang' ? label : L, rec);
+    }
+
+    // Smart dimension (D): the tool takes the selection as its picks when it can (Phase 19).
+    private smart(): void {
+        const ops = this.operands();
+        const ok = ops.length <= 2 && ops.every((p) => p.kind === 'point' || wantMatches('lcc', p.type));
+        this.ed.startTool(new DimTool(this.ed, this, ok ? ops : []));
     }
 
     private lineAngleBetween(l1: Id, l2: Id): number {
@@ -427,7 +398,7 @@ export class ConstraintCommands {
     }
 
     // Point-point dimension; horizontal/vertical ones are ordered so the value is >= 0.
-    private pointDim(t: 'dist' | 'hdist' | 'vdist', a: Id, b: Id): NewConstraint {
+    pointDim(t: 'dist' | 'hdist' | 'vdist', a: Id, b: Id): NewConstraint {
         const pa = this.P(a), pb = this.P(b);
         if ((t === 'hdist' && pb.x < pa.x) || (t === 'vdist' && pb.y < pa.y)) [a, b] = [b, a];
         return this.dimRec({ type: t, a, b });
@@ -446,7 +417,7 @@ export class ConstraintCommands {
     }
 
     // Dimension record with a default label offset (expression filled in by addDim).
-    private dimRec(geo: DimGeo): NewConstraint {
+    dimRec(geo: DimGeo): NewConstraint {
         const off = this.ed.view.px(LABEL_OFFSET_PX);
         let label: [number, number] = [off * 0.7, off * 0.7];
         const g = geo as unknown as Record<string, Id>;
@@ -464,13 +435,23 @@ export class ConstraintCommands {
         return { ...geo, expr: '0', driving: true, label };
     }
 
+    anchor(c: Readonly<DimConstraint>): Pt { return dimAnchor(this.ed.drawing, c); }
+
+    // With the value it has now.
+    measured(rec: NewConstraint): NewConstraint {
+        const s = this.ed.drawing.settings;
+        const v = measureDim(this.ed.drawing, { ...rec, id: 0 } as DimConstraint) / dimFactor(rec, s.unit);
+        return { ...rec, expr: fmtNum(v, isAngleDim(rec) ? s.anglePrecision : s.precision) } as NewConstraint;
+    }
+
     // Create a dimension with its measured value; if the geometry is already determined
     // it becomes a reference dimension. Opens the value editor.
-    private addDim(label: string, rec: NewConstraint): boolean {
+    addDim(label: string, rec: NewConstraint): boolean {
         const d = this.ed.drawing;
-        let v: number;
+        let v: number, expr: string;
         try {
             v = measureDim(d, { ...rec, id: 0 } as DimConstraint);
+            expr = (this.measured(rec) as NewConstraint & { expr: string }).expr;
         } catch (e) {
             this.ed.message(e instanceof Error ? e.message : String(e), 'error');
             return false;
@@ -479,7 +460,6 @@ export class ConstraintCommands {
             this.ed.message(label + ': the measured value is zero', 'error');
             return false;
         }
-        const expr = fmtNum(v / dimFactor(rec, d.settings.unit), isAngleDim(rec) ? d.settings.anglePrecision : d.settings.precision);
         let id: Id;
         try {
             id = d.transact(label, (tx) => tx.addConstraint({ ...rec, expr } as NewConstraint));

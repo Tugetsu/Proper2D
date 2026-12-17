@@ -120,11 +120,11 @@ describe('decimals and dock panels', () => {
     });
 
     it('panels reorder, collapse, and the layout is remembered', () => {
-        expect(ed.panelOrder).toEqual(['layers', 'groups', 'props', 'constraints', 'params']);
+        expect(ed.panelOrder).toEqual(['layers', 'groups', 'props', 'constraints', 'params', 'library']);
         ed.movePanel('constraints', 'layers');
-        expect(ed.panelOrder).toEqual(['constraints', 'layers', 'groups', 'props', 'params']);
+        expect(ed.panelOrder).toEqual(['constraints', 'layers', 'groups', 'props', 'params', 'library']);
         ed.movePanel('constraints', null);
-        expect(ed.panelOrder).toEqual(['layers', 'groups', 'props', 'params', 'constraints']);
+        expect(ed.panelOrder).toEqual(['layers', 'groups', 'props', 'params', 'library', 'constraints']);
         const mem = new Map<string, string>();
         const store: KeyValueStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); } };
         keepLayout(ed, store);
@@ -135,7 +135,7 @@ describe('decimals and dock panels', () => {
         ed.changed();
         const ed2 = new Editor();
         loadLayout(ed2, store);
-        expect(ed2.panelOrder).toEqual(['constraints', 'layers', 'groups', 'props', 'params']);
+        expect(ed2.panelOrder).toEqual(['constraints', 'layers', 'groups', 'props', 'params', 'library']);
         expect([...ed2.panelCollapsed]).toEqual(['props']);
         expect(ed2.docks.layers).toBe(false);
         expect(ed2.rightDockMin).toBe(true);
@@ -150,18 +150,18 @@ describe('decimals and dock panels', () => {
         mem.set(LAYOUT_KEY, '{broken');
         const ed3 = new Editor();
         loadLayout(ed3, store);
-        expect(ed3.panelOrder).toEqual(['layers', 'groups', 'props', 'constraints', 'params']);
+        expect(ed3.panelOrder).toEqual(['layers', 'groups', 'props', 'constraints', 'params', 'library']);
         // A layout saved before Phase 2 (two panels) gets the new panels at the end.
         mem.set(LAYOUT_KEY, JSON.stringify({ order: ['props', 'layers'] }));
         const ed4 = new Editor();
         loadLayout(ed4, store);
-        expect(ed4.panelOrder).toEqual(['props', 'layers', 'groups', 'constraints', 'params']);
+        expect(ed4.panelOrder).toEqual(['props', 'layers', 'groups', 'constraints', 'params', 'library']);
         // A layout saved before Phase 11 gets the Groups panel at the end, shown.
         mem.set(LAYOUT_KEY, JSON.stringify({ order: ['params', 'layers', 'props', 'constraints'],
             docks: { layers: true, props: true, constraints: true, params: true, cmdline: true, status: true } }));
         const ed5 = new Editor();
         loadLayout(ed5, store);
-        expect(ed5.panelOrder).toEqual(['params', 'layers', 'props', 'constraints', 'groups']);
+        expect(ed5.panelOrder).toEqual(['params', 'layers', 'props', 'constraints', 'groups', 'library']);
         expect(ed5.docks.groups).toBe(true);
     });
 });

@@ -127,8 +127,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'E', label: 'Align reference points', cmd: 'ae' },
             { key: 'A', label: 'Align...', cmd: 'ma' },
         ] },
-        { key: 'C', label: 'Copy', items: [
-            { key: 'D', label: 'Duplicate', cmd: 'duplicate' },
+        { key: 'C', label: 'Pattern', items: [
             { key: 'G', label: 'Grid array', cmd: 'ay' },
             { key: 'C', label: 'Circular array', cmd: 'ac' },
         ] },
