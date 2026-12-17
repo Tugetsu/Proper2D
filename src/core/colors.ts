@@ -70,8 +70,17 @@ export function isHexColor(s: string): boolean {
     return /^#[0-9a-f]{6}$/.test(s);
 }
 
-// Standard colors offered first in pickers (ACI 1..9 and white).
-export const STANDARD_ACI: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+// The colors of the color list, in QCAD's order (owner 2026-12-17). All are in the ACI table,
+// so that DXF R12 keeps them too.
+export const NAMED_COLORS: readonly { name: string; hex: string }[] = ([
+    ['Red', 1], ['Green', 3], ['Blue', 5], ['Cyan', 4], ['Magenta', 6], ['Yellow', 2], ['Orange', 30],
+    ['Dark red', 14], ['Dark green', 94], ['Dark blue', 174], ['Dark cyan', 134], ['Dark magenta', 214], ['Dark yellow', 54],
+    ['Black', 250], ['Gray', 8], ['Light gray', 9], ['White', 7],
+] as const).map(([name, aci]) => ({ name, hex: aciToHex(aci) }));
+
+export function colorName(hex: string): string | null {
+    return NAMED_COLORS.find((c) => c.hex === hex)?.name ?? null;
+}
 
 // Construction lines are a darker shade of their color (owner 2026-12-17, Phase 19). A color
 // that is dark already, or would be lost on the paper, goes towards grey instead.

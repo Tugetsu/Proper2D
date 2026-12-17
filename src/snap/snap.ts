@@ -4,7 +4,8 @@
 // entities within EXCLUSIVE_RANGE x snap radius; if there is none, the cursor is used.
 // Auto snap looks within the snap radius and takes the first mode that has a candidate,
 // in the priority order end > origin of the drawing > intersection > middle > center > perpendicular >
-// tangential > on entity > grid.
+// tangential > on entity > grid. The X and Y axes are lines without ends (owner 2026-12-17):
+// on entity, intersection and perpendicular find them, but a grid point on an axis wins.
 
 import { centerPoints, endPoints, entityShape, midPoints, P } from '../core/entities';
 import type { Drawing } from '../core/drawing';
@@ -14,7 +15,7 @@ import {
 } from '../core/geom';
 import { curveAt, curveLength, isFullEll, onRange, paramAtLength } from '../core/curve';
 import { POINT_EQ } from '../core/tolerance';
-import type { Id, Pt } from '../core/types';
+import { AXIS_X, AXIS_Y, isAxis, type Id, type Pt } from '../core/types';
 import { snapToGrid } from '../render/grid';
 import { instanceBox, instanceItems } from '../core/parts';
 import { apply as transformPt } from '../core/transform';
@@ -58,7 +59,7 @@ export interface SnapInput {
     exclude?: ReadonlySet<Id>; // Entities being edited / previewed
     refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
     openEnds?: readonly { p: Pt; id: Id | null; r: number }[]; // Free ends, each with the distance it attracts from (auto snap)
-    origin?: boolean; // The origin of the drawing is a snap point (axes switched on)
+    origin?: boolean; // The origin and the axes of the drawing are snapped to (axes switched on)
     distance?: number; // Distance snap (SD): mm from the nearer end along the entity
 }
 
@@ -75,7 +76,7 @@ interface Cand {
     entity: Id | null;
 }
 
-function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
+function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape; d: number }[] {
     const out: { id: Id; s: Shape; d: number }[] = [];
     // Elements: a polyline snaps segment by segment (ends, middles, arc centers).
     // Candidates from the spatial index (SPEC 17), in draw order.
@@ -105,6 +106,21 @@ function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape }[] {
     out.sort((a, b) => a.d - b.d);
     return out;
 }
+
+// The axes near the cursor, long enough for everything near the cursor and for the foot of a
+// perpendicular from the base.
+function nearAxes(inp: SnapInput, range: number): { id: Id; s: Shape; d: number }[] {
+    if (!inp.origin) return [];
+    const c = inp.cursor, b = inp.base ?? c, far = range * 2;
+    const x0 = Math.min(c.x, b.x) - far, x1 = Math.max(c.x, b.x) + far, y0 = Math.min(c.y, b.y) - far, y1 = Math.max(c.y, b.y) + far;
+    const out: { id: Id; s: Shape; d: number }[] = [
+        { id: AXIS_X, s: { k: 'seg', a: { x: x0, y: 0 }, b: { x: x1, y: 0 } }, d: Math.abs(c.y) },
+        { id: AXIS_Y, s: { k: 'seg', a: { x: 0, y: y0 }, b: { x: 0, y: y1 } }, d: Math.abs(c.x) },
+    ];
+    return out.filter((a) => a.d <= range).sort((p, q) => p.d - q.d);
+}
+
+const AXIS_TYPES: ReadonlySet<SnapType> = new Set<SnapType>(['on', 'intersection', 'perpendicular']); // An axis has no ends and no middle
 
 function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]): Cand[] {
     const c: Cand[] = [];
@@ -143,6 +159,7 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             if (!inp.base) return [];
             for (const e of ents) {
                 for (const p of perpendicularFeet(inp.base, e.s)) {
+                    if (isAxis(e.id) && dist(p, inp.base) <= POINT_EQ) continue; // The line starts on the axis
                     if (onExtent(p, e.s)) c.push({ p, entity: e.id });
                 }
             }
@@ -241,6 +258,12 @@ export function snap(inp: SnapInput): SnapResult {
     return { p: best.p, type: 'end', entity: best.id };
 }
 
+// Nearest first; an object at the same place comes before the axis.
+function addAxes(ents: { id: Id; s: Shape; d: number }[], inp: SnapInput, range: number): { id: Id; s: Shape; d: number }[] {
+    const axes = nearAxes(inp, range);
+    return axes.length ? [...ents, ...axes].sort((a, b) => a.d - b.d) : ents;
+}
+
 function snapMode(inp: SnapInput): SnapResult {
     if (inp.mode === 'free') return { p: inp.cursor, type: 'free', entity: null };
     if (inp.mode === 'grid') {
@@ -249,14 +272,19 @@ function snapMode(inp: SnapInput): SnapResult {
     }
     if (inp.mode === 'auto') {
         const ents = nearEntities(inp, inp.radius * 2); // Entities near enough to have a candidate in range
+        const withAxes = addAxes(ents, inp, inp.radius * 2);
         for (const t of AUTO_PRIORITY) {
-            const c = nearest(candidates(t, inp, ents), inp.cursor, t === 'grid' ? Infinity : inp.radius);
+            const c = nearest(candidates(t, inp, AXIS_TYPES.has(t) ? withAxes : ents), inp.cursor, t === 'grid' ? Infinity : inp.radius);
+            if (c && t === 'on' && c.entity !== null && isAxis(c.entity)) {
+                const g = candidates('grid', inp, [])[0]; // A grid point on the axis: round values stay easy
+                if (g && dist(g.p, inp.cursor) <= inp.radius && (c.entity === AXIS_X ? g.p.y : g.p.x) === 0) continue;
+            }
             if (c && (t !== 'grid' || dist(c.p, inp.cursor) <= inp.radius)) return { p: c.p, type: t, entity: c.entity };
         }
         return { p: inp.cursor, type: 'free', entity: null };
     }
     const range = inp.radius * EXCLUSIVE_RANGE;
-    const ents = nearEntities(inp, range);
+    const near = nearEntities(inp, range), ents = AXIS_TYPES.has(inp.mode) ? addAxes(near, inp, range) : near;
     const c = nearest(candidates(inp.mode, inp, ents), inp.cursor, range * 2);
     return c ? { p: c.p, type: inp.mode, entity: c.entity } : { p: inp.cursor, type: 'free', entity: null };
 }

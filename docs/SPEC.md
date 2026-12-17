@@ -294,7 +294,7 @@ again or deleted in the Constraints panel. Points (nodes of selected entities) a
 selectable and are used by the constraint and dimension commands.
 
 The X and Y axes and the origin can be used by constraints and dimensions and are snapped
-to. They have reserved numbers and are no objects: not selected, exported or deleted. A
+to (on the axis, perpendicular, intersection with an object). They have reserved numbers and are no objects: not selected, exported or deleted. A
 drawing setting switches them off.
 
 Moving never changes a shape (Phase 16): sizes of circles, arcs and ellipses hold, also of
@@ -350,7 +350,7 @@ the canvas too. Nothing is added.
   (double-click). Delete is beside Add and deletes the current layer.
 - One current layer; new entities go to it. Layer "0" always exists.
 - Entity color/linetype/lineweight are "ByLayer" by default and can be overridden per
-  entity. "Set attributes by layer" resets overrides.
+  entity; the color is chosen from a list with named colors and "Others...", as in QCAD. "Set attributes by layer" resets overrides.
 - Layer list functions (from QCAD's Layer menu): toggle visibility / freeze / lock,
   show only active, show all, hide all, add layer, add sublayer, duplicate, delete
   (with entity handling choice), purge unused, edit, activate layer of entity, select
@@ -368,7 +368,7 @@ the canvas too. Nothing is added.
   coordinate, polar coordinate, X/Y from points, selection reference points
   (bounding box corners, side middles, center), lock snap.
 - Auto snap: priority end > intersection > middle > center > perpendicular >
-  tangential > on entity > grid. Snap radius in pixels (setting, default 10).
+  tangential > on entity > grid. On the X and Y axes a grid point comes first. Snap radius in pixels (setting, default 10).
 - Snap restrictions: off, orthogonal, horizontal, vertical, angle/length, plus a
   movable relative zero point (set, lock).
 - Snap marker shows the snap type (square end, X intersection, triangle middle,

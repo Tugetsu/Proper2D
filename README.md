@@ -5,7 +5,7 @@ It combines QCAD-style precise drafting with a parametric constraint solver (Fre
 PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
 app for Windows 11 and Linux.
 
-Status: early development (version 0.4.0). Phases 0 to 16 and 19 of the
+Status: early development (version 0.4.1). Phases 0 to 16 and 19 of the
 [roadmap](docs/ROADMAP.md) are built; a few boxes still wait for manual checks (the
 installers and file association of Phase 3, DXF export in LightBurn of Phase 9).
 
@@ -60,6 +60,25 @@ npm ci
 ```
 
 `npm ci` installs the exact package versions from `package-lock.json`.
+
+On Windows, keep the project in a normal folder such as `C:\Codes`. Do not use a OneDrive
+folder: builds can fail there, and it would upload gigabytes of build files. If PowerShell says
+that running scripts is disabled, type `npm.cmd` instead of `npm`.
+
+## Work in VS Code
+
+Open the project folder in [VS Code](https://code.visualstudio.com/) (File > Open Folder), then
+open **Run and Debug** (Ctrl+Shift+D). Choose from the list at the top and press the green arrow
+or F5. Shift+F5 stops it.
+
+| Choice | What it does |
+|---|---|
+| Run in the browser | Starts the program and opens it in the browser. A saved source file shows at once |
+| Run as a desktop program | The same in its own window (the first time takes minutes; needs Rust, see below) |
+| Run all tests | All checks that GitHub runs on every push |
+| Build the installer | Writes the installers to `src-tauri/target/release/bundle/` (needs Rust) |
+
+The choices are in `.vscode/launch.json`. No extensions are needed.
 
 ## Run in the browser
 
@@ -137,8 +156,8 @@ installers on GitHub. To publish a new release:
 2. Tag the commit with the same version and push the tag:
 
    ```
-   git tag v0.4.0
-   git push origin v0.4.0
+   git tag v0.4.1
+   git push origin v0.4.1
    ```
 
 The workflow builds the installers and publishes them as a GitHub Release. It stops if

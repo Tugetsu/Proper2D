@@ -262,10 +262,10 @@ button.ghost:hover { background: var(--bg3); }
 .lflag .icon svg { width: calc(16px * var(--ui)); height: calc(16px * var(--ui)); display: block; }
 button.small { background: var(--bg3); border: 1px solid var(--line); border-radius: calc(3px * var(--ui)); padding: 0 calc(6px * var(--ui)); }
 
-/* Font list: each name in its own font */
-.font-select { display: inline-block; min-width: calc(170px * var(--ui)); }
-.props .font-select { display: block; min-width: 0; }
-.font-select > button {
+/* Lists with pictures: fonts (each name in its own font) and colors */
+.list-select { display: inline-block; min-width: calc(170px * var(--ui)); }
+.props .list-select { display: block; min-width: 0; }
+.list-select > button {
     display: flex;
     align-items: center;
     width: 100%;
@@ -275,9 +275,9 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     padding: 0 calc(4px * var(--ui));
     overflow: hidden;
 }
-.font-arrow { margin-left: auto; padding-left: calc(4px * var(--ui)); }
-.font-list { position: fixed; z-index: 200; overflow: hidden auto; background: var(--bg2); border: 1px solid var(--accent); text-align: left; }
-.font-list > div {
+.list-arrow { margin-left: auto; padding-left: calc(4px * var(--ui)); }
+.list-rows { position: fixed; z-index: 200; overflow: hidden auto; background: var(--bg2); border: 1px solid var(--accent); text-align: left; }
+.list-rows > div {
     display: flex;
     align-items: center;
     height: calc(26px * var(--ui));
@@ -286,12 +286,19 @@ button.small { background: var(--bg3); border: 1px solid var(--line); border-rad
     contain-intrinsic-height: calc(26px * var(--ui));
     cursor: default;
 }
-.font-list > div.on, .font-list > div:hover { background: #2d4f86; color: #fff; }
+.list-rows > div.on, .list-rows > div:hover { background: #2d4f86; color: #fff; }
 .font-name { flex: 0 1 auto; min-width: 0; font-size: calc(15px * var(--ui)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 svg.font-name { flex: none; height: calc(20px * var(--ui)); fill: currentColor; stroke: none; }
 svg.font-name.single { fill: none; stroke: currentColor; stroke-linecap: round; }
 svg.font-name.single path { vector-effect: non-scaling-stroke; stroke-width: 1.2px; }
 .font-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: calc(6px * var(--ui)); color: var(--fg2); }
+
+.list-rows > div[data-color] { height: calc(20px * var(--ui)); contain-intrinsic-height: calc(20px * var(--ui)); }
+.swatch { flex: none; box-sizing: border-box; width: calc(22px * var(--ui)); height: calc(12px * var(--ui)); margin-right: calc(6px * var(--ui)); border: 1px solid var(--fg2); }
+.swatch.many { background: repeating-linear-gradient(45deg, var(--fg2) 0 2px, transparent 2px 5px); }
+.swatch.rainbow { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f); }
+.color-select { position: relative; }
+.props .color-select input[type=color] { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 /* Palette */
 .palette { padding: calc(4px * var(--ui)); overflow-y: auto; min-height: 0; flex: 1; }

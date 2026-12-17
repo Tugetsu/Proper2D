@@ -1,0 +1,35 @@
+{
+    // The list of the "Run and Debug" view (Ctrl+Shift+D). F5 starts the chosen one.
+    // npm.cmd: Windows PowerShell blocks the npm.ps1 script on most PCs.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run in the browser",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "npm run dev -- --open",
+            "windows": { "command": "npm.cmd run dev -- --open" }
+        },
+        {
+            "name": "Run as a desktop program",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "npm run desktop:dev",
+            "windows": { "command": "npm.cmd run desktop:dev" }
+        },
+        {
+            "name": "Run all tests",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "npm run ci",
+            "windows": { "command": "npm.cmd run ci" }
+        },
+        {
+            "name": "Build the installer",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "npm run desktop:build",
+            "windows": { "command": "npm.cmd run desktop:build" }
+        }
+    ]
+}

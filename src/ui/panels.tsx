@@ -6,6 +6,7 @@ import type { Editor } from '../app/editor';
 import { applyProperty, getProperties, type PropField } from '../app/properties';
 import { layerDialog } from '../app/layerDialog';
 import type { Id, Layer } from '../core/types';
+import { ColorSelect } from './colorselect';
 import { FontSelect } from './fontselect';
 import { Icon } from './icons';
 
@@ -62,6 +63,16 @@ function Field({ ed, f }: { ed: Editor; f: PropField }) {
     if (f.key === 'font') {
         return <FontSelect value={f.value === null ? '' : String(f.value)} empty={VARIES}
             data={{ 'data-prop': 'font' }} onChange={set} />;
+    }
+    if (f.key === 'color') {
+        const colors = new Set<string>();
+        for (const id of ed.selection) {
+            const e = ed.drawing.entity(id);
+            if (e) colors.add(ed.drawing.layer(e.layer)?.color ?? '#ffffff');
+        }
+        const [first] = colors;
+        return <ColorSelect value={f.value === null ? '' : String(f.value)} empty={VARIES} data={{ 'data-prop': 'color' }}
+            layerColor={colors.size === 1 && first !== undefined ? first : null} onChange={set} />;
     }
     if (f.kind === 'choice') {
         return (

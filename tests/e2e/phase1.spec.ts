@@ -196,10 +196,10 @@ test('selection, property editor, delete, undo/redo, copy/paste with reference p
     await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
     await expect(page.locator('[data-prop=type]')).toHaveText('1 circle, 1 line');
     await expect(page.locator('[data-status=sel]')).toHaveText(/^1 circle, 1 line, length /);
-    await page.locator('input[data-prop=color]').fill('1');
-    await page.locator('input[data-prop=color]').press('Enter');
+    await page.locator('button[data-prop=color]').click();
+    await page.locator('[data-color="#ff0000"]').click(); // A list since 2026-12-17
     expect(await page.evaluate(() => [...(window.__proper2d?.editor.drawing.entities() ?? [])].map((x) => x.color)))
-        .toEqual([1, 1]);
+        .toEqual(['#ff0000', '#ff0000']);
     // Shift on a selected object removes it; click on empty space clears.
     await clickWorld(page, 30, 0, { modifiers: ['Shift'] });
     await expect(page.locator('[data-status=sel]')).toHaveText(/^Circle \d+, length /);

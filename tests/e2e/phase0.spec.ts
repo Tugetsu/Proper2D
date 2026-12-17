@@ -40,8 +40,9 @@ test('production build: solver loads, no test hook', async ({ page }) => {
 });
 
 test('dev server: solver loads, hook present', async ({ page }) => {
+    test.setTimeout(90000); // Hundreds of single files while the other tests run: 25 s is usual
     await page.goto(DEV_URL);
-    await expect(page.locator('body')).toHaveAttribute('data-solver', 'ready', { timeout: 30000 });
+    await expect(page.locator('body')).toHaveAttribute('data-solver', 'ready', { timeout: 60000 });
     const hook = await page.evaluate(() => {
         const h = window.__proper2d;
         return h ? { mode: h.mode, smoke: h.solveSmoke() } : null;

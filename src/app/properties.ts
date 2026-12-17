@@ -12,7 +12,7 @@ import { chooseFont, fontList } from '../core/fonts';
 import { textFont } from '../core/text';
 import { keepFont, textFromField, textToField } from '../tools/text';
 import { add, dist, polar } from '../core/geom';
-import { isHexColor } from '../core/colors';
+import { aciToHex, isHexColor } from '../core/colors';
 import { LINETYPE_NAMES, LINEWEIGHTS } from '../core/linetypes';
 import { MIN_LENGTH } from '../core/tolerance';
 import type { Entity, EntityType, Id, ImageEnt, PartRefEnt, PolylineEnt } from '../core/types';
@@ -263,8 +263,9 @@ function polyFields(e: Readonly<PolylineEnt>): { key: string; label: string; rea
 
 const norm = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 
+// An ACI number (DXF) and the same color as #rrggbb read the same.
 export function colorText(c: string | number): string {
-    return typeof c === 'number' ? String(c) : c;
+    return typeof c === 'number' ? aciToHex(c) : c;
 }
 
 function common<T>(vals: T[]): T | null {

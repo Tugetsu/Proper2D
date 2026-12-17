@@ -942,6 +942,25 @@ Append-only. Format: date - question - decision - reason.
   and hides it only when it can be seen.
 - 2026-12-17 - Constraints are deleted with the bin as well, as parameters are.
 
+### After 0.4.0 (2026-12-17)
+
+- 2026-12-17 - Properties has a color list as in QCAD - owner. "By block" is left out: a part's
+  objects on layer 0 that are by layer follow the color of the part already. The colors are those
+  of the ACI table, so DXF R12 keeps them. An ACI number from a DXF file is shown by its name.
+- 2026-12-17 - Auto snap finds the X and Y axes - owner. A grid point on an axis comes before any
+  other place on it, so that round values stay easy. Snapping does not tie anything to the axes
+  (decision of 2026-12-16 stays).
+
+## Project folder and VS Code (2026-12-17)
+
+- 2026-12-17 - The program stays in TypeScript with the C++ solver and the Rust shell; no rewrite
+  in C++, Rust or Python - Claude's advice, the owner went on with it.
+- 2026-12-17 - The project moves out of OneDrive to `C:\Codes\Proper2D` - owner.
+- 2026-12-17 - VS Code: four choices in Run and Debug (`.vscode/launch.json`), no tasks besides
+  them: one place to look. They call `npm.cmd` on Windows, as PowerShell blocks `npm` by default.
+- 2026-12-17 - The browser tests use port 5175 for their dev server, so that they can run while
+  the program runs on 5173.
+
 ## To verify before use
 
 - `@mlightcad/libredwg-web`: checked 2026-12-13 for version 0.9.11: its package.json

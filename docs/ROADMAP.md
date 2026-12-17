@@ -791,6 +791,12 @@ Collected from the owner's message and screenshots. The answers are in DECISIONS
 - [x] Parameters: a bin instead of the x to delete one, and no Add button (Enter or leaving the
       row adds it)
 
+### Added on 0.4.0 (2026-12-17, built the same day as 0.4.1)
+- [x] Properties: the color of an object from a list as in QCAD (by layer, 17 named colors,
+      "Others..."). Before, the color had to be typed
+- [x] Auto snap finds the X and Y axes while drawing: on the axis, perpendicular to it and where
+      an object crosses it. Before, only the origin was found
+
 ---
 
 ## Appendix A - QCAD feature mapping

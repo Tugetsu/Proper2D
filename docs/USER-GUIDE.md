@@ -116,7 +116,8 @@ horizontal, vertical) and manual snaps (distance from end, coordinate, polar...)
 sets the relative zero. A layer can be left out of snapping (see 8).
 
 **Axes**: the dashed X and Y axes are endless construction lines and the origin is a point.
-They can be used for dimensions and constraints and the origin is snapped to, but they are
+They can be used for dimensions and constraints. Auto snap finds the origin, places on the axes,
+the square way to an axis and where an object crosses one; nothing is tied to them by this. They are
 never selected, exported or deleted. Drawing preferences switch them off.
 
 **Draw menu**: points; polylines and the bisector (a construction line that stays in the
@@ -239,6 +240,11 @@ and a darker shade of their color. Layers can have sublayers
 (they inherit visible, frozen, locked, export and construction). The Layer menu shows
 only the current layer, hides, freezes or locks all others, duplicates and purges
 layers, and saves layer states.
+
+An object has the color of its layer. To give it a color of its own, select it and choose one from
+the **Color** list in Properties ("Others..." takes any color, "By layer" goes back). While
+constraint colors are shown, a fully constrained object is drawn green whatever its color is: State
+colors (V Y C) switches them off.
 
 ## 9. Groups and closed groups
 
