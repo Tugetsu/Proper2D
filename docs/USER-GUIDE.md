@@ -197,6 +197,10 @@ M P M. The dialog asks:
 The new path shows on the canvas while you change the values, and the dialog tells how many pieces
 it has and the largest difference. Constraints on the old polyline go with it.
 
+A polyline without constraints can be as big as you like: when you drag a vertex, only the
+segments next to it change, and an arc segment keeps its bend. **Explode** (Modify > Explode,
+M P X, or the right-click menu) breaks a polyline into lines and arcs.
+
 ## 6. Constraints and dimensions
 
 Constraints keep the drawing's intent when something changes.

@@ -13,7 +13,7 @@ import { arcGeom, ellShape, splineNurbs } from '../core/entities';
 import { curveDeriv } from '../core/curve';
 import { domain, nurbsAt, type Nurbs } from '../core/nurbs';
 import { evalExpr, type ParamValues } from '../core/expr';
-import { FRAME_ROT_EQ, MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
+import { ARC_FOLLOW_EQ, FRAME_ROT_EQ, MIN_LENGTH, FROZEN_EQ } from '../core/tolerance';
 import { entityPointIds, isAxis, isReserved, RESERVED_POINTS, type EllipseArcEnt, type EllipseEnt, type Entity, type Id, type Pt } from '../core/types';
 
 const DEG = Math.PI / 180;
@@ -884,7 +884,28 @@ interface Pass {
     redundant: string[];
 }
 
+// The solver's memory is fixed (about 21 MB): a system too big for it aborts the module, which
+// cannot be used again. Its Solver loads a new one (owner 2026-12-18, big polylines).
+export class SolverCrash extends Error {
+    constructor() {
+        super('The solver ran out of memory: too many unknowns are connected. It is restarted;'
+            + ' try a smaller change or fewer constraints');
+    }
+}
+const crashed = new WeakMap<GcsWrapper, () => void>();
+const isAbort = (e: unknown): boolean => e instanceof Error && /^Aborted\(/.test(e.message);
+
 function runOnce(gcs: GcsWrapper, prims: SketchPrimitive[]): Pass {
+    try {
+        return runGcs(gcs, prims);
+    } catch (e) {
+        if (!isAbort(e)) throw e;
+        crashed.get(gcs)?.();
+        throw new SolverCrash();
+    }
+}
+
+function runGcs(gcs: GcsWrapper, prims: SketchPrimitive[]): Pass {
     gcs.clear_data();
     // Free parameters (point on spline) first: constraints refer to them by name.
     const free = prims.filter((p) => (p as { type: string }).type === 'param' && p.id.startsWith(FREE));
@@ -964,11 +985,91 @@ function extract(d: Drawing, out: SketchPrimitive[], comp: Component): { points:
 
 const OK_STATUS = (s: number): boolean => s === 0 || s === 1; // Success, Converged
 
+// A component of polyline segments only, without constraints (owner 2026-12-18: simplified
+// outlines with hundreds of arcs are too big for the solver's memory). It is not sent to the
+// solver: a moved vertex takes the centers of its arc segments along, see followArcs.
+function plainPolyline(d: Drawing, comp: Component): boolean {
+    return comp.constraints.length === 0 && !comp.rigid?.length && !comp.axes?.length
+        && comp.entities.every((id) => d.ownerOf(id) !== id);
+}
+
+// Places of a plain polyline component's free points after `moved` (new places). An arc segment
+// with a moved end keeps its sweep (the center follows); a moved center alone slides along the
+// middle line of the chord. Null: a center that has to follow is fixed or shared, or a chord or
+// sweep collapses (then the solver decides).
+function followArcs(d: Drawing, comp: Component, moved: ReadonlyMap<Id, Pt>): Map<Id, Pt> | null {
+    const at = (id: Id): Pt => moved.get(id) ?? P(d, id);
+    const out = new Map<Id, Pt>(comp.points.map((p) => [p, at(p)]));
+    const fixed = new Set(comp.fixedPoints), placed = new Set<Id>();
+    for (const id of comp.entities) {
+        const e = d.geo(id);
+        if (e?.type !== 'arc') continue;
+        const s = at(e.s), t = at(e.e), c = at(e.c);
+        const rs = Math.hypot(s.x - c.x, s.y - c.y), rt = Math.hypot(t.x - c.x, t.y - c.y);
+        if (Math.abs(rs - rt) <= ARC_FOLLOW_EQ * Math.max(1, rs, rt)) continue;
+        const l = Math.hypot(t.x - s.x, t.y - s.y);
+        if (l < MIN_LENGTH || fixed.has(e.c) || placed.has(e.c)) return null;
+        const n = { x: -(t.y - s.y) / l, y: (t.x - s.x) / l }, m = { x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 };
+        let k: number;
+        if (moved.has(e.c) && !moved.has(e.s) && !moved.has(e.e)) {
+            k = (c.x - m.x) * n.x + (c.y - m.y) * n.y;
+        } else {
+            // Counterclockwise sweep from s to e before the move
+            const s0 = P(d, e.s), t0 = P(d, e.e), c0 = P(d, e.c);
+            let sweep = Math.atan2(t0.y - c0.y, t0.x - c0.x) - Math.atan2(s0.y - c0.y, s0.x - c0.x);
+            while (sweep <= 0) sweep += 2 * Math.PI;
+            while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI;
+            const half = Math.sin(sweep / 2);
+            if (half < MIN_LENGTH) return null;
+            k = l / (2 * half) * Math.cos(sweep / 2);
+        }
+        out.set(e.c, { x: m.x + n.x * k, y: m.y + n.y * k });
+        placed.add(e.c);
+    }
+    return out;
+}
+
+// The result of a plain polyline component: nothing is fully constrained.
+function plainResult(d: Drawing, comp: Component, points: Map<Id, Pt>): CompResult {
+    const free = new Set(comp.points);
+    const entityFree = new Map(comp.entities.map((id) => {
+        const e = d.geo(id);
+        const n = e ? entityPointIds(e).filter((p) => free.has(p)).length * 2 - (e.type === 'arc' ? 1 : 0) : 0;
+        return [id, Math.max(0, n)];
+    }));
+    return { ok: true, status: 0, dof: freeDof(d, comp), conflicting: [], redundant: [], points, radii: new Map(),
+        entityFree, freePartial: new Map(), error: null };
+}
+
 export class Solver {
     private cache = new Map<string, CompResult>();
     private cacheOrder: string[] = [];
+    private g: GcsWrapper;
+    private reloading: Promise<void> | null = null;
 
-    constructor(readonly gcs: GcsWrapper) {}
+    // `load` makes a new solver module after a crash (SolverCrash).
+    constructor(gcs: GcsWrapper, private readonly load?: () => Promise<GcsWrapper>) {
+        this.g = gcs;
+        this.watch(gcs);
+    }
+
+    get gcs(): GcsWrapper { return this.g; }
+
+    // Resolves when a restart after a crash is done (at once when there is none).
+    restarted(): Promise<void> { return this.reloading ?? Promise.resolve(); }
+
+    private watch(gcs: GcsWrapper): void {
+        crashed.set(gcs, () => {
+            const load = this.load;
+            if (!load || this.reloading) return;
+            this.reloading = load().then((g) => {
+                this.g = g;
+                this.watch(g);
+                this.cache.clear();
+                this.cacheOrder = [];
+            }, () => { /* The next solve reports the crash again */ }).finally(() => { this.reloading = null; });
+        });
+    }
 
     // Cache key: everything the solve of `comp` depends on.
     private key(d: Drawing, comp: Component, values: ParamValues): string {
@@ -1012,6 +1113,10 @@ export class Solver {
             ok: false, status: -1, dof: 0, conflicting: ids, redundant: [], points: new Map(), radii: new Map(),
             entityFree: null, freePartial: new Map(), error,
         });
+        if (plainPolyline(d, comp)) {
+            const pts = followArcs(d, comp, new Map());
+            if (pts) return plainResult(d, comp, pts);
+        }
         let prims: SketchPrimitive[];
         try {
             prims = buildPrims(d, comp, values, hold ? { hold } : {});
@@ -1243,6 +1348,25 @@ export class Solver {
         for (const comp of comps) {
             const mine = targets.filter((t) => (t.kind === 'point' ? comp.points.includes(t.id) : comp.entities.includes(t.e)));
             if (mine.length === 0) continue;
+            if (plainPolyline(d, comp)) {
+                const moved = new Map<Id, Pt>();
+                const [a] = mine;
+                if (hold && a?.kind === 'point') {
+                    const p = P(d, a.id), dx = a.x - p.x, dy = a.y - p.y;
+                    for (const id of comp.points) {
+                        if (!hold.move.has(id)) continue;
+                        const q = P(d, id);
+                        moved.set(id, { x: q.x + dx, y: q.y + dy });
+                    }
+                } else if (!hold) {
+                    for (const t of mine) if (t.kind === 'point') moved.set(t.id, { x: t.x, y: t.y });
+                }
+                const pts = moved.size && mine.every((t) => t.kind === 'point') ? followArcs(d, comp, moved) : null;
+                if (pts) {
+                    for (const [k, v] of pts) points.set(k, v);
+                    continue;
+                }
+            }
             let prims: SketchPrimitive[];
             try {
                 prims = buildPrims(d, comp, values, hold ? { drag: mine, hold } : { drag: mine });

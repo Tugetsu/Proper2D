@@ -1561,6 +1561,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.partCmds.edit) out.push(item('Finish editing part', 'partfinish'));
         if (n > 0) {
             out.push(...this.constraintContextItems());
+            // Polylines and texts break up into their pieces (owner 2026-12-18: not found in the menus)
+            if ([...this.selection].some((id) => { const t = this.drawing.entity(id)?.type; return t === 'polyline' || t === 'text'; })) {
+                out.push(item('Explode', 'xp'));
+            }
             out.push(item('Delete', 'er'), item('Copy', 'cp'), item('Cut', 'cut'), item('Select connected', 'tc'),
                 item('Lock', 'lock'), item('Zoom to selection', 'zs'), item('Deselect all', 'tn'));
         }

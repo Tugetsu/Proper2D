@@ -803,6 +803,10 @@ Collected from the owner's message and screenshots. The answers are in DECISIONS
       be smooth, the original can be kept; the new path shows while the values change, with the
       count and the largest difference. Allowance 0 merges only what lies on one line or circle
       (as before). Tests: `tests/unit/fit.test.ts`, `tests/e2e/simplify.spec.ts`
+- [x] A simplified outline can be moved and its vertices edited: polylines without constraints
+      need no solver (the solver ran out of memory with about 150 arc segments), and a solver that
+      runs out of memory starts again. Explode in the right-click menu of polylines. Tests:
+      `tests/unit/bigpoly.test.ts`, `tests/e2e/simplify.spec.ts`
 
 ---
 

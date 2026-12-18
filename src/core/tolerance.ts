@@ -95,3 +95,7 @@ export const STOP_EQ = 1e-3;
 // and the part of the allowance used for cutting old arcs and curves into points.
 export const FIT_DUP_EQ = 1e-6;
 export const FIT_FLAT_PART = 0.1;
+
+// A polyline arc segment whose center is this much (relative to its radius, at least 1 mm) nearer
+// one end than the other has had an end moved: its center follows (polylines without constraints).
+export const ARC_FOLLOW_EQ = 1e-7;

@@ -5,7 +5,7 @@ It combines QCAD-style precise drafting with a parametric constraint solver (Fre
 PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
 app for Windows 11 and Linux.
 
-Status: early development (version 0.4.2). Phases 0 to 16 and 19 of the
+Status: early development (version 0.4.3). Phases 0 to 16 and 19 of the
 [roadmap](docs/ROADMAP.md) are built; a few boxes still wait for manual checks (the
 installers and file association of Phase 3, DXF export in LightBurn of Phase 9).
 
@@ -156,8 +156,8 @@ installers on GitHub. To publish a new release:
 2. Tag the commit with the same version and push the tag:
 
    ```
-   git tag v0.4.2
-   git push origin v0.4.2
+   git tag v0.4.3
+   git push origin v0.4.3
    ```
 
 The workflow builds the installers and publishes them as a GitHub Release. It stops if

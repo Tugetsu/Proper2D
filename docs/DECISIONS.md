@@ -975,6 +975,15 @@ Append-only. Format: date - question - decision - reason.
   same layer, color, line type and weight - owner (the note), Claude (what is kept).
 - 2026-12-18 - The values are remembered while the program runs, not in the file or the settings
   - Claude.
+- 2026-12-18 - A polyline without constraints is not sent to the solver - Claude, after the owner
+  could not move or edit a simplified outline. The solver's memory is fixed at about 21 MB; a
+  polyline of about 150 arc segments or more made it run out, and after that it could not be used
+  until the program started again. Now a moved vertex takes the centers of its arc segments along,
+  each arc keeping its sweep; a moved center slides along the middle line of its chord; nothing else
+  moves. A polyline with constraints is solved as before.
+- 2026-12-18 - A solver that runs out of memory is loaded again; the change that needed it is not
+  made and its message says so - Claude.
+- 2026-12-18 - Explode is in the right-click menu of polylines and texts - owner (did not find it).
 
 ## Project folder and VS Code (2026-12-17)
 

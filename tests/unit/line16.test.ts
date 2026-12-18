@@ -244,7 +244,10 @@ describe('line tools and constraints work the same on a polyline segment', () =>
             ed.setSelection([mk(kind, a1, a2), mk(kind, b1, b2)]);
             return ed.contextItems().map((i) => i.label);
         };
-        expect(items('polyline')).toEqual(items('line'));
+        // The same, apart from Explode, which polylines have (2026-12-18)
+        expect(items('polyline').filter((x) => x !== 'Explode')).toEqual(items('line'));
         expect(items('polyline')).toContain('Perpendicular');
+        expect(items('polyline')).toContain('Explode');
+        expect(items('line')).not.toContain('Explode');
     });
 });

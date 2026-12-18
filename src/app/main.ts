@@ -77,7 +77,7 @@ async function start(): Promise<void> {
     try {
         state.gcs = await loadPlaneGcs({ wasmUrl });
         state.solverText = S.solverReady;
-        ed.setSolver(new Solver(state.gcs));
+        ed.setSolver(new Solver(state.gcs, () => loadPlaneGcs({ wasmUrl })));
     } catch (e) {
         state.error = e instanceof Error ? e.message : String(e);
         state.solverText = S.solverFailed + state.error;
