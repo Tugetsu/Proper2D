@@ -951,6 +951,31 @@ Append-only. Format: date - question - decision - reason.
   other place on it, so that round values stay easy. Snapping does not tie anything to the axes
   (decision of 2026-12-16 stays).
 
+### Simplify with an allowance (2026-12-18)
+
+- 2026-12-18 - Modify > Polyline > Simplify (M P M) asks for an allowance and fits the polyline
+  again - owner. The fields: allowance (default 0.05 mm), result (lines only / lines and arcs, the
+  default / curves), corner angle, smooth joints, keep the original. Allowance 0 does what
+  Simplify did before. The new path shows on the canvas while the dialog is open - owner.
+- 2026-12-18 - How it is fitted - Claude. Old arcs and curves are cut into points first (a tenth of
+  the allowance); the rest of the allowance is for the fit, and the largest difference is measured
+  both ways (old to new, new to old) along the shapes. Lines: Douglas-Peucker. Lines and arcs:
+  from each point the longest line or arc (through the middle or the farthest point) that stays
+  within the allowance. Curves: least-squares cubics, split at the worst point (Schneider).
+- 2026-12-18 - A corner is where the path turns more than the corner angle (default 30 deg)
+  within twice the allowance - Claude. The window keeps the wobble of a traced outline from
+  making corners everywhere. The new path keeps those points; a closed path without corners is
+  fitted as one ring.
+- 2026-12-18 - Smooth joints make pairs of arcs (biarcs) that leave and arrive the way the old path
+  goes there, so the arcs meet without a kink; this gives about twice the pieces of free arcs. A
+  pair is not used for one old segment (that would add pieces): a kink stays there. Curves are
+  always smooth between corners. Default on - Claude.
+- 2026-12-18 - Constraints on the old polyline, its segments or vertices go with it; the note in
+  the dialog says how many. With "keep the original" the new polyline is added beside it with the
+  same layer, color, line type and weight - owner (the note), Claude (what is kept).
+- 2026-12-18 - The values are remembered while the program runs, not in the file or the settings
+  - Claude.
+
 ## Project folder and VS Code (2026-12-17)
 
 - 2026-12-17 - The program stays in TypeScript with the C++ solver and the Rust shell; no rewrite

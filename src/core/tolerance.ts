@@ -90,3 +90,8 @@ export const FRAME_ROT_EQ = 1e-12;
 // differs by more than this is told to the user (mm).
 export const MOVE_EQ = 1e-6;
 export const STOP_EQ = 1e-3;
+
+// Simplify with an allowance (owner 2026-12-18): points of the old path closer than this are one,
+// and the part of the allowance used for cutting old arcs and curves into points.
+export const FIT_DUP_EQ = 1e-6;
+export const FIT_FLAT_PART = 0.1;

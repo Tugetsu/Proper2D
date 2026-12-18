@@ -183,6 +183,20 @@ Proper2D asks whether to drop it or to cancel.
 The Modify menu also has divide, break out, clip, stretch, explode, join, polyline editing (nodes, segments, close / open, reverse, simplify), boolean operations
 (union, subtract, intersect, exclude), draw order and the property painter.
 
+**Simplify** (Modify > Polyline > Simplify, M P M) makes a polyline of many short segments, such as
+a traced outline, into a few lines, arcs or curves. Select the polylines first, or click one after
+M P M. The dialog asks:
+
+- *Allowance*: how far the new path may be from the old one. 0 merges only segments that lie on
+  one line or circle.
+- *Result*: lines only, lines and arcs, or curves (Bezier).
+- *Corner angle*: a sharper bend stays a corner.
+- *Smooth joints*: arcs meet without a kink where the old path was smooth (more pieces).
+- *Keep the original*: the new polyline is added beside the old one.
+
+The new path shows on the canvas while you change the values, and the dialog tells how many pieces
+it has and the largest difference. Constraints on the old polyline go with it.
+
 ## 6. Constraints and dimensions
 
 Constraints keep the drawing's intent when something changes.

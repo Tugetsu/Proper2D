@@ -797,6 +797,13 @@ Collected from the owner's message and screenshots. The answers are in DECISIONS
 - [x] Auto snap finds the X and Y axes while drawing: on the axis, perpendicular to it and where
       an object crosses it. Before, only the origin was found
 
+### Added after 0.4.1
+- [x] Simplify with an allowance (M P M): a dialog fits the selected polylines again with lines,
+      lines and arcs, or curves that stay within the allowance; sharp corners stay, the joints can
+      be smooth, the original can be kept; the new path shows while the values change, with the
+      count and the largest difference. Allowance 0 merges only what lies on one line or circle
+      (as before). Tests: `tests/unit/fit.test.ts`, `tests/e2e/simplify.spec.ts`
+
 ---
 
 ## Appendix A - QCAD feature mapping

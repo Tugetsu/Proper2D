@@ -181,9 +181,9 @@ test('right-click submenus with key letters; key panel at the cursor; recent fil
     const panel = page.getByTestId('key-panel');
     const p1 = await panel.boundingBox();
     expect(Math.hypot((p1?.x ?? 0) - c.x, (p1?.y ?? 0) - c.y)).toBeLessThan(30);
-    await page.mouse.move(c.x + 100, c.y - 80);
+    await page.mouse.move(c.x - 100, c.y - 80); // With room at the right for the wider letters of Linux too, else the panel goes to the left
     await page.keyboard.press('t');
-    await expect.poll(async () => { const q = await panel.boundingBox(); return Math.hypot((q?.x ?? 0) - c.x - 100, (q?.y ?? 0) - c.y + 80); })
+    await expect.poll(async () => { const q = await panel.boundingBox(); return Math.hypot((q?.x ?? 0) - c.x + 100, (q?.y ?? 0) - c.y + 80); })
         .toBeLessThan(30);
     await page.screenshot({ path: SHOTS + 'phase15-key-panel.png' });
     // A press anywhere else closes the key panel and the menu (Phase 16).

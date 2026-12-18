@@ -917,6 +917,15 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
 
     drawSelectionBox(ctx, ed);
     if (ed.autoPreview) drawFoundMarks(ctx, v, ed.autoPreview);
+    if (ed.fitPreview) {
+        ctx.strokeStyle = COLORS.preview;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        for (const s of ed.fitPreview) tracePath(ctx, v, s);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+    }
 
     if (ed.boxDrag) {
         const a = v.toScreen(ed.boxDrag.startWorld), b = ed.boxDrag.endScreen;

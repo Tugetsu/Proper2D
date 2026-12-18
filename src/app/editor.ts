@@ -8,6 +8,7 @@ import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
 import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../core/parts';
 import { PartCommands, type ScreenXf } from './partCmds';
+import { simplifyDialog } from './simplifyCmd';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
 import { effectiveLineweight, entityBox, entityShape, lineAngle, P } from '../core/entities';
@@ -31,7 +32,7 @@ import {
     boxInside, boxIsEmpty, boxUnion, dist, distToShape, emptyBox, shapeBox, shapeTouchesBox, type Box,
 } from '../core/geom';
 import {
-    CLICK_SLOP_PX, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SIMPLIFY_EQ, SNAP_RADIUS_MAX_PX,
+    CLICK_SLOP_PX, PICK_RADIUS_PX, PRECISION_MAX, PRECISION_MIN, SNAP_RADIUS_MAX_PX,
     SNAP_RADIUS_MIN_PX,
 } from '../core/tolerance';
 import {
@@ -64,7 +65,7 @@ import { readValue } from './valueText';
 import { boxOptions, cardOptions, optionOf, TOOL_KEY, toolKeys } from './toolkeys';
 import { SLOTS, SlotTool } from '../tools/slot';
 import {
-    arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, simplifyPoly, type JoinReport,
+    arcsToLines, explodePolylines, joinEntities, reversePoly, setClosed, type JoinReport,
 } from '../core/polyedit';
 import { nearestSeg } from '../core/poly';
 import { plainObject } from '../core/symmetric';
@@ -234,6 +235,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     readonly selCmds: SelectCommands = new SelectCommands(this);
     readonly layerCmds: LayerCommands = new LayerCommands(this);
     autoPreview: readonly { kind: FoundKind; at: Pt }[] | null = null; // Auto-constrain preview marks
+    fitPreview: readonly Shape[] | null = null; // Simplify: the new paths while its dialog is open
     selectedConstraints = new Set<Id>();
     // Selected nodes (solver points) of selected entities, in click order (owner
     // decision 2026-12-12: nodes are selectable).
@@ -2892,7 +2894,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('oj', 'Open polyline', () => { this.polyCommand('oj', 'Open polyline', (tx, id) => { setClosed(tx, id, false); }); });
         add('rv', 'Reverse', () => { this.polyCommand('rv', 'Reverse', (tx, id) => { reversePoly(tx, id); }); });
         add('os', 'Simplify polyline', () => {
-            this.polyCommand('os', 'Simplify polyline', (tx, id) => { simplifyPoly(tx, id, SIMPLIFY_EQ); });
+            const ids = this.selectedPolylines();
+            if (ids.length) simplifyDialog(this, ids);
+            else this.startTool(new PolyPickTool(this, 'os', 'Simplify polyline', 'Click on a polyline', (id) => {
+                simplifyDialog(this, [id]);
+                return true;
+            }));
         });
         add('arclines', 'Arc segments to lines', () => {
             void ask({ title: 'Arc segments to lines', text: 'Each arc segment of the polyline becomes this many line segments.',

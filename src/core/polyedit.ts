@@ -7,12 +7,13 @@
 //   segments) gets its equal-length and midpoint constraints disabled.
 // No DOM.
 
-import { isDim } from './constraints';
+import { constraintEntityRefs, constraintPointRefs, isDim } from './constraints';
 import { closestParam, splitCubic, type Cubic } from './curve';
 import { arcGeom, P } from './entities';
 import type { NewSeg, Tx } from './drawing';
 import { add, angleTo, circleCircle, cross, dist, lineCircle, lineLine, mul, polar, sub } from './geom';
-import { bulgeArc, segPart } from './poly';
+import { fitPath, type FitOptions, type FitPath } from './fit';
+import { bulgeArc, polyParts, segPart } from './poly';
 import { CONNECT_EQ, MIN_LENGTH, POINT_EQ } from './tolerance';
 import { segEnds, type Entity, type Id, type PolylineEnt, type PolySeg, type Pt } from './types';
 
@@ -578,6 +579,41 @@ export function simplifyPoly(tx: Tx, id: Id, tol: number): number {
     }
     disableLengthCons(tx, changed);
     return removed;
+}
+
+// ---- simplify with an allowance (owner 2026-12-18) ----
+
+// The new path of a polyline (nothing changes).
+export function fitPolylinePath(d: Tx['drawing'], e: Readonly<PolylineEnt>, o: Readonly<FitOptions>): FitPath {
+    return fitPath(polyParts(d, e), e.closed, o);
+}
+
+// Constraints that use the polyline, its segments or its vertices (they go when it is fitted again).
+export function polylineConstraints(d: Tx['drawing'], e: Readonly<PolylineEnt>): Id[] {
+    const own = new Set<Id>([e.id, ...e.segs.map((g) => g.id), ...e.v]);
+    return d.constraints().filter((c) => constraintEntityRefs(c).some((x) => own.has(x)) || constraintPointRefs(c).some((x) => own.has(x)))
+        .map((c) => c.id);
+}
+
+// The polyline (or, keep = true, a new one beside it) becomes the fitted path. Returns its id.
+export function applyFit(tx: Tx, id: Id, f: Readonly<FitPath>, keep: boolean): Id {
+    const e = keep ? tx.drawing.entity(id) : polyOf(tx, id);
+    if (e?.type !== 'polyline') throw new Error('Entity ' + id + ' is not a polyline');
+    if (f.pieces.length === 0) throw new Error('Polyline ' + id + ': nothing to fit');
+    const v: Id[] = [tx.addPoint(f.start.x, f.start.y)], segs: NewSeg[] = [];
+    f.pieces.forEach((q, i) => {
+        if (!(f.closed && i === f.pieces.length - 1)) v.push(tx.addPoint(q.b.x, q.b.y)); // Closed: the last ends at the start
+        if (q.k === 'line') segs.push({ k: 'line' });
+        else if (q.k === 'arc') segs.push({ k: 'arc', c: tx.addPoint(q.c.x, q.c.y), ccw: q.ccw });
+        else segs.push({ k: 'cubic', h1: tx.addPoint(q.h1.x, q.h1.y), h2: tx.addPoint(q.h2.x, q.h2.y) });
+    });
+    if (f.closed && v.length < 3 && segs.every((g) => g.k === 'line')) throw new Error('Polyline ' + id + ': too few segments left');
+    if (!keep) {
+        rebuild(tx, e, v, segs, f.closed);
+        return id;
+    }
+    return tx.addEntity({ type: 'polyline', v, segs, closed: f.closed, layer: e.layer, color: e.color, linetype: e.linetype,
+        lineweight: e.lineweight, ltscale: e.ltscale, construction: e.construction });
 }
 
 // Polyline vertex positions closer than POINT_EQ (for tools that refuse degenerate input).
