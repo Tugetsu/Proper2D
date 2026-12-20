@@ -16,7 +16,8 @@ export default defineConfig({
     fullyParallel: true,
     forbidOnly: !!process.env['CI'],
     retries: 0,
-    reporter: [['list']],
+    // On GitHub also as notes of the run: readable without opening the log
+    reporter: process.env['GITHUB_ACTIONS'] ? [['list'], ['github']] : [['list']],
     use: {
         baseURL: TEST_URL,
         trace: 'retain-on-failure',

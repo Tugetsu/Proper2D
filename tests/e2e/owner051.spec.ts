@@ -12,34 +12,40 @@ test('the font list writes the computer\'s fonts in themselves', async ({ page }
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(TEST_URL);
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15000 });
-    // Fonts every Windows has (the browser finds them by their full names)
-    await page.evaluate(() => {
-        window.__proper2d?.lib.setKnownFonts([
-            { name: 'Arial Bold', path: 'Arial-BoldMT', source: 'system' },
-            { name: 'Courier New', path: 'CourierNewPSMT', source: 'system' },
-            { name: 'Times New Roman Italic', path: 'TimesNewRomanPS-ItalicMT', source: 'system' },
-        ]);
+    // A monospaced font this computer has (Windows: Courier New; Linux: DejaVu or Liberation Mono),
+    // found by its full name as the font list finds it
+    const mono = await page.evaluate(async () => {
+        for (const n of ['Courier New', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Menlo']) {
+            try {
+                await new FontFace('probe', 'local("' + n + '")').load();
+                return n;
+            } catch { /* Not on this computer */ }
+        }
+        return null;
     });
+    expect(mono).not.toBeNull();
+    const name = mono ?? '';
+    await page.evaluate((n) => {
+        window.__proper2d?.lib.setKnownFonts([{ name: n, path: n, source: 'system' }]);
+    }, name);
     await submit(page, 'te');
     await page.locator('button[data-field=font]').click();
-    const row = (n: string) => page.locator(`[data-font="${n}"] span.font-name`);
-    await expect(row('Courier New')).toBeVisible();
-    for (const n of ['Arial Bold', 'Courier New', 'Times New Roman Italic']) {
-        await expect(row(n)).toHaveCSS('font-family', `"p2d ${n}", sans-serif`);
-    }
-    // Drawn in the font itself: the monospaced and the bold names have other widths than in the UI font
-    await page.evaluate(() => document.fonts.ready);
-    await expect.poll(() => page.evaluate(() => document.fonts.check('15px "p2d Courier New"'))).toBe(true);
-    const widths = await page.evaluate(() => {
+    const row = page.locator(`[data-font="${name}"] span.font-name`);
+    await expect(row).toBeVisible();
+    await expect(row).toHaveCSS('font-family', `"p2d ${name}", sans-serif`);
+    // Drawn in the font itself: a monospaced name has another width than in the UI font
+    await expect.poll(() => page.evaluate((n) => document.fonts.check('15px "p2d ' + n + '"'), name)).toBe(true);
+    const widths = await page.evaluate((n) => {
         const w = (font: string): number => {
             const c = document.createElement('canvas').getContext('2d');
             if (!c) return 0;
             c.font = font;
-            return c.measureText('Courier New').width;
+            return c.measureText(n).width;
         };
-        return { own: w('15px "p2d Courier New"'), ui: w('15px sans-serif') };
-    });
+        return { own: w('15px "p2d ' + n + '"'), ui: w('15px sans-serif') };
+    }, name);
     expect(Math.abs(widths.own - widths.ui)).toBeGreaterThan(5);
+    await page.locator(`[data-font="${name}"]`).scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'tests/e2e/screenshots/owner051-fonts.png' });
     expect(errors).toEqual([]);
 });
