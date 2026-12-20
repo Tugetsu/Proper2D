@@ -1,16 +1,42 @@
-// Autosave and recovery (SPEC 16): every `intervalMs` (default 2 min) a dirty drawing is
-// written to a recovery store; on start the app offers to recover it. The record is
-// removed when the drawing is saved, closed with New/Open, or recovery is declined.
+// Autosave and recovery (SPEC 16): every `intervalMs` (default 2 min) the dirty drawings (one per
+// file tab, Phase 17) are written to a recovery store; on start the app offers to recover them.
+// The record is rewritten when a drawing is saved or its tab closed, and removed when none is
+// left unsaved, when the program is closed after asking, or when recovery is declined.
 
 import type { Drawing } from '../core/drawing';
 import { writeP2d } from '../io/p2d/writer';
 
 export const AUTOSAVE_INTERVAL_MS = 2 * 60 * 1000;
 
-export interface RecoveryRecord {
+export interface RecoveredDrawing {
     name: string; // File name shown to the user
-    time: number; // Date.now() of the autosave
     text: string; // Canonical .p2d text
+}
+
+// The first drawing in name and text (as records were before the file tabs), further tabs in more.
+export interface RecoveryRecord extends RecoveredDrawing {
+    time: number; // Date.now() of the autosave
+    more?: RecoveredDrawing[];
+}
+
+// All drawings of a record.
+export function recoveredDrawings(r: RecoveryRecord): RecoveredDrawing[] {
+    return [{ name: r.name, text: r.text }, ...(r.more ?? [])];
+}
+
+// A record read back from JSON, or null when it is not one.
+export function recoveryFromJson(v: unknown): RecoveryRecord | null {
+    if (typeof v !== 'object' || v === null) return null;
+    const r = v as Partial<RecoveryRecord>;
+    if (typeof r.name !== 'string' || typeof r.time !== 'number' || typeof r.text !== 'string') return null;
+    const more = Array.isArray(r.more) ? r.more.filter((m: Partial<RecoveredDrawing>): m is RecoveredDrawing =>
+        typeof m.name === 'string' && typeof m.text === 'string').map((m) => ({ name: m.name, text: m.text })) : [];
+    return { name: r.name, time: r.time, text: r.text, ...(more.length ? { more } : {}) };
+}
+
+export interface AutosaveDoc {
+    drawing: Drawing;
+    name: string;
 }
 
 export interface RecoveryStore {
@@ -59,7 +85,7 @@ export class IdbStore implements RecoveryStore {
     }
 
     async get(): Promise<RecoveryRecord | null> {
-        return (await this.run<RecoveryRecord | undefined>('readonly', (s) => s.get(KEY))) ?? null;
+        return recoveryFromJson(await this.run<unknown>('readonly', (s) => s.get(KEY)));
     }
     async put(r: RecoveryRecord): Promise<void> { await this.run('readwrite', (s) => s.put(r, KEY)); }
     async clear(): Promise<void> { await this.run('readwrite', (s) => s.delete(KEY)); }
@@ -67,13 +93,24 @@ export class IdbStore implements RecoveryStore {
 
 export class Autosaver {
     private timer: ReturnType<typeof setInterval> | null = null;
-    private lastSeq = -1;
+    private last: string | null = null; // What the record holds (drawings and their changes); null: none written
+    private readonly ids = new WeakMap<Drawing, number>();
+    private nextId = 1;
 
     constructor(
         private readonly store: RecoveryStore,
-        private readonly current: () => { drawing: Drawing; name: string },
+        private readonly current: () => AutosaveDoc | readonly AutosaveDoc[], // The open drawings
         private readonly now: () => number = Date.now,
     ) {}
+
+    private idOf(d: Drawing): number {
+        let id = this.ids.get(d);
+        if (id === undefined) {
+            id = this.nextId++;
+            this.ids.set(d, id);
+        }
+        return id;
+    }
 
     start(intervalMs = AUTOSAVE_INTERVAL_MS): void {
         this.stop();
@@ -88,22 +125,32 @@ export class Autosaver {
     // Save when dirty and changed since the last autosave; clear when clean. Returns
     // true when a record was written.
     async tick(): Promise<boolean> {
-        const { drawing, name } = this.current();
-        if (!drawing.dirty) {
-            if (this.lastSeq !== -1) {
-                this.lastSeq = -1;
+        const cur = this.current();
+        const docs = ('drawing' in cur ? [cur] : cur).filter((c) => c.drawing.dirty);
+        const first = docs[0];
+        if (!first) {
+            if (this.last !== null) {
+                this.last = null;
                 await this.store.clear();
             }
             return false;
         }
-        if (drawing.seq === this.lastSeq) return false;
-        this.lastSeq = drawing.seq;
-        await this.store.put({ name, time: this.now(), text: writeP2d(drawing) });
+        const key = docs.map((c) => String(this.idOf(c.drawing)) + ':' + String(c.drawing.seq) + ':' + c.name).join('|');
+        if (key === this.last) return false;
+        this.last = key;
+        const more = docs.slice(1).map((c) => ({ name: c.name, text: writeP2d(c.drawing) }));
+        await this.store.put({ name: first.name, time: this.now(), text: writeP2d(first.drawing), ...(more.length ? { more } : {}) });
         return true;
     }
 
+    // Write the record again now (a drawing was saved or its tab closed): the unsaved ones stay.
+    async sync(): Promise<void> {
+        this.last = '';
+        await this.tick();
+    }
+
     async discard(): Promise<void> {
-        this.lastSeq = -1;
+        this.last = null;
         await this.store.clear();
     }
 }

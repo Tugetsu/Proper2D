@@ -132,7 +132,8 @@ names in the program.
   Ctrl+G group, Ctrl+Shift+G ungroup, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, arrow keys
   move the selection, F8 cursor readout, Space+drag or middle drag pan, wheel zoom at cursor.
   Desktop app also: Ctrl+W close the drawing, Ctrl+Q quit (both ask to save); the
-  webview's reload, print, find and page zoom keys are switched off.
+  webview's reload, find and page zoom keys are switched off. Ctrl+P is Proper2D's print
+  (Phase 17), not the webview's.
   All shortcuts are configurable in preferences.
 
 ## 4. Document model

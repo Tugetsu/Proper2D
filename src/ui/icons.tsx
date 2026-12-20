@@ -26,7 +26,7 @@ const GROUP_ICON: Record<string, string> = {
     D: 'draw', 'D L': 'cat-line', 'D A': 'cat-arc', 'D C': 'cat-circle', 'D S': 'cat-shape', 'D E': 'cat-ellipse', 'D U': 'cat-spline',
     'D T': 'cat-text', 'D I': 'cat-image', M: 'cat-modify', 'M A': 'align-left', 'M P': 'cat-polyline', 'M L': 'lock',
     C: 'cat-constrain', 'C G': 'cat-constrain', 'C D': 'cat-dimension', S: 'cat-select', N: 'cat-snap', 'N R': 'restrict-ortho',
-    L: 'layers', G: 'group', P: 'part', 'P L': 'bl', V: 'view', 'V A': 'panels', 'V Y': 'vd', F: 'open', 'F I': 'import', 'F E': 'export',
+    L: 'layers', G: 'group', P: 'part', 'P L': 'bl', V: 'view', 'V A': 'panels', 'V Y': 'vd', F: 'open', 'F I': 'import', 'F E': 'export', 'F P': 'print', 'F T': 'nexttab',
     E: 'copy', 'E P': 'prefs', H: 'help',
 };
 

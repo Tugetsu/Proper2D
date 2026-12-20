@@ -8,6 +8,7 @@ import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
 import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../core/parts';
 import { PartCommands, type ScreenXf } from './partCmds';
+import { PrintPreview, type Printer } from './printCmds';
 import { simplifyDialog } from './simplifyCmd';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
@@ -39,7 +40,7 @@ import {
     AXIS_X, AXIS_Y, entityPointIds, ORIGIN_PT, type Entity, type Id, type ImageEnt, type Layer, type Param, type Pt, type TextEnt,
 } from '../core/types';
 import { gridSpacing } from '../render/grid';
-import { View } from '../render/view';
+import { View, type ViewState } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
@@ -104,6 +105,15 @@ import { SolveState } from './solveState';
 import { fmtDeg, fmtNum } from './format';
 import { entityReadout } from './readout';
 
+// The editor state of a file tab that is not shown (Phase 17).
+export interface DocView {
+    view: { state: ViewState; history: ViewState[] };
+    selection: Id[];
+    constraints: Id[];
+    points: Id[];
+    relZero: Pt;
+}
+
 export interface Mods {
     shift: boolean;
     ctrl: boolean;
@@ -159,6 +169,10 @@ const SHIFT_STEPS = { angle: ROTATE_SNAP, length: 0 }; // Shift while drawing or
 const TYPED_LABEL_PX = 28; // Labels of typed dimensions from the geometry
 
 const OPEN_ENDS_PX = 80; // Free ends this near the cursor are marked while drawing
+
+// Commands that leave the print preview open (Phase 17); Zoom all shows its sheets.
+const PREVIEW_COMMANDS: ReadonlySet<string> = new Set(['print', 'printpreview', 'zoomin', 'zoomout', 'za', 'save', 'saveas',
+    'quit', 'readout', 'prefs', 'shortcuts', 'about']);
 
 export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     drawing: Drawing;
@@ -236,6 +250,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     readonly layerCmds: LayerCommands = new LayerCommands(this);
     autoPreview: readonly { kind: FoundKind; at: Pt }[] | null = null; // Auto-constrain preview marks
     fitPreview: readonly Shape[] | null = null; // Simplify: the new paths while its dialog is open
+    print: PrintPreview | null = null; // Print preview (Phase 17): open while not null
+    printer: Printer | null = null; // The platform's print dialog (set by the app)
     selectedConstraints = new Set<Id>();
     // Selected nodes (solver points) of selected entities, in click order (owner
     // decision 2026-12-12: nodes are selectable).
@@ -314,6 +330,34 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.relZero = { x: 0, y: 0 };
         this.attachDrawing();
         this.zoomExtents();
+        this.changed();
+        this.checkFonts();
+    }
+
+    // What a file tab keeps of the editor while another tab is shown (Phase 17).
+    saveDoc(): DocView {
+        return { view: this.view.saveAll(), selection: [...this.selection], constraints: [...this.selectedConstraints],
+            points: [...this.selectedPoints], relZero: this.relZero };
+    }
+
+    // Show the drawing of a file tab, with its view and selection when it had them (otherwise
+    // the whole drawing in view).
+    showDoc(d: Drawing, fileName: string, v: DocView | null): void {
+        if (this.print) this.closePrint();
+        this.swapDrawing(d);
+        this.fileName = fileName;
+        this.contextMenu = null;
+        this.keyPath = null;
+        if (v) {
+            this.view.restoreAll(v.view);
+            this.selection = new Set(v.selection.filter((id) => d.entity(id) !== undefined));
+            this.selectedConstraints = new Set(v.constraints.filter((id) => d.constraint(id) !== undefined));
+            this.selectedPoints = new Set(v.points.filter((id) => d.point(id) !== undefined));
+            this.relZero = v.relZero;
+        } else {
+            this.relZero = { x: 0, y: 0 };
+            this.zoomExtents();
+        }
         this.changed();
         this.checkFonts();
     }
@@ -772,6 +816,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // ---- tools ----
 
     startTool(t: Tool): void {
+        if (this.print) this.closePrint();
         this.dropShot(true);
         this.tool?.finish();
         this.tool = t;
@@ -800,6 +845,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
 
     // Escape: tool step back, then leave tool, then clear selection.
     escape(): void {
+        if (this.print) {
+            this.closePrint();
+            return;
+        }
         if (this.keyPath !== null) {
             this.keyPath = null;
             this.changed();
@@ -1048,6 +1097,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         this.cursorScreen = s;
         this.cursorWorld = this.view.toWorld(s);
+        if (this.print) {
+            this.print.move(s);
+            this.changed();
+            return;
+        }
         if (this.xdrag) {
             this.moveHandle(this.cursorWorld, mods ?? this.downAt?.mods ?? NO_MODS);
             this.changed();
@@ -1123,6 +1177,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.panLast = s;
             return;
         }
+        if (this.print) { // Preview: the left button moves the drawing on the paper
+            if (button === 0) this.print.press(s);
+            return;
+        }
         this.downAt = { s, button, mods };
         if (button === 0 && this.tool && this.tool.wantsPoint && !(this.tool instanceof PickTool)) {
             this.cursorScreen = s;
@@ -1140,6 +1198,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const s = this.toVirtual(rx, ry);
         if (this.panLast) {
             this.panLast = null;
+            this.changed();
+            return;
+        }
+        if (this.print) {
+            this.print.release();
             this.changed();
             return;
         }
@@ -1799,6 +1862,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // runs its command. A digit or a sign opens a box and starts it (Phase 16): the point's X
     // and Y, or the values the step asks for; with no tool the number of an object.
     typeOnCanvas(ch: string): void {
+        if (this.print) return; // The preview has its own bar
         const k = ch.toUpperCase();
         if (this.contextMenu) {
             this.contextKey(k);
@@ -1982,6 +2046,12 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.message(c.label + ' is not available now', 'error');
             return true;
         }
+        // Print preview: other commands close it first (it shows the drawing as it was opened)
+        if (this.print && !PREVIEW_COMMANDS.has(id)) this.closePrint();
+        if (this.print && id === 'za') {
+            this.print.show();
+            return true;
+        }
         c.run();
         this.changed();
         return true;
@@ -2051,6 +2121,23 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (e && this.isVisible(id)) b = boxUnion(b, entityBox(this.drawing, e));
         }
         return b;
+    }
+
+    // Print preview (Phase 17): tools end, the selection stays.
+    openPrint(): void {
+        if (this.print) return;
+        if (this.tool) this.exitTool();
+        this.closeContextMenu();
+        this.keyPath = null;
+        this.print = new PrintPreview(this);
+        this.message('Print preview: drag to move the drawing on the paper, Esc to close');
+        this.changed();
+    }
+
+    closePrint(): void {
+        this.print?.close();
+        this.print = null;
+        this.changed();
     }
 
     zoomExtents(): void {
@@ -2897,6 +2984,16 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('oe', 'Close polyline', () => { this.polyCommand('oe', 'Close polyline', (tx, id) => { setClosed(tx, id, true); }); });
         add('oj', 'Open polyline', () => { this.polyCommand('oj', 'Open polyline', (tx, id) => { setClosed(tx, id, false); }); });
         add('rv', 'Reverse', () => { this.polyCommand('rv', 'Reverse', (tx, id) => { reversePoly(tx, id); }); });
+        add('printpreview', 'Print preview', () => { if (this.print) this.closePrint(); else this.openPrint(); });
+        add('print', 'Print', () => {
+            const p = this.print;
+            if (!p) {
+                this.openPrint();
+                return;
+            }
+            void p.print(this.printer).catch((e: unknown) => { this.message(e instanceof Error ? e.message : String(e), 'error'); })
+                .finally(() => { this.changed(); });
+        });
         add('os', 'Simplify polyline', () => {
             const ids = this.selectedPolylines();
             if (ids.length) simplifyDialog(this, ids);

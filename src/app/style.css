@@ -164,7 +164,19 @@ button.opt-btn:hover { border-color: var(--fg2); }
 .dock.right { width: calc(340px * var(--ui)); border-left: 1px solid var(--line); }
 .dock.right.min { width: calc(22px * var(--ui)); padding: calc(2px * var(--ui)) 0; }
 .dock-bar { display: flex; justify-content: flex-end; padding: calc(2px * var(--ui)) calc(4px * var(--ui)) 0; }
-.drawing-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.drawing-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.drawing-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+/* Phase 17: file tabs */
+.file-tabs { display: flex; align-items: stretch; height: calc(28px * var(--ui)); box-sizing: border-box; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; flex: none; }
+.file-tab { display: flex; align-items: center; gap: calc(4px * var(--ui)); padding: calc(3px * var(--ui)) calc(4px * var(--ui)) calc(3px * var(--ui)) calc(10px * var(--ui)); border-right: 1px solid var(--line); color: var(--fg2); cursor: default; white-space: nowrap; user-select: none; border-top: 2px solid transparent; }
+.file-tab:hover { background: var(--bg3); }
+.file-tab.on { background: var(--bg); color: var(--fg); border-top-color: var(--accent); }
+.file-tab-x { background: none; border: none; color: inherit; width: calc(18px * var(--ui)); height: calc(18px * var(--ui)); padding: 0; border-radius: calc(3px * var(--ui)); line-height: 1; }
+.file-tab-x:hover { background: var(--line); }
+.file-tab.dirty .file-tab-x { font-size: 0.8em; }
+.file-tab-new { background: none; border: none; color: var(--fg2); padding: 0 calc(10px * var(--ui)); font-size: 1.1em; }
+.file-tab-new:hover { color: var(--fg); background: var(--bg3); }
+.file-tab-new:focus:not(:focus-visible), .file-tab-x:focus:not(:focus-visible) { outline: none; }
 .drop-end { margin: calc(6px * var(--ui)); padding: calc(10px * var(--ui)); border: 1px dashed var(--accent); color: var(--fg2); text-align: center; }
 .panel.drop-above { box-shadow: inset 0 3px 0 var(--accent); }
 .panel.drop-below { box-shadow: inset 0 -3px 0 var(--accent); }

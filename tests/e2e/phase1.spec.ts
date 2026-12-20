@@ -345,10 +345,10 @@ test('save and open .p2d, dirty title, DXF import with unit prompt and export', 
     await expect(page).toHaveTitle(/^part\.p2d/);
     expect((await ents(page))[0]?.pts).toEqual([[0, 0], [10, 0]]);
 
-    // Unsaved changes prompt on New
+    // Unsaved changes prompt on Close (New makes a tab since Phase 17; Alt+W: the browser keeps Ctrl+W)
     await cmd(page, 'ci', '0,0', '1');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Control+n');
+    await page.keyboard.press('Alt+w');
     await expect(page.getByRole('dialog')).toContainText('Save changes to "part.p2d"');
     await page.locator('[data-dlg=cancel]').click();
     expect(await ents(page)).toHaveLength(2);

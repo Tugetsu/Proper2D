@@ -17,6 +17,8 @@ import { ContextMenu } from './contextmenu';
 import { RightDock } from './dock';
 import { MenuBar } from './menubar';
 import { Palette } from './palette';
+import { FileTabs } from './fileTabs';
+import { PrintBar } from './printBar';
 import { MainToolbar } from './toolbars';
 import { TransformBar } from './transformBar';
 
@@ -201,7 +203,7 @@ export function App({ ed, actions, solver }: Props) {
             actions.pasteText(e.clipboardData?.getData('text/plain') ?? null);
         };
         const unload = (e: BeforeUnloadEvent): void => {
-            if (ed.rootDrawing.dirty || ed.partCmds.edit) e.preventDefault();
+            if (actions.tabs.all.some((t) => actions.tabs.dirty(t))) e.preventDefault();
         };
         window.addEventListener('keydown', down);
         window.addEventListener('keyup', up);
@@ -231,13 +233,16 @@ export function App({ ed, actions, solver }: Props) {
             <MenuBar ed={ed} onCommand={run} recent={actions.recentFiles}
                 onRecent={(r) => { void actions.openRef(r); }} />
             <MainToolbar ed={ed} run={run} />
-            <TransformBar ed={ed} run={run} />
+            {ed.print ? <PrintBar ed={ed} run={run} /> : <TransformBar ed={ed} run={run} />}
             <div class="main">
                 <aside class="dock left" aria-label="Left dock"><Palette ed={ed} run={run} /></aside>
-                <div class="drawing-wrap">
-                    <DrawingArea ed={ed} />
-                    <EditBanner ed={ed} />
-                    <ContextMenu ed={ed} run={run} />
+                <div class="drawing-col">
+                    <FileTabs ed={ed} actions={actions} />
+                    <div class="drawing-wrap">
+                        <DrawingArea ed={ed} />
+                        <EditBanner ed={ed} />
+                        <ContextMenu ed={ed} run={run} />
+                    </div>
                 </div>
                 <RightDock ed={ed} actions={actions} deleteLayer={deleteLayer} />
             </div>

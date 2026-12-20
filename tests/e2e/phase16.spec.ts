@@ -211,8 +211,12 @@ test('thick lines have round ends on the canvas', async ({ page }) => {
         if (!ctx || !ed) return null;
         const p = ed.view.toScreen({ x: 30, y: 15 });
         const on = (dx: number, dy: number): boolean => (ctx.getImageData(Math.round(p.x + dx), Math.round(p.y + dy), 1, 1).data[0] ?? 0) > 128;
-        let r = 0;
-        while (r < 40 && on(-20, r + 1)) r++; // Half the width of the line
+        // Half the width of the line, from its whole width across (one side alone depends on where
+        // the line falls inside a pixel)
+        let up = 0, down = 0;
+        while (up < 40 && on(-20, -(up + 1))) up++;
+        while (down < 40 && on(-20, down + 1)) down++;
+        const r = (up + down + 1) / 2;
         return { r, end: on(r * 0.6, 0), corner: on(r * 0.9, r * 0.9) };
     });
     expect(lit?.r).toBeGreaterThan(2);

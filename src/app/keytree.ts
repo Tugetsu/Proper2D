@@ -355,6 +355,14 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'F', label: 'Show in file manager', cmd: 'reveal' },
         { key: 'W', label: 'Close', cmd: 'close' },
         { key: 'Q', label: 'Quit', cmd: 'quit' },
+        { key: 'T', label: 'Tabs', items: [
+            { key: 'N', label: 'Next', cmd: 'nexttab' },
+            { key: 'P', label: 'Previous', cmd: 'prevtab' },
+        ] },
+        { key: 'P', label: 'Print', items: [
+            { key: 'V', label: 'Preview', cmd: 'printpreview' },
+            { key: 'P', label: 'Print', cmd: 'print' },
+        ] },
         { key: 'I', label: 'Import', items: [
             { key: 'D', label: 'DXF', cmd: 'importdxf' },
             { key: 'W', label: 'DWG', cmd: 'importdwg' },

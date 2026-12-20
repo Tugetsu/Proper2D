@@ -27,6 +27,7 @@ import { imageCorners } from '../core/image';
 import { unitScale } from '../core/units';
 import { drawingIndex } from '../core/spatial';
 import { imageSource } from './imageCache';
+import { drawPrintPreview } from './printPreview';
 
 export const COLORS = {
     openEnd: '#ff9a3c',
@@ -706,6 +707,11 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = ed.editGroup !== null || ed.partCmds.edit ? (lightPaper ? EDITING_LIGHT : COLORS.editing) : COLORS.background;
     ctx.fillRect(0, 0, v.width, v.height);
+    if (ed.print) { // Print preview (Phase 17): the sheets and the drawing as printed, nothing else
+        ctx.setTransform(baseMatrix(ed, dpr));
+        drawPrintPreview(ctx, v, d, ed.print);
+        return;
+    }
     drawBackdrop(ctx, ed, dpr);
     const base = baseMatrix(ed, dpr);
     ctx.setTransform(base);

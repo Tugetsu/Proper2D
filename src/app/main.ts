@@ -5,6 +5,7 @@ import type { GcsWrapper } from '@salusoft89/planegcs';
 import wasmUrl from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
 import { h, render } from 'preact';
 import { loadPlaneGcs } from '../solver/planegcs';
+import { domPrinter } from '../ui/printer';
 import { Solver } from '../solver/system';
 import { App } from '../ui/app';
 import { S } from '../ui/strings';
@@ -37,8 +38,9 @@ async function start(): Promise<void> {
         store = new t.TauriRecoveryStore();
         document.body.dataset['desktop'] = '1';
     }
-    const autosave = new Autosaver(store, () => ({ drawing: ed.rootDrawing, name: ed.fileName }));
-    const actions = new Actions(ed, platform, autosave, store);
+    // Every open file tab (Phase 17); `actions` is set before the first autosave.
+    const autosave = new Autosaver(store, () => actions.tabs.all.map((t) => ({ drawing: t.drawing, name: t.fileName })));
+    const actions: Actions = new Actions(ed, platform, autosave, store);
 
     // Statically false in production builds, so the hook module is dropped from dist/.
     if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
@@ -74,6 +76,7 @@ async function start(): Promise<void> {
         ed.changed();
     });
 
+    ed.printer = domPrinter; // Phase 17
     try {
         state.gcs = await loadPlaneGcs({ wasmUrl });
         state.solverText = S.solverReady;

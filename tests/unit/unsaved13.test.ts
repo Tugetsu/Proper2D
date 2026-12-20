@@ -51,18 +51,9 @@ async function answered<T>(p: Promise<T>, button: 'save' | 'discard' | 'cancel' 
 }
 
 describe('unsaved-changes prompts', () => {
-    // Each action that leaves the current drawing, and how to start it.
+    // Each action that leaves the current drawing, and how to start it. Since the file tabs
+    // (Phase 17) New and Open make a new tab and keep this one: tests/unit/tabs17.test.ts.
     const actions: [string, (a: Actions, pf: FakeDesktop) => Promise<unknown>][] = [
-        ['New', (a) => a.newDrawing()],
-        ['Open', (a, pf) => {
-            pf.files.set('C:/d/other.p2d', fileWith(3));
-            pf.nextOpen = 'C:/d/other.p2d';
-            return a.open();
-        }],
-        ['Open recent', (a, pf) => {
-            pf.files.set('C:/d/recent.p2d', fileWith(3));
-            return a.openRef({ name: 'recent.p2d', handle: null, path: 'C:/d/recent.p2d' });
-        }],
         ['Close', (a) => a.closeDrawing()],
         ['Quit', (a) => a.quit()],
         ['Window close', (a) => a.allowClose()],
@@ -96,11 +87,11 @@ describe('unsaved-changes prompts', () => {
         const { ed, pf, act } = setup();
         drawLine(ed);
         pf.nextSave = null; // The Save As dialog is cancelled
-        const c = await answered(act.newDrawing(), 'save');
+        const c = await answered(act.closeDrawing(), 'save');
         expect(c.asked).toBe(true);
         expect(ed.drawing.entityCount).toBe(1);
         pf.nextSave = 'C:/d/kept.p2d';
-        await answered(act.newDrawing(), 'save');
+        await answered(act.closeDrawing(), 'save');
         expect(pf.files.get('C:/d/kept.p2d')).toContain('"line"');
         expect(ed.drawing.entityCount).toBe(0);
     });

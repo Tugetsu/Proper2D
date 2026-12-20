@@ -985,6 +985,58 @@ Append-only. Format: date - question - decision - reason.
   made and its message says so - Claude.
 - 2026-12-18 - Explode is in the right-click menu of polylines and texts - owner (did not find it).
 
+## File tabs (Phase 17, 2026-12-20)
+
+- 2026-12-20 - Tabs above the drawing, one per file, always shown (also with one file), as in
+  VS Code: a click shows a tab, the x or a middle click closes it, + makes a new drawing; a dot
+  in place of the x marks unsaved changes - Claude.
+- 2026-12-20 - New always makes a new tab. Open makes one too, except that a tab nothing was done
+  in (no file, nothing drawn, no undo) takes the file; a file that is open already (the same path,
+  case and slashes ignored) is shown in its tab, not opened twice - Claude.
+- 2026-12-20 - New drawings are named untitled.p2d, untitled-2.p2d ... (the first name no tab has).
+- 2026-12-20 - Each tab keeps its drawing (with its undo), file, view (with Previous view),
+  selection and relative zero. A part being edited is finished before another tab is shown, as
+  before file actions; the print preview closes.
+- 2026-12-20 - Closing a tab with unsaved changes shows it and asks; afterwards the tab that was
+  shown before comes back. Closing the last tab leaves an empty untitled drawing (there is always
+  one tab). Quit and closing the window ask about each unsaved tab in turn; Cancel stops.
+- 2026-12-20 - Ctrl+PageDown / Ctrl+PageUp go to the next / previous tab (Ctrl+Tab cannot be
+  bound: Tab is fixed). A browser keeps these keys for its own tabs, so there the tab bar is used.
+- 2026-12-20 - Recovery holds every unsaved tab in one record: the first drawing where the single
+  drawing was before (name, text), the others in `more`, so records written before the tabs still
+  read. Saving or closing a tab writes the record again with the unsaved ones that are left.
+- 2026-12-20 - Paste in another tab than the one copied from uses the Proper2D clipboard text, as
+  between two windows (constraints, parameters, layers); in the same tab the internal clipboard
+  as before.
+
+## Printing (Phase 17, 2026-12-20)
+
+- 2026-12-20 - Printing goes into Phase 17 with the file tabs, and is built first - owner.
+- 2026-12-20 - The print preview works as QCAD's: the canvas shows the paper, a bar above it
+  holds Print, paper, orientation, scale, fit, center and color mode; the drawing is dragged on
+  the paper - owner (QCAD screenshot).
+- 2026-12-20 - A drawing bigger than the paper is printed on overlapping sheets as BigPrint does
+  - owner. Details by Claude: the overlap (15 mm by default) has a dashed cut line in its
+  middle and alignment crosses (a cross in a ring) about every 40 mm on it, on both sheets at the
+  same place; sheets are named like a spreadsheet, rows A, B ... from the top and columns 1, 2
+  ... from the left; each sheet has its name and number (A1 (1 / 6)) and its neighbours' names
+  at the edges. Marks are gray and thin, and can be switched off. One sheet has no marks.
+- 2026-12-20 - The pages are made as SVG at true size (width and height in mm, @page with the
+  paper size and no margin) and printed through the system's print dialog of the browser or the
+  desktop app's webview, not by a PDF: no new dependency and no file in between. The user must
+  print at 100 %; the guide says so.
+- 2026-12-20 - Printed as in the PDF export: line weights in mm on paper (at least 0.05 mm), white
+  printed black, dimensions only when asked. Grayscale uses the luminance of the color. Images
+  are not printed in this version.
+- 2026-12-20 - The print settings are kept for the rest of the session, not in the file or the
+  preferences (no format change). The first preview of a session is at 1:1 when the drawing fits
+  on one sheet, otherwise fitted on one sheet. A changed paper, orientation, scale, margin or
+  overlap centers the drawing again; dragging moves it.
+- 2026-12-20 - While the preview is open, other commands and tools close it first (it shows the
+  drawing as it was opened); zoom, save, preferences and quit leave it open.
+- 2026-12-20 - Ctrl+P is the print key (it was switched off in the desktop app); saved shortcuts
+  get it unless the key is taken.
+
 ## Project folder and VS Code (2026-12-17)
 
 - 2026-12-17 - The program stays in TypeScript with the C++ solver and the Rust shell; no rewrite

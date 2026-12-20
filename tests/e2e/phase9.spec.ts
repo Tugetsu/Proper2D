@@ -94,9 +94,8 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     await page.getByRole('dialog').locator('[data-field=target]').selectOption('new');
     await page.getByRole('dialog').locator('[data-field=blocks]').selectOption('parts');
     await page.locator('[data-dlg=ok]').click();
-    await expect(page.getByRole('dialog')).toContainText('Save changes'); // The first import is unsaved
-    await page.locator('[data-dlg=discard]').click();
-    await expectMessage(page, 'from 2000_entities-2d.dwg');
+    await expectMessage(page, 'from 2000_entities-2d.dwg'); // In a new tab (Phase 17): nothing asked
+    await expect(page.getByRole('tablist', { name: 'Open files' }).getByRole('tab')).toHaveCount(2);
     const info = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         return { parts: d?.parts().length ?? 0, refs: [...d?.entities() ?? []].filter((e) => e.type === 'partRef').length,
@@ -133,7 +132,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
     expect(circle?.color).toBe('#ff0000');
     expect(circle?.c?.x).toBeCloseTo(12.7, 9);
     expect(circle?.c?.y).toBeCloseTo(6.35, 9);
-    await page.keyboard.press('Control+n');
+    await page.keyboard.press('Alt+w'); // Close the tab with the SVG
     await page.locator('[data-dlg=discard]').click();
     await sample(page);
 

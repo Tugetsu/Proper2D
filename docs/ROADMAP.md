@@ -696,13 +696,31 @@ The owner's answers are in DECISIONS.md (Phase 16).
       fault could not be made to happen (tests/unit/partfix16.test.ts); a *closed group* with
       a fixed line does leave the line behind, see Phase 18
 
-## Phase 17 - Several files in tabs (owner 2026-12-15, after Phase 16)
+## Phase 17 - Several files in tabs, printing (owner 2026-12-15 and 2026-12-20, built 2026-12-20)
 
-- [ ] Several .p2d files open in one window, each in its own tab with its own undo, view,
-      selection, autosave and unsaved mark. The editor now holds one drawing
-- [ ] Copy and paste between tabs, with constraints, parameters and layers as now between two
+### Files in tabs
+Built 2026-12-20 (tests: tests/unit/tabs17.test.ts, tests/e2e/tabs.spec.ts).
+- [x] Several .p2d files open in one window, each in its own tab with its own undo, view,
+      selection, autosave and unsaved mark
+- [x] Copy and paste between tabs, with constraints, parameters and layers as now between two
       windows
-- [ ] Open and New make a new tab; closing a tab or the program asks about unsaved changes
+- [x] Open and New make a new tab; closing a tab or the program asks about unsaved changes
+
+### Printing (owner 2026-12-20, interface as in QCAD, sheets as in BigPrint)
+Built 2026-12-20 (tests: tests/unit/print17.test.ts, tests/e2e/print.spec.ts). The print dialog of
+the desktop app's webview is not run by a test (the browser test stubs window.print).
+- [x] File > Print preview: the canvas shows the paper and the drawing on it as it will be
+      printed. A bar above the canvas: Print, paper size, orientation, scale (a list and a typed
+      value), fit to page, center, color mode (color, grayscale, black), margin, overlap and
+      alignment marks. Dragging moves the drawing on the paper; Esc closes the preview
+- [x] Print opens the system's print dialog. The pages are vectors at true size: at 1:1 a line
+      of 100 mm is 100 mm on paper when the printer prints at 100 %
+- [x] A drawing bigger than the paper is printed on several sheets (as BigPrint does): the sheets
+      overlap, and the overlap carries alignment crosses at the same places on both sheets, a
+      cut line and the names of the neighbour sheets (A1, A2 ...), so the sheets can be taped
+      together. The preview shows the sheets with their names
+- [x] Line weights are true mm on paper, white is printed black (as in the PDF export);
+      dimensions can be printed
 
 ## Phase 18 - Parts and groups (owner 2026-12-16, to be planned with the owner)
 
@@ -825,7 +843,7 @@ Phase numbers refer to this roadmap. "-" = not planned (see SPEC 1 non-goals).
 | Bitmap export | XB | 9 |
 | SVG export (quick/advanced), SVG import | XS | 9 |
 | PDF export | XD | 9 |
-| Print, print preview | | - (use PDF export) |
+| Print, print preview | | 17 |
 | Show in file manager | FI | 3 |
 
 ### Edit

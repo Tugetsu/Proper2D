@@ -8,7 +8,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
-import type { RecoveryRecord, RecoveryStore } from './autosave';
+import { recoveryFromJson, type RecoveryRecord, type RecoveryStore } from './autosave';
 import { libPath, type LibraryStore } from './library';
 import type { FileKind, FileRef, OpenResult, Platform, UpdateCheck } from './platform';
 
@@ -206,10 +206,7 @@ export class TauriRecoveryStore implements RecoveryStore {
         const t = await invoke<string | null>('recovery_get');
         if (!t) return null;
         try {
-            const r = JSON.parse(t) as Partial<RecoveryRecord>;
-            if (typeof r.name === 'string' && typeof r.time === 'number' && typeof r.text === 'string') {
-                return { name: r.name, time: r.time, text: r.text };
-            }
+            return recoveryFromJson(JSON.parse(t));
         } catch { /* A broken record is ignored */ }
         return null;
     }

@@ -21,6 +21,8 @@ command line. Digits open boxes next to the cursor (see 2).
 - **Tools pane** (left): one symbol per category, with its key letters. A click on a
   category of Draw starts its basic tool; the other tools are below. A category with
   several groups (Modify) has a symbol for each group too.
+- **File tabs** (above the drawing): one tab per open file. A click shows it, the x or a middle
+  click closes it, + makes a new drawing. A dot in place of the x: unsaved changes.
 - **Drawing area** (middle): wheel zooms at the cursor; middle drag or Space + drag pans.
 - **Right dock**: Layers, Groups, Properties, Constraints, Parameters and Library panels. Drag
   a panel by its title: dropped on another panel it becomes a tab there, dropped at the upper
@@ -301,12 +303,40 @@ automatically.
   images (see FILEFORMAT.md). Save with Ctrl+S.
 - Import: DXF, DWG, SVG and the vectors of a PDF. Export: DXF (R12 or R2000), SVG, PDF
   and PNG. The export dialogs start from the defaults set in Application preferences.
-- **Unsaved changes**: New, Open, Open recent, Close, Quit and closing the window ask
-  whether to save first (Save, Don't save, Cancel). If saving fails, nothing is closed.
-- **Recovery**: the drawing is saved to a recovery copy every few minutes (Application
-  preferences: autosave). If Proper2D was closed without saving, the next start offers
-  to recover the drawing. While a part is being edited, the recovery copy holds the
+- **File tabs**: several drawings can be open at once, each in its own tab with its own undo,
+  view and selection. New and Open make a new tab; a file opened into an empty tab nothing was
+  done in takes that tab, and a file that is open already is shown in its tab. Ctrl+PageDown and
+  Ctrl+PageUp (File > Next tab, Previous tab) go through the tabs. Copy in one tab and paste in
+  another brings constraints, parameters and layers along, as between two windows.
+- **Unsaved changes**: closing a tab (Close, Ctrl+W, the x on the tab), Quit and closing the
+  window ask whether to save first (Save, Don't save, Cancel), tab by tab. If saving fails,
+  nothing is closed. Closing the last tab leaves an empty drawing.
+- **Recovery**: every drawing with unsaved changes is saved to a recovery copy every few
+  minutes (Application preferences: autosave). If Proper2D was closed without saving, the next
+  start offers to recover them, each in its own tab. While a part is being edited, the recovery copy holds the
   main drawing only.
+
+## 12a. Printing
+
+- **File > Print preview** (key tree F P V) shows the paper and the drawing on it as it will be
+  printed. **Ctrl+P** (File > Print...) opens the preview, and in the preview prints.
+- The bar above the drawing: **Print...**, the paper size, portrait or landscape, the
+  **scale** (pick one from the list or type 1:2, 2:1 or 0.5), **Fit to page** (the drawing on
+  one sheet, as big as it goes), **Center**, the color mode (color, grayscale, black), the
+  margin and the overlap in mm, **Marks** and **Dimensions**. On the right it says how many
+  sheets the print takes.
+- Drag with the left button to move the drawing on the paper; the wheel and the middle button
+  zoom and pan as usual. A new paper, orientation, scale, margin or overlap puts the drawing in
+  the middle again. Esc or Close ends the preview; any tool or other command ends it too.
+- **Big prints on small paper**: at a scale where the drawing does not fit on one sheet it is
+  printed on several. The sheets overlap by the overlap width. On each sheet the overlap has a
+  dashed cut line and alignment crosses at the same places as on its neighbour; the sheet's name
+  (A1 is the top left sheet, rows A, B ... from the top, columns 1, 2 ... from the left) is in
+  its corner and the neighbours' names are at its edges. Cut one sheet along the cut line, lay
+  it on its neighbour so that the crosses meet, and tape it.
+- The pages are vectors at true size: in the print dialog choose **100 %** or **Actual size**,
+  not "Fit to page", or 1:1 will not be 1:1 on paper. Line weights are in mm on paper; white is
+  printed black. Images are not printed.
 
 ## 13. Preferences
 
@@ -348,6 +378,8 @@ keys and Ctrl+V are fixed and listed at the bottom.
 | Ctrl+G, Ctrl+Shift+G | Group, ungroup |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, open, save, save as |
 | Ctrl+W, Ctrl+Q | Close the drawing, quit (desktop app) |
+| Ctrl+P | Print preview; in the preview: print |
+| Ctrl+PageDown, Ctrl+PageUp | Next, previous file tab (desktop app; a browser tab keeps these keys) |
 | Alt+N, Alt+W | New, close; also in a browser tab, which keeps Ctrl+N and Ctrl+W for itself |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Zoom in, zoom out, zoom extents |
 | F5, F6 | Rotate the selection 90 degrees counterclockwise, clockwise |

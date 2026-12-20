@@ -23,6 +23,15 @@ export class View {
 
     get state(): ViewState { return { scale: this.scale, cx: this.cx, cy: this.cy }; }
 
+    // The view with its history, kept by a file tab while another one is shown (Phase 17).
+    saveAll(): { state: ViewState; history: ViewState[] } { return { state: this.state, history: [...this.history] }; }
+    restoreAll(v: { state: ViewState; history: readonly ViewState[] }): void {
+        this.scale = v.state.scale;
+        this.cx = v.state.cx;
+        this.cy = v.state.cy;
+        this.history = [...v.history];
+    }
+
     setSize(w: number, h: number): void {
         this.width = Math.max(1, w);
         this.height = Math.max(1, h);

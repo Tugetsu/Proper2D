@@ -13,18 +13,19 @@ import { P2dError, parseP2d } from '../io/p2d/reader';
 import { writeP2d } from '../io/p2d/writer';
 import { textDefaults } from '../tools/text';
 import { ask } from '../ui/dialog';
-import type { Autosaver, RecoveryStore } from './autosave';
+import { recoveredDrawings, type Autosaver, type RecoveryStore } from './autosave';
 import type { Editor } from './editor';
 import { LibraryCommands } from './libCmds';
 import { loadUserFont } from './fontLoader';
 import { IoCommands } from './ioCmds';
 import { ImageCommands } from './imageCmds';
 import { P2D_KIND, type FileRef, type Platform } from './platform';
+import { Tabs } from './tabs';
 
 const MENU_RECENT = 4; // Files listed in the File menu
 
 export class Actions {
-    fileRef: FileRef | null = null;
+    readonly tabs: Tabs; // Open files (Phase 17)
     readonly library: LibraryCommands;
     readonly io: IoCommands;
     readonly images: ImageCommands;
@@ -35,6 +36,7 @@ export class Actions {
         private readonly autosave: Autosaver,
         private readonly store: RecoveryStore,
     ) {
+        this.tabs = new Tabs(ed);
         this.library = new LibraryCommands(ed, platform);
         this.images = new ImageCommands(ed, platform);
         this.io = new IoCommands(ed, platform, { newDrawing: () => this.newDrawing(), leavePart: () => { this.leavePart(); } });
@@ -54,6 +56,8 @@ export class Actions {
         add('revert', 'Revert', () => { later(this.revert()); });
         add('recent', 'Recent files', () => { later(this.openRecentDialog()); });
         add('close', 'Close drawing', () => { later(this.closeDrawing()); });
+        add('nexttab', 'Next file tab', () => { this.showTab(this.tabs.index + 1); });
+        add('prevtab', 'Previous file tab', () => { this.showTab(this.tabs.index - 1); });
         add('quit', 'Quit', () => { later(this.quit()); });
         add('reveal', 'Show in file manager', () => { later(this.reveal()); });
         this.io.register(add, later);
@@ -113,7 +117,7 @@ export class Actions {
             + ').' + (notes ? '\n\n' + notes : '') + '\n\nDownload and install it now? Proper2D restarts afterwards.',
         buttons: [{ id: 'install', label: 'Download and install' }, { id: 'later', label: 'Later' }], cancel: 'later' });
         if (a.button !== 'install') return;
-        if (!await this.confirmDiscard()) return;
+        if (!await this.confirmAll()) return;
         this.ed.message('Downloading Proper2D ' + r.version + '...');
         let shown = 0;
         await this.platform.installUpdate((done, total) => {
@@ -131,7 +135,32 @@ export class Actions {
         this.ed.changed();
     }
 
-    // Ask to save unsaved changes. Returns false when the user cancels.
+    // The file of the shown tab.
+    get fileRef(): FileRef | null { return this.tabs.current.fileRef; }
+    set fileRef(r: FileRef | null) { this.tabs.current.fileRef = r; }
+
+    // Show another file tab (wraps around at the ends).
+    showTab(i: number): void {
+        const n = this.tabs.count;
+        if (n < 2) return;
+        this.leavePart();
+        this.tabs.show(((i % n) + n) % n);
+        this.ed.changed();
+    }
+
+    // Ask about the unsaved changes of every tab, each shown in turn. False when the user cancels.
+    async confirmAll(): Promise<boolean> {
+        this.leavePart();
+        for (const t of [...this.tabs.all]) {
+            if (!this.tabs.dirty(t)) continue;
+            this.tabs.show(this.tabs.all.indexOf(t));
+            this.ed.changed();
+            if (!await this.confirmDiscard()) return false;
+        }
+        return true;
+    }
+
+    // Ask to save unsaved changes of the shown tab. Returns false when the user cancels.
     async confirmDiscard(): Promise<boolean> {
         this.leavePart();
         if (!this.ed.drawing.dirty) return true;
@@ -154,27 +183,41 @@ export class Actions {
         if (this.ed.partCmds.edit) this.ed.partCmds.finish();
     }
 
-    private load(d: Drawing, name: string, ref: FileRef | null): void {
-        this.fileRef = ref;
-        this.ed.setDrawing(d, name);
+    // A drawing read from a file: in a new tab, or in the shown one when nothing was done in it;
+    // here: in the shown tab (Revert).
+    private load(d: Drawing, name: string, ref: FileRef | null, here = false): void {
+        this.leavePart();
+        if (here || this.tabs.blank(this.tabs.current)) this.tabs.replace(d, name, ref);
+        else this.tabs.add(d, name, ref);
         this.library.checkNewer();
         if (d.usedImages().some((m) => m.data === null)) void this.images.loadLinked(d);
     }
 
     emptyDrawing(): Drawing { return new Drawing(undefined, { axes: this.ed.prefs.axes }); }
 
-    async newDrawing(): Promise<void> {
-        if (!(await this.confirmDiscard())) return;
-        this.load(this.emptyDrawing(), 'untitled.p2d', null);
-        await this.autosave.discard();
+    // New (Phase 17): an empty drawing in a new tab.
+    newDrawing(): Promise<void> {
+        this.leavePart();
+        this.tabs.add(this.emptyDrawing(), this.tabs.newName(), null);
+        this.ed.changed();
+        return Promise.resolve();
+    }
+
+    // A file that is open already: its tab is shown.
+    private showOpen(ref: FileRef): boolean {
+        const i = this.tabs.find(ref);
+        if (i < 0) return false;
+        this.showTab(i);
+        this.ed.message(ref.name + ' is open already');
+        this.ed.changed();
+        return true;
     }
 
     async open(): Promise<void> {
-        if (!(await this.confirmDiscard())) return;
         const r = await this.platform.open(P2D_KIND);
         if (!r) return;
+        if (this.showOpen(r.ref)) return;
         if (this.openText(r.text, r.ref)) await this.addRecent(r.ref);
-        await this.autosave.discard();
     }
 
     async reveal(): Promise<void> {
@@ -192,18 +235,33 @@ export class Actions {
 
     setTitle(): void { this.platform.setTitle(this.title()); }
 
-    // Close the drawing (Ctrl+W): ask to save, then an empty drawing.
-    async closeDrawing(): Promise<void> {
-        if (!(await this.confirmDiscard())) return;
-        this.load(this.emptyDrawing(), 'untitled.p2d', null);
-        await this.autosave.discard();
-        this.ed.message('Drawing closed');
+    // Close the shown tab (Ctrl+W).
+    async closeDrawing(): Promise<void> { await this.closeTab(this.tabs.index); }
+
+    // Close a tab: one with unsaved changes is shown and asked about first. The last tab leaves an
+    // empty drawing. Returns false when the user cancels.
+    async closeTab(i: number): Promise<boolean> {
+        const t = this.tabs.all[i];
+        if (!t) return false;
+        this.leavePart();
+        const back = this.tabs.current; // Shown again afterwards when another tab was closed
+        if (this.tabs.dirty(t)) {
+            this.tabs.show(i);
+            this.ed.changed();
+            if (!(await this.confirmDiscard())) return false;
+        }
+        this.tabs.remove(this.tabs.all.indexOf(t), () => this.emptyDrawing());
+        const j = this.tabs.all.indexOf(back);
+        if (back !== t && j >= 0) this.tabs.show(j);
+        await this.autosave.sync();
+        this.ed.message('Closed ' + t.fileName);
         this.ed.changed();
+        return true;
     }
 
-    // Window close / Quit: ask to save first. Returns true when the app may close.
+    // Window close / Quit: ask to save every tab first. Returns true when the app may close.
     async allowClose(): Promise<boolean> {
-        if (!(await this.confirmDiscard())) return false;
+        if (!(await this.confirmAll())) return false;
         await this.autosave.discard();
         return true;
     }
@@ -246,7 +304,7 @@ export class Actions {
 
     // Open a file by reference (recent files, start file).
     async openRef(ref: FileRef): Promise<boolean> {
-        if (!(await this.confirmDiscard())) return false;
+        if (this.showOpen(ref)) return true;
         let text: string | null;
         try {
             text = await this.platform.read(ref);
@@ -257,7 +315,6 @@ export class Actions {
         if (text === null) return false;
         if (!this.openText(text, ref)) return false;
         await this.addRecent(ref);
-        await this.autosave.discard();
         return true;
     }
 
@@ -270,10 +327,10 @@ export class Actions {
         return true;
     }
 
-    openText(text: string, ref: FileRef | null): boolean {
+    openText(text: string, ref: FileRef | null, here = false): boolean {
         try {
             const d = parseP2d(text);
-            this.load(d, ref?.name ?? 'untitled.p2d', ref);
+            this.load(d, ref?.name ?? this.tabs.newName(), ref, here);
             this.ed.message('Opened ' + (ref?.name ?? 'drawing'));
             return true;
         } catch (e) {
@@ -293,7 +350,7 @@ export class Actions {
         this.fileRef = ref;
         this.ed.fileName = ref.name;
         d.markSaved();
-        await this.autosave.discard();
+        await this.autosave.sync();
         await this.addRecent(ref);
         this.ed.message('Saved ' + ref.name);
         this.ed.changed();
@@ -314,7 +371,8 @@ export class Actions {
             if (r.button !== 'revert') return;
         }
         const text = await this.platform.read(ref);
-        if (text !== null) this.openText(text, ref);
+        if (text !== null) this.openText(text, ref, true);
+        await this.autosave.sync();
     }
 
     // Convert drawing unit (CU): drawings are in mm; this scales the whole drawing about the
@@ -349,6 +407,7 @@ export class Actions {
     // ---- system clipboard (owner decision 2026-12-13) ----
 
     private clipWritten: string | null = null; // Text this window last wrote to the system clipboard
+    private clipFrom: Drawing | null = null; // The drawing it was copied from (file tabs, Phase 17)
 
     // Copy / cut with a reference point: the internal clipboard as before, and the system
     // clipboard gets Proper2D text (for other windows).
@@ -357,6 +416,7 @@ export class Actions {
         this.ed.copy(cut, (ref) => {
             const text = clipText(this.ed.drawing, ids, ref);
             this.clipWritten = text;
+            this.clipFrom = this.ed.drawing;
             void navigator.clipboard.writeText(text).catch(() => { /* Internal clipboard still works */ });
         });
     }
@@ -377,6 +437,15 @@ export class Actions {
     pasteText(raw: string | null): void {
         // The system clipboard may change line ends (Windows: CRLF).
         const text = raw?.replace(/\r\n/g, '\n') ?? null;
+        // Copied in another tab: as from another window, with its constraints, parameters and layers.
+        const own = this.clipWritten !== null && (text === null || text === this.clipWritten);
+        if (own && this.clipWritten !== null && this.clipFrom !== this.ed.drawing) {
+            const src = parseClipText(this.clipWritten);
+            if (src) {
+                this.ed.pasteDrawing(src, 'Proper2D entities');
+                return;
+            }
+        }
         if (text && text !== this.clipWritten) {
             const src = parseClipText(text);
             if (src) {
@@ -437,21 +506,28 @@ export class Actions {
         this.ed.changed();
     }
 
-    // On start: offer to recover an autosaved drawing.
+    // On start: offer to recover the autosaved drawings, each in its own tab.
     async offerRecovery(): Promise<void> {
         const rec = await this.store.get();
         if (!rec) return;
         const when = new Date(rec.time).toLocaleString();
-        const r = await ask({ title: 'Recover drawing', text: 'An unsaved drawing "' + rec.name + '" from ' + when
-            + ' was found. Recover it?', buttons: [{ id: 'recover', label: 'Recover' },
+        const all = recoveredDrawings(rec), names = all.map((m) => '"' + m.name + '"').join(', ');
+        const text = all.length === 1 ? 'An unsaved drawing ' + names + ' from ' + when + ' was found. Recover it?'
+            : String(all.length) + ' unsaved drawings (' + names + ') from ' + when + ' were found. Recover them?';
+        const r = await ask({ title: 'Recover drawing', text, buttons: [{ id: 'recover', label: 'Recover' },
             { id: 'discard', label: 'Discard' }], cancel: 'discard' });
         if (r.button === 'recover') {
-            if (this.openText(rec.text, null)) {
-                this.ed.fileName = rec.name;
-                this.ed.message('Recovered "' + rec.name + '" (unsaved)');
-                // Recovered content is not saved anywhere yet: mark dirty by keeping the
-                // record until the user saves.
+            const got: string[] = [];
+            for (const m of all) {
+                if (!this.openText(m.text, null)) continue;
+                this.ed.fileName = m.name;
+                // Recovered content is not saved anywhere yet: dirty, and the record stays until
+                // the user saves.
                 this.ed.drawing.markUnsaved();
+                got.push('"' + m.name + '"');
+            }
+            if (got.length) {
+                this.ed.message('Recovered ' + got.join(', ') + ' (unsaved)');
                 this.ed.changed();
                 return;
             }

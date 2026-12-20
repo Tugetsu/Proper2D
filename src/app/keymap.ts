@@ -11,8 +11,13 @@ export const KEYS_ADDED_V2: readonly (readonly [string, string])[] = [
     ['Ctrl+Plus', 'zoomin'], ['Ctrl+Minus', 'zoomout'], ['Ctrl+0', 'za'], ['Alt+N', 'new'], ['Alt+W', 'close'],
 ];
 
+// Added in Phase 17: print, file tabs.
+export const KEYS_ADDED_V3: readonly (readonly [string, string])[] = [
+    ['Ctrl+P', 'print'], ['Ctrl+PageDown', 'nexttab'], ['Ctrl+PageUp', 'prevtab'],
+];
+
 // A browser tab never hands these to a page.
-export const BROWSER_KEPT: readonly string[] = ['Ctrl+N', 'Ctrl+W'];
+export const BROWSER_KEPT: readonly string[] = ['Ctrl+N', 'Ctrl+W', 'Ctrl+PageDown', 'Ctrl+PageUp'];
 
 export const DEFAULT_KEYS: readonly (readonly [string, string])[] = [
     ['Ctrl+Z', 'oo'], ['Ctrl+Y', 'uu'], ['Ctrl+Shift+Z', 'uu'],
@@ -20,7 +25,7 @@ export const DEFAULT_KEYS: readonly (readonly [string, string])[] = [
     ['Ctrl+S', 'save'], ['Ctrl+Shift+S', 'saveas'], ['Ctrl+O', 'open'], ['Ctrl+N', 'new'],
     ['Ctrl+W', 'close'], ['Ctrl+Q', 'quit'], ['Ctrl+G', 'group'], ['Ctrl+Shift+G', 'ungroup'],
     ['F8', 'readout'], ['Delete', 'er'], ['F5', 'rot+'], ['F6', 'rot-'],
-    ...KEYS_ADDED_V2,
+    ...KEYS_ADDED_V2, ...KEYS_ADDED_V3,
 ];
 
 export function defaultKeyMap(): Map<string, string> {
