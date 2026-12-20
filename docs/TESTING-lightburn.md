@@ -19,7 +19,7 @@ Make one drawing with:
 
 ## DXF R2000 (default options)
 
-- [ ] File > Export DXF..., version R2000, everything else default; the status bar
+- [ ] File > Export..., DXF, version R2000, everything else default; the status bar
       shows the file name, the entity count and 1 skipped (the construction line).
 - [ ] LightBurn: File > Import opens it without a warning.
 - [ ] Size in LightBurn's numeric edit matches the drawing's extents (mm).

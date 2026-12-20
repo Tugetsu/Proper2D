@@ -24,6 +24,19 @@ import { DXF_KIND, type FileKind, type Platform } from './platform';
 import { renderPng } from './pngExport';
 import { pdfImages } from './imageExport';
 
+type ExportFormat = 'dxf' | 'svg' | 'pdf' | 'png';
+const EXPORT_FORMATS: readonly (readonly [ExportFormat, string])[] = [['dxf', 'DXF (CAD, laser and CNC programs)'],
+    ['svg', 'SVG (vector picture)'], ['pdf', 'PDF (document, true size)'], ['png', 'PNG (picture)']];
+
+// Text of a file: UTF-8, or Windows-1252 when it is not UTF-8 (older DXF files).
+function textOf(bytes: Uint8Array): string {
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder('windows-1252').decode(bytes);
+    }
+}
+
 export const SVG_KIND: FileKind = { description: 'SVG drawing', ext: '.svg', mime: 'image/svg+xml' };
 
 type Field = NonNullable<DialogSpec['fields']>[number];
@@ -47,6 +60,8 @@ export class IoCommands {
     constructor(private readonly ed: Editor, private readonly platform: Platform, private readonly host: IoHost) {}
 
     register(add: (id: string, label: string, run: () => void) => void, later: (p: Promise<unknown>) => void): void {
+        add('import', 'Import', () => { later(this.importAny()); });
+        add('export', 'Export', () => { later(this.exportAny()); });
         add('importdxf', 'Import DXF', () => { later(this.importDxf()); });
         add('importdwg', 'Import DWG', () => { later(this.importDwg()); });
         add('importsvg', 'Import SVG', () => { later(this.importSvg()); });
@@ -93,12 +108,43 @@ export class IoCommands {
         this.ed.changed();
     }
 
+    // ---- File > Import... and Export... (owner 2026-12-20: one entry each) ----
+
+    // One file dialog for every drawing format; the file's type picks the reader.
+    async importAny(): Promise<void> {
+        const r = await this.platform.openBytes('Drawings (DXF, DWG, SVG, PDF)', ['dxf', 'dwg', 'svg', 'pdf']);
+        if (!r) return;
+        const name = r.ref.name, bytes = new Uint8Array(r.bytes);
+        const ext = /\.([^.\\/]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+        if (ext === 'dxf') await this.importDxfText(textOf(bytes), name);
+        else if (ext === 'dwg') await this.importDwgBytes(bytes, name);
+        else if (ext === 'svg') await this.importSvgText(textOf(bytes), name);
+        else if (ext === 'pdf') await this.importPdfBytes(bytes, name);
+        else this.error('Cannot import ' + name + ': not a DXF, DWG, SVG or PDF file');
+    }
+
+    private exportAs: ExportFormat = 'pdf'; // The format chosen last (this session)
+
+    // The format first, then that format's options.
+    async exportAny(): Promise<void> {
+        const r = await ask({ title: 'Export', text: 'Export the drawing as',
+            field: { label: 'Format', value: this.exportAs, options: EXPORT_FORMATS.map(([id, label]) => ({ id, label })) },
+            buttons: [{ id: 'ok', label: 'Next' }, { id: 'cancel', label: 'Cancel' }], cancel: 'cancel' });
+        const f = EXPORT_FORMATS.find(([id]) => id === r.value)?.[0];
+        if (r.button !== 'ok' || !f) return;
+        this.exportAs = f;
+        if (f === 'dxf') await this.exportDxf();
+        else if (f === 'svg') await this.exportSvg();
+        else if (f === 'pdf') await this.exportPdf();
+        else await this.exportPng();
+    }
+
     // ---- DXF and DWG ----
 
     async importDxf(): Promise<void> {
-        const r = await this.platform.open(DXF_KIND);
+        const r = await this.platform.openBytes('DXF drawing', ['dxf']);
         if (!r) return;
-        await this.importDxfText(r.text, r.ref.name);
+        await this.importDxfText(textOf(new Uint8Array(r.bytes)), r.ref.name);
     }
 
     async importDwg(): Promise<void> {
@@ -185,9 +231,9 @@ export class IoCommands {
     // ---- SVG ----
 
     async importSvg(): Promise<void> {
-        const r = await this.platform.open(SVG_KIND);
+        const r = await this.platform.openBytes('SVG drawing', ['svg']);
         if (!r) return;
-        await this.importSvgText(r.text, r.ref.name);
+        await this.importSvgText(textOf(new Uint8Array(r.bytes)), r.ref.name);
     }
 
     async importSvgText(text: string, name: string): Promise<void> {

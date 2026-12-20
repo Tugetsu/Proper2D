@@ -22,7 +22,7 @@ command line. Digits open boxes next to the cursor (see 2).
   category of Draw starts its basic tool; the other tools are below. A category with
   several groups (Modify) has a symbol for each group too.
 - **File tabs** (above the drawing): one tab per open file. A click shows it, the x or a middle
-  click closes it, + makes a new drawing. A dot in place of the x: unsaved changes.
+  click closes it, + makes a new drawing. A star before the name: unsaved changes.
 - **Drawing area** (middle): wheel zooms at the cursor; middle drag or Space + drag pans.
 - **Right dock**: Layers, Groups, Properties, Constraints, Parameters and Library panels. Drag
   a panel by its title: dropped on another panel it becomes a tab there, dropped at the upper
@@ -73,7 +73,7 @@ to its target point while you pick.
 ### 1c. Right-click menu
 
 A right click with no tool active opens a menu: first what fits the selection, then the
-groups of the key tree as submenus. The digits 1 to 9 pick an entry for the selection, the
+groups of the key tree as submenus, without File, Edit and Help (those are in the menu bar). The digits 1 to 9 pick an entry for the selection, the
 letters are those of the key tree. A press anywhere else closes the menu and does nothing
 else.
 
@@ -301,12 +301,14 @@ automatically.
 
 - `.p2d` is Proper2D's own text format: geometry, constraints, parameters, parts and
   images (see FILEFORMAT.md). Save with Ctrl+S.
-- Import: DXF, DWG, SVG and the vectors of a PDF. Export: DXF (R12 or R2000), SVG, PDF
-  and PNG. The export dialogs start from the defaults set in Application preferences.
+- **File > Import...** reads DXF, DWG, SVG and the vectors of a PDF: the file's type picks the
+  reader. **File > Export...** asks for the format first (DXF R12 or R2000, SVG, PDF, PNG), then
+  its options. The export dialogs start from the defaults set in Application preferences. The
+  key tree has each format of its own too (F I D, F E P ...).
 - **File tabs**: several drawings can be open at once, each in its own tab with its own undo,
   view and selection. New and Open make a new tab; a file opened into an empty tab nothing was
-  done in takes that tab, and a file that is open already is shown in its tab. Ctrl+PageDown and
-  Ctrl+PageUp (File > Next tab, Previous tab) go through the tabs. Copy in one tab and paste in
+  done in takes that tab, and a file that is open already is shown in its tab. Ctrl+Tab and
+  Ctrl+Shift+Tab go to the next and the previous tab. Copy in one tab and paste in
   another brings constraints, parameters and layers along, as between two windows.
 - **Unsaved changes**: closing a tab (Close, Ctrl+W, the x on the tab), Quit and closing the
   window ask whether to save first (Save, Don't save, Cancel), tab by tab. If saving fails,
@@ -379,7 +381,7 @@ keys and Ctrl+V are fixed and listed at the bottom.
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, open, save, save as |
 | Ctrl+W, Ctrl+Q | Close the drawing, quit (desktop app) |
 | Ctrl+P | Print preview; in the preview: print |
-| Ctrl+PageDown, Ctrl+PageUp | Next, previous file tab (desktop app; a browser tab keeps these keys) |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next, previous file tab (desktop app; a browser keeps these keys for its own tabs) |
 | Alt+N, Alt+W | New, close; also in a browser tab, which keeps Ctrl+N and Ctrl+W for itself |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Zoom in, zoom out, zoom extents |
 | F5, F6 | Rotate the selection 90 degrees counterclockwise, clockwise |

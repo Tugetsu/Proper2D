@@ -5,7 +5,7 @@
 // No DOM: the storage is injected.
 
 import { CONNECT_EQ, SNAP_RADIUS_MAX_PX, SNAP_RADIUS_MIN_PX } from '../core/tolerance';
-import { defaultKeyMap, KEYS_ADDED_V2, KEYS_ADDED_V3, keyMapFromJson, keyMapToJson } from './keymap';
+import { defaultKeyMap, KEYS_ADDED_V2, KEYS_ADDED_V3, KEYS_REMOVED_V4, keyMapFromJson, keyMapToJson } from './keymap';
 import type { KeyValueStore } from './layoutStore';
 
 export const PREFS_KEY = 'proper2d.prefs.v1';
@@ -127,13 +127,14 @@ export function loadPrefs(store: KeyValueStore): { prefs: AppPrefs; keys: Map<st
         const since = typeof v['keysVersion'] === 'number' ? v['keysVersion'] : 1;
         if (since < 2) for (const [c, id] of KEYS_ADDED_V2) if (!keys.has(c)) keys.set(c, id);
         if (since < 3) for (const [c, id] of KEYS_ADDED_V3) if (!keys.has(c)) keys.set(c, id);
+        if (since < 4) for (const [c, id] of KEYS_REMOVED_V4) if (keys.get(c) === id) keys.delete(c);
     }
     return { prefs, keys };
 }
 
 export function savePrefs(store: KeyValueStore, prefs: AppPrefs, keys: ReadonlyMap<string, string>): void {
     try {
-        store.setItem(PREFS_KEY, JSON.stringify({ ...prefs, keys: keyMapToJson(keys), keysVersion: 3 }));
+        store.setItem(PREFS_KEY, JSON.stringify({ ...prefs, keys: keyMapToJson(keys), keysVersion: 4 }));
     } catch {
         // Storage full or disabled: the preferences hold for this session only.
     }

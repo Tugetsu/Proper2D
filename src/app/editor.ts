@@ -2,7 +2,7 @@
 // clipboard). No DOM: the UI layer feeds pointer/key events in screen coordinates and
 // renders from this state, so all behaviour is unit-testable.
 
-import { isGroup, KEY_TREE, nodeAt, pathLabel, type KeyNode } from './keytree';
+import { CONTEXT_TREE, isGroup, KEY_TREE, nodeAt, pathLabel, type KeyNode } from './keytree';
 import { effectiveLayer } from '../core/layers';
 import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
@@ -1992,7 +1992,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.runCommand(own.cmd);
             return;
         }
-        const path = [...this.contextPath, k], n = nodeAt(path);
+        const path = [...this.contextPath, k], n = nodeAt(path, CONTEXT_TREE);
         if (n === null) this.message('No ' + k + ' in ' + (pathLabel(this.contextPath) || 'the menu') + ' (Backspace: up, Esc: close)', 'error');
         else if (isGroup(n)) this.contextPath = path;
         else {

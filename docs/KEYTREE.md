@@ -149,10 +149,11 @@ G group (group), U ungroup (ungroup), C close / open (closegroup), L leave (leav
 
 - N new (new), O open (open), S save (save), A save as (saveas), R revert (revert),
   C recent files (recent), F show in file manager (reveal), W close (close), Q quit (quit)
-- T Tabs: N next (nexttab), P previous (prevtab)
 - P Print: V preview (printpreview), P print (print)
-- I Import: D DXF (importdxf), W DWG (importdwg), S SVG (importsvg), P PDF (importpdf)
-- E Export: D DXF (exportdxf), S SVG (exportsvg), P PDF (exportpdf), N PNG (exportpng)
+- I Import: A any file type (import), D DXF (importdxf), W DWG (importdwg), S SVG (importsvg),
+  P PDF (importpdf)
+- E Export: A choose the format (export), D DXF (exportdxf), S SVG (exportsvg), P PDF (exportpdf),
+  N PNG (exportpng)
 
 ## E - Edit
 

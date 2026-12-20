@@ -11,13 +11,14 @@ export const KEYS_ADDED_V2: readonly (readonly [string, string])[] = [
     ['Ctrl+Plus', 'zoomin'], ['Ctrl+Minus', 'zoomout'], ['Ctrl+0', 'za'], ['Alt+N', 'new'], ['Alt+W', 'close'],
 ];
 
-// Added in Phase 17: print, file tabs.
-export const KEYS_ADDED_V3: readonly (readonly [string, string])[] = [
-    ['Ctrl+P', 'print'], ['Ctrl+PageDown', 'nexttab'], ['Ctrl+PageUp', 'prevtab'],
-];
+// Added in Phase 17: print.
+export const KEYS_ADDED_V3: readonly (readonly [string, string])[] = [['Ctrl+P', 'print']];
+
+// Given to the file tabs in 0.5.0 and taken back in 0.5.1, where Ctrl+Tab does it (a fixed key).
+export const KEYS_REMOVED_V4: readonly (readonly [string, string])[] = [['Ctrl+PageDown', 'nexttab'], ['Ctrl+PageUp', 'prevtab']];
 
 // A browser tab never hands these to a page.
-export const BROWSER_KEPT: readonly string[] = ['Ctrl+N', 'Ctrl+W', 'Ctrl+PageDown', 'Ctrl+PageUp'];
+export const BROWSER_KEPT: readonly string[] = ['Ctrl+N', 'Ctrl+W'];
 
 export const DEFAULT_KEYS: readonly (readonly [string, string])[] = [
     ['Ctrl+Z', 'oo'], ['Ctrl+Y', 'uu'], ['Ctrl+Shift+Z', 'uu'],
@@ -35,7 +36,7 @@ export function defaultKeyMap(): Map<string, string> {
 // Fixed keys shown in the shortcut editor (not editable).
 export const FIXED_KEYS: readonly (readonly [string, string])[] = [
     ['Ctrl+V', 'Paste'], ['Esc', 'Cancel step / leave tool / clear selection'], ['Enter', 'Finish / repeat'],
-    ['Space', 'Pan while held'], ['Arrows', 'Move the selection by one grid step (Shift: 10 steps)'], ['Tab', 'Value boxes'],
+    ['Space', 'Pan while held'], ['Ctrl+Tab', 'Next file tab (Ctrl+Shift+Tab: previous)'], ['Arrows', 'Move the selection by one grid step (Shift: 10 steps)'], ['Tab', 'Value boxes'],
     ['Backspace', 'Key panel: one level up'], ['Ctrl (held)', 'No snapping'],
     ['Shift (held)', 'Click: add to or remove from the selection. Drawing, moving: 15 degree steps. Scaling: keep the proportions'],
     ['Alt (held)', 'Selection box: about the center; parts: change the proportions or skew'],

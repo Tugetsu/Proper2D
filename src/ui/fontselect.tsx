@@ -55,7 +55,7 @@ function systemFace(name: string): string {
         faces.add(name);
         document.fonts.add(new FontFace(family, 'local("' + name.replace(/["\\]/g, '') + '")'));
     }
-    return '"' + family.replace(/["\\]/g, '') + '", inherit';
+    return '"' + family.replace(/["\\]/g, '') + '", sans-serif'; // "inherit" in a list would void it
 }
 
 export function FontName({ name }: { name: string }) {

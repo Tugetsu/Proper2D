@@ -227,7 +227,7 @@ function KeysTab({ ed, f, set }: { ed: Editor; f: PrefsForm; set: (p: Partial<Pr
             </table>
             <div class="pref-head">Fixed keys</div>
             {!isDesktop() && <div class="pref-note">In a browser tab the browser itself keeps {BROWSER_KEPT.join(', ')}: use Alt+N (new)
-                and Alt+W (close) there, and click the file tabs.</div>}
+                and Alt+W (close) there, and click the file tabs (the browser keeps Ctrl+Tab too).</div>}
             {FIXED_KEYS.map(([k, what]) => <div key={k} class="pref-note">{k}: {what}</div>)}
         </div>
     );

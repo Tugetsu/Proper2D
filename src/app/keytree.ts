@@ -355,21 +355,19 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'F', label: 'Show in file manager', cmd: 'reveal' },
         { key: 'W', label: 'Close', cmd: 'close' },
         { key: 'Q', label: 'Quit', cmd: 'quit' },
-        { key: 'T', label: 'Tabs', items: [
-            { key: 'N', label: 'Next', cmd: 'nexttab' },
-            { key: 'P', label: 'Previous', cmd: 'prevtab' },
-        ] },
         { key: 'P', label: 'Print', items: [
             { key: 'V', label: 'Preview', cmd: 'printpreview' },
             { key: 'P', label: 'Print', cmd: 'print' },
         ] },
         { key: 'I', label: 'Import', items: [
+            { key: 'A', label: 'Any file type', cmd: 'import' },
             { key: 'D', label: 'DXF', cmd: 'importdxf' },
             { key: 'W', label: 'DWG', cmd: 'importdwg' },
             { key: 'S', label: 'SVG', cmd: 'importsvg' },
             { key: 'P', label: 'PDF', cmd: 'importpdf' },
         ] },
         { key: 'E', label: 'Export', items: [
+            { key: 'A', label: 'Choose the format', cmd: 'export' },
             { key: 'D', label: 'DXF', cmd: 'exportdxf' },
             { key: 'S', label: 'SVG', cmd: 'exportsvg' },
             { key: 'P', label: 'PDF', cmd: 'exportpdf' },
@@ -398,6 +396,10 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'A', label: 'About', cmd: 'about' },
     ] }
 ] };
+
+// The right-click menu's tree (owner 2026-12-20): without File, Edit and Help, which are in the
+// menu bar and on their keys.
+export const CONTEXT_TREE: KeyGroup = { ...KEY_TREE, items: KEY_TREE.items.filter((n) => !['F', 'E', 'H'].includes(n.key)) };
 
 // Node at a path of keys ([] = the top level), or null.
 export function nodeAt(path: readonly string[], root: KeyGroup = KEY_TREE): KeyNode | null {

@@ -1,13 +1,13 @@
 // Context menu (right click with no tool active). First what fits the selection
 // (Editor.contextItems()), then the groups of the key tree as submenus (Altium style,
-// owner 2026-12-15). It looks like the key panel (owner 2026-12-16, Phase 16): the key of
+// owner 2026-12-15), without File, Edit and Help (owner 2026-12-20). It looks like the key panel (owner 2026-12-16, Phase 16): the key of
 // each entry stands in front of it and picks it - digits for the selection, the letters of
 // the key tree for the rest. Closes on Esc, on a press anywhere else, or after a choice.
 
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { commandIcon, nodeIcon, RowIcon } from './icons';
-import { isGroup, keyPathOf, KEY_TREE, nodeAt, type KeyNode } from '../app/keytree';
+import { CONTEXT_TREE, isGroup, keyPathOf, nodeAt, type KeyNode } from '../app/keytree';
 
 // Only a mouse that really moved opens or closes submenus: one opened with a letter must
 // not react to the cursor that happens to be over it.
@@ -100,7 +100,7 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
     }, [at, path.join()]);
     if (!at) return null;
     const items = ed.contextItems();
-    const subs = path.map((_, i) => ({ n: nodeAt(path.slice(0, i + 1)), level: i + 1 }));
+    const subs = path.map((_, i) => ({ n: nodeAt(path.slice(0, i + 1), CONTEXT_TREE), level: i + 1 }));
     return (
         <div ref={box} onContextMenu={(e) => { e.preventDefault(); }}>
             <div class="ctxmenu" role="menu" aria-label="Context menu">
@@ -113,7 +113,7 @@ export function ContextMenu({ ed, run }: { ed: Editor; run: (id: string) => void
                         }}><RowIcon name={commandIcon(it.cmd)} /><span class="key">{i < 9 ? i + 1 : ''}</span><span class="ctx-label">{it.label}</span><span class="menu-key">{keyPathOf(it.cmd)?.split('').join(' ') ?? ''}</span></button>
                 ))}
                 {items.length > 0 && <hr />}
-                {KEY_TREE.items.map((n) => <NodeItem key={n.key} ed={ed} n={n} level={0} run={run} />)}
+                {CONTEXT_TREE.items.map((n) => <NodeItem key={n.key} ed={ed} n={n} level={0} run={run} />)}
                 <div class="key-panel-foot">Backspace: up, Esc: close</div>
             </div>
             {subs.map(({ n, level }) => (n && isGroup(n) ? (

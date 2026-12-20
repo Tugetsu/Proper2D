@@ -210,7 +210,7 @@ test('DXF import shows the unit from the header with the size; changing it fixes
     });
     const fc = page.waitForEvent('filechooser');
     await page.locator('.menu-title', { hasText: 'File' }).click();
-    await page.getByRole('menuitem', { name: /Import DXF/ }).click();
+    await page.getByRole('menuitem', { name: /^Import\.\.\./ }).click();
     await (await fc).setFiles({ name: 'valas.dxf', mimeType: 'application/dxf', buffer: Buffer.from(text) });
     const dlg = page.getByRole('dialog');
     await expect(dlg).toContainText('valas.dxf says its unit is centimetres');

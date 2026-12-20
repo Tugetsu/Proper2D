@@ -100,6 +100,12 @@ export function App({ ed, actions, solver }: Props) {
             if (dialogOpen() || ed.prefsTab !== null) return;
             const ctrl = e.ctrlKey || e.metaKey;
             const k = e.key.toLowerCase();
+            // Ctrl+Tab / Ctrl+Shift+Tab: next / previous file tab (fixed, owner 2026-12-20).
+            if (e.key === 'Tab' && ctrl && !e.altKey) {
+                e.preventDefault();
+                run(e.shiftKey ? 'prevtab' : 'nexttab');
+                return;
+            }
             // Shortcuts from the key map (preferences, Phase 13).
             const combo = comboOf(e);
             const field = isTextTarget(e.target);

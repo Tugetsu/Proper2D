@@ -1,6 +1,6 @@
-// File tabs above the drawing (Phase 17): one per open file, the shown one highlighted, a dot
-// for unsaved changes. A click shows the tab; the x or a middle click closes it (asking about
-// unsaved changes); + makes a new drawing.
+// File tabs above the drawing (Phase 17): one per open file, the shown one highlighted, a star
+// before the name for unsaved changes (as in the window title). A click shows the tab; the X or
+// a middle click closes it (asking about unsaved changes); + makes a new drawing.
 
 import type { Actions } from '../app/actions';
 import type { Editor } from '../app/editor';
@@ -29,13 +29,13 @@ export function FileTabs({ ed, actions }: { ed: Editor; actions: Actions }) {
                         onClick={() => {
                             actions.showTab(i);
                         }}>
-                        <span class="file-tab-name">{t.fileName}</span>
+                        <span class="file-tab-name">{(dirty ? '*' : '') + t.fileName}</span>
                         <button type="button" class="file-tab-x" data-close={i} title={dirty ? 'Close (unsaved changes)' : 'Close'}
                             aria-label={'Close ' + t.fileName}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 close(i);
-                            }}>{dirty ? '\u25cf' : '\u00d7'}</button>
+                            }}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8" /></svg></button>
                     </div>
                 );
             })}

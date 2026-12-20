@@ -48,8 +48,8 @@ test('M P M: dialog, preview, note, apply and undo', async ({ page }) => {
     const count = async (): Promise<number> => Number(/\u2192 (\d+)/.exec(await note.textContent() ?? '')?.[1]);
     const arcs = await count();
     await page.locator('[data-field=kind]').selectOption({ label: 'Lines only' });
+    await expect.poll(count).toBeGreaterThan(arcs); // The note may still be the old one for a moment
     await expect(note).toContainText('lines)');
-    expect(await count()).toBeGreaterThan(arcs);
     await page.locator('[data-field=tol]').fill('-1');
     await expect(note).toHaveText('The allowance must be 0 or more');
     expect(await page.evaluate(() => window.__proper2d?.editor.fitPreview)).toBeNull();

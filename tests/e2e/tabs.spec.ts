@@ -14,7 +14,7 @@ test('file tabs: new, switch, unsaved dot, close asks, own undo', async ({ page 
     await expect(page.locator('body')).toHaveAttribute('data-ready', '1', { timeout: 15000 });
     const bar = page.getByRole('tablist', { name: 'Open files' });
     const tabs = bar.getByRole('tab');
-    await expect(tabs).toHaveText(['untitled.p2d\u00d7']);
+    await expect(tabs).toHaveText(['untitled.p2d']);
     // The tab bar sits right above the canvas
     const tb = await bar.boundingBox(), cv = await page.getByTestId('canvas').boundingBox();
     if (!tb || !cv) throw new Error('no boxes');
@@ -22,11 +22,22 @@ test('file tabs: new, switch, unsaved dot, close asks, own undo', async ({ page 
     await submit(page, 'li', '0,0', '50,0', '50,30');
     await page.keyboard.press('Escape');
     await expect(tabs.first()).toHaveClass(/dirty/);
-    await expect(tabs.first().locator('.file-tab-x')).toHaveText('\u25cf');
+    await expect(tabs.first()).toHaveText('*untitled.p2d'); // A star, and the X stays an X (0.5.1)
+    await expect(tabs.first().locator('.file-tab-x svg')).toHaveCount(1);
     await bar.getByRole('button', { name: 'New drawing' }).click();
     await expect(tabs).toHaveCount(2);
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(tabs.nth(1).locator('.file-tab-name')).toHaveText('untitled-2.p2d');
+    // Ctrl+Tab / Ctrl+Shift+Tab go through the tabs (0.5.1)
+    await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Control+Tab');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+Shift+Tab');
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+Shift+Tab');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+Tab');
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await submit(page, 'ci', '0,0', '20');
     await page.keyboard.press('Escape');
     const count = (): Promise<number> => page.evaluate(() => window.__proper2d?.editor.drawing.entityCount ?? -1);
@@ -55,7 +66,7 @@ test('file tabs: new, switch, unsaved dot, close asks, own undo', async ({ page 
     // Middle click on the last tab: asks, Don't save leaves an empty drawing
     await tabs.first().click({ button: 'middle' });
     await page.locator('[data-dlg=discard]').click();
-    await expect(tabs).toHaveText(['untitled.p2d\u00d7']);
+    await expect(tabs).toHaveText(['untitled.p2d']);
     expect(await count()).toBe(0);
     expect(errors).toEqual([]);
 });

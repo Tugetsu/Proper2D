@@ -40,6 +40,14 @@ async function menu(page: Page, title: string, item: RegExp): Promise<void> {
     await page.getByRole('menuitem', { name: item }).click();
 }
 
+// File > Export...: the format first, then its options (0.5.1).
+async function exportAs(page: Page, format: string): Promise<void> {
+    await menu(page, 'File', /^Export\.\.\./);
+    await expect(page.getByRole('dialog')).toContainText('Export the drawing as');
+    await page.getByRole('dialog').locator('select').selectOption(format);
+    await page.locator('[data-dlg=ok]').click();
+}
+
 async function at(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
     const box = await page.getByTestId('canvas').boundingBox();
     if (!box) throw new Error('no canvas');
@@ -289,7 +297,7 @@ test('PDF and PNG export can include images', async ({ page }) => {
     await placed(page);
     await page.evaluate(() => { window.__proper2d?.editor.setSelection([]); });
     const d1 = page.waitForEvent('download');
-    await menu(page, 'File', /Export PDF/);
+    await exportAs(page, 'pdf');
     await expect(page.getByRole('dialog').locator('[data-field=images]')).toHaveValue('yes');
     await page.screenshot({ path: SHOTS + 'phase10-export-pdf-images.png' });
     await page.locator('[data-dlg=ok]').click();
@@ -299,13 +307,13 @@ test('PDF and PNG export can include images', async ({ page }) => {
     await expectMessage(page, '1 images');
 
     const d2 = page.waitForEvent('download');
-    await menu(page, 'File', /Export PDF/);
+    await exportAs(page, 'pdf');
     await page.getByRole('dialog').locator('[data-field=images]').selectOption('no');
     await page.locator('[data-dlg=ok]').click();
     expect(readFileSync(await (await d2).path()).toString('latin1')).not.toContain('/Subtype /Image');
 
     const d3 = page.waitForEvent('download');
-    await menu(page, 'File', /Export PNG/);
+    await exportAs(page, 'png');
     await page.getByRole('dialog').locator('[data-field=res]').selectOption('dpi96');
     await page.locator('[data-dlg=ok]').click();
     const png = [...readFileSync(await (await d3).path())];

@@ -39,6 +39,14 @@ async function menu(page: Page, item: RegExp): Promise<void> {
     await page.getByRole('menuitem', { name: item }).click();
 }
 
+// File > Export...: the format first, then its options (0.5.1).
+async function exportAs(page: Page, format: string): Promise<void> {
+    await menu(page, /^Export\.\.\./);
+    await expect(page.getByRole('dialog')).toContainText('Export the drawing as');
+    await page.getByRole('dialog').locator('select').selectOption(format);
+    await page.locator('[data-dlg=ok]').click();
+}
+
 async function at(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
     const box = await page.getByTestId('canvas').boundingBox();
     if (!box) throw new Error('no canvas');
@@ -76,7 +84,7 @@ async function sample(page: Page): Promise<void> {
 test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts', async ({ page }) => {
     const errors = await boot(page);
     const fc = page.waitForEvent('filechooser');
-    await menu(page, /Import DWG/);
+    await menu(page, /^Import\.\.\./);
     await (await fc).setFiles('tests/fixtures/dwg/sample_2000.dwg');
     await expect(page.getByRole('dialog')).toContainText('Import sample_2000.dwg');
     await page.screenshot({ path: SHOTS + 'phase9-dwg-import-dialog.png' });
@@ -88,7 +96,7 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     // A DWG with block definitions into a new drawing (the first import is unsaved: discard it).
     await page.evaluate(() => { (window as unknown as Record<string, unknown>)['oldDrawing'] = window.__proper2d?.editor.drawing; });
     const fc2 = page.waitForEvent('filechooser');
-    await menu(page, /Import DWG/);
+    await menu(page, /^Import\.\.\./);
     await (await fc2).setFiles('tests/fixtures/dwg/2000_entities-2d.dwg');
     await expect(page.getByRole('dialog')).toContainText('Blocks');
     await page.getByRole('dialog').locator('[data-field=target]').selectOption('new');
@@ -106,7 +114,7 @@ test('DWG import in a Web Worker: options dialog, new drawing, blocks as parts',
     expect(info.fresh).toBe(true); // Imported into a new drawing
     // Not a DWG: an error, nothing imported.
     const fc3 = page.waitForEvent('filechooser');
-    await menu(page, /Import DWG/);
+    await menu(page, /^Import\.\.\./);
     await (await fc3).setFiles({ name: 'bad.dwg', mimeType: 'application/octet-stream', buffer: Buffer.from('hello world') });
     await expectMessage(page, 'Cannot import bad.dwg: not a DWG file');
     expect(errors).toEqual([]);
@@ -118,7 +126,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
         + '<rect x="0" y="0" width="96" height="48" stroke="blue" fill="none"/><circle cx="48" cy="24" r="12" stroke="red"/>'
         + '<text x="1" y="10">t</text></svg>';
     const fc = page.waitForEvent('filechooser');
-    await menu(page, /Import SVG/);
+    await menu(page, /^Import\.\.\./);
     await (await fc).setFiles({ name: 'px.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
     await expect(page.getByRole('dialog')).toContainText('gives its size in pixels');
     await page.locator('[data-dlg=ok]').click(); // 96 per inch
@@ -138,7 +146,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
 
     // SVG
     const d1 = page.waitForEvent('download');
-    await menu(page, /Export SVG/);
+    await exportAs(page, 'svg');
     await page.locator('[data-dlg=ok]').click();
     const svgOut = readFileSync(await (await d1).path(), 'utf8');
     // Extents 80 x 30 mm and half the widest line (0.5 mm) around them; Y turned over.
@@ -148,7 +156,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
 
     // PDF 1:1 on A4 with dimensions option absent (no dimensions in the drawing)
     const d2 = page.waitForEvent('download');
-    await menu(page, /Export PDF/);
+    await exportAs(page, 'pdf');
     await expect(page.getByRole('dialog').locator('[data-field=page]')).toBeVisible();
     await page.getByRole('dialog').locator('[data-field=scale]').selectOption('1');
     await page.screenshot({ path: SHOTS + 'phase9-export-pdf-dialog.png' });
@@ -161,7 +169,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
 
     // PNG at 96 DPI, black background, hard edges
     const d3 = page.waitForEvent('download');
-    await menu(page, /Export PNG/);
+    await exportAs(page, 'png');
     await page.getByRole('dialog').locator('[data-field=res]').selectOption('dpi96');
     await page.getByRole('dialog').locator('[data-field=bg]').selectOption('black');
     await page.getByRole('dialog').locator('[data-field=aa]').selectOption('off');
@@ -182,7 +190,7 @@ test('SVG import with pixel size; SVG, PDF, PNG and DXF export with options', as
         if (ed && c) ed.setSelection([c.id]);
     });
     const d4 = page.waitForEvent('download');
-    await menu(page, /Export DXF/);
+    await exportAs(page, 'dxf');
     await page.getByRole('dialog').locator('[data-field=scope]').selectOption('selection');
     await page.screenshot({ path: SHOTS + 'phase9-export-dxf-dialog.png' });
     await page.locator('[data-dlg=ok]').click();
@@ -200,7 +208,7 @@ test('PDF import (pdf.js on demand): one page, paths in mm, text skipped and rep
     const bytes = await page.evaluate(() => [...window.__proper2d?.lib.pdfFile(
         '0 0 1 RG 72 72 72 36 re S\n1 0 0 RG 0 0 m 72 0 l S\nBT /F1 12 Tf 10 10 Td (Hi) Tj ET', 300, 300, 't') ?? []]);
     const fc = page.waitForEvent('filechooser');
-    await menu(page, /Import PDF/);
+    await menu(page, /^Import\.\.\./);
     await (await fc).setFiles({ name: 'v.pdf', mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
     await expect(page.getByRole('dialog')).toContainText('Vector paths of one page');
     await page.locator('[data-dlg=ok]').click();

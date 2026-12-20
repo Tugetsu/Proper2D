@@ -1000,8 +1000,21 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-20 - Closing a tab with unsaved changes shows it and asks; afterwards the tab that was
   shown before comes back. Closing the last tab leaves an empty untitled drawing (there is always
   one tab). Quit and closing the window ask about each unsaved tab in turn; Cancel stops.
-- 2026-12-20 - Ctrl+PageDown / Ctrl+PageUp go to the next / previous tab (Ctrl+Tab cannot be
-  bound: Tab is fixed). A browser keeps these keys for its own tabs, so there the tab bar is used.
+- 2026-12-20 - Ctrl+Tab / Ctrl+Shift+Tab go to the next / previous tab, as fixed keys (Tab
+  cannot be bound) - owner, on 0.5.0. A browser keeps these keys for its own tabs, so there the
+  tab bar is used. 0.5.0 had Ctrl+PageDown / PageUp and File > Next / Previous tab instead; both
+  are gone, and saved shortcuts lose those two keys where they still mean the tabs.
+- 2026-12-20 - The tab's close button is always an X; unsaved changes show as a star before the
+  name, as in the window title - owner, on 0.5.0 (it had a dot in place of the X).
+- 2026-12-20 - The right-click menu has no File, Edit and Help groups - owner, on 0.5.0. They stay
+  in the key tree, the key panel and the menu bar.
+- 2026-12-20 - File menu: one Import... (DXF, DWG, SVG, PDF; the file's type picks the reader)
+  and one Export... (the format first, then its options; the format of the last export is
+  offered) in place of one entry per format - owner, on 0.5.0. Details by Claude: the key tree
+  keeps the formats (F I D ...) and gets F I A and F E A for the two; a DXF that is not UTF-8 is
+  read as Windows-1252 (before, the desktop app refused such files).
+- 2026-12-20 - Font list: names of the computer's fonts are written in those fonts again (the
+  CSS font list ended in "inherit", which voided it) - owner, on 0.5.0.
 - 2026-12-20 - Recovery holds every unsaved tab in one record: the first drawing where the single
   drawing was before (name, text), the others in `more`, so records written before the tabs still
   read. Saving or closing a tab writes the record again with the unsaved ones that are left.

@@ -15,6 +15,7 @@ import { clipText } from '../io/p2d/clip';
 import { pdfFile } from '../io/pdf/writer';
 import { writeDxf } from '../io/dxf/writer';
 import { referenceDrawing } from './referenceDrawing';
+import { setKnownFonts } from '../core/fonts';
 
 export interface AppParts {
     editor: Editor;
@@ -41,6 +42,7 @@ export interface TestHook extends AppParts {
         pdfFile: typeof pdfFile; // One-page PDF of a content stream
         writeDxf: typeof writeDxf; // DXF text of a drawing (Phase 11 import tests)
         referenceDrawing: typeof referenceDrawing; // Performance budgets (Phase 13)
+        setKnownFonts: typeof setKnownFonts; // Fonts of the computer in the font list (no permission needed)
     };
 }
 
@@ -57,7 +59,7 @@ export function installTestHook(state: { gcs: GcsWrapper | null; error: string |
         get solverReady() { return state.gcs !== null; },
         get solverError() { return state.error; },
         lib: { FsaLibrary, IdbLibrary, contentFromSelection, addInstance, readZip, Drawing, clipText, pdfFile, writeDxf,
-            referenceDrawing },
+            referenceDrawing, setKnownFonts },
         solveSmoke: () => {
             if (!state.gcs) throw new Error('solver not loaded');
             return solveSmoke(state.gcs);

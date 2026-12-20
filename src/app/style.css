@@ -173,7 +173,7 @@ button.opt-btn:hover { border-color: var(--fg2); }
 .file-tab.on { background: var(--bg); color: var(--fg); border-top-color: var(--accent); }
 .file-tab-x { background: none; border: none; color: inherit; width: calc(18px * var(--ui)); height: calc(18px * var(--ui)); padding: 0; border-radius: calc(3px * var(--ui)); line-height: 1; }
 .file-tab-x:hover { background: var(--line); }
-.file-tab.dirty .file-tab-x { font-size: 0.8em; }
+.file-tab-x svg { width: 60%; height: 60%; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; fill: none; display: block; margin: auto; }
 .file-tab-new { background: none; border: none; color: var(--fg2); padding: 0 calc(10px * var(--ui)); font-size: 1.1em; }
 .file-tab-new:hover { color: var(--fg); background: var(--bg3); }
 .file-tab-new:focus:not(:focus-visible), .file-tab-x:focus:not(:focus-visible) { outline: none; }

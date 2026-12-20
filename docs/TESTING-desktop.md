@@ -42,7 +42,7 @@ Write the date, OS, package and result for each run at the end of this file.
       choosing one opens it. The list survives a restart.
 - [ ] File > Show in file manager opens Explorer with the file selected (Windows) or
       the file's folder (Linux).
-- [ ] File > Import DXF and Export DXF use the native dialogs.
+- [ ] File > Import... (a DXF) and Export... (DXF) use the native dialogs.
 
 ## File association and command line
 
