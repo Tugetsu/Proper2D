@@ -1,11 +1,11 @@
 # .p2d file format
 
-Version 8 (Phase 19: dimensions to circle edges, eyes of a layer). Every format change
+Version 9 (smart texts, time of the last save). Every format change
 bumps the version and adds a migration (owner decision 2026-12-12). Machine-readable schema:
-`src/io/p2d/p2d-v7.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
+`src/io/p2d/p2d-v9.schema.json` (JSON Schema 2020-12, checked by `tests/unit/p2d.test.ts`,
 `tests/unit/p2d8.test.ts`, `tests/unit/image10.test.ts`, `tests/unit/area12.test.ts`,
 `tests/unit/units13.test.ts` and `tests/unit/closed13.test.ts`; the older schemas stay as
-`p2d-v1.schema.json` to `p2d-v6.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
+`p2d-v1.schema.json` to `p2d-v8.schema.json`). Writer: `src/io/p2d/writer.ts`, reader:
 `src/io/p2d/reader.ts`.
 
 ## Encoding
@@ -19,7 +19,7 @@ bumps the version and adds a migration (owner decision 2026-12-12). Machine-read
 The writer always produces the same text for the same drawing, so files diff well:
 
 - Top-level keys in this order: `format`, `version`, `units`, `part` (library part
-  files only), `settings`, `nextId`, `layers`, `params`, `points`, `entities`, `constraints`,
+  files only), `saved`, `settings`, `nextId`, `layers`, `params`, `points`, `entities`, `constraints`,
   `groups`, `parts`, `images`.
 - Each top-level key starts a line. Arrays put one record per line; an empty array is
   written as `[]` on the key's line.
@@ -34,9 +34,10 @@ The writer always produces the same text for the same drawing, so files diff wel
 | Key | Type | Meaning |
 |---|---|---|
 | `format` | `"proper2d"` | File type marker |
-| `version` | integer | Format version, currently `8` |
+| `version` | integer | Format version, currently `9` |
 | `units` | `"mm"` | Unit of all stored lengths; always mm (the display unit is `settings.unit`) |
 | `part` | object | Only in a library part file: the part's metadata, see Parts |
+| `saved` | string | Time of the last save, UTC: `"2026-12-21T08:30:00Z"`; absent when the drawing was never saved by hand (version 9) |
 | `settings` | object | See below |
 | `nextId` | integer | Only when needed: the first id never used in this drawing. Written when the newest records were deleted, so their numbers are not used again (version 7) |
 | `layers` | array | At least the layer named `"0"` |
@@ -119,6 +120,12 @@ id, `ccw` true when the arc turns counterclockwise from its start vertex to its 
 vertex; the radius is the distance from `c` to the start vertex. Segment ids are unique
 in the same id space as entities, and constraints refer to a segment by its id as to a
 line or an arc. A closed polyline of 2 vertices needs an arc segment.
+
+The string of a `text` may hold smart texts (version 9), which are shown as their values:
+`=.date`, `=.time`, `=.saved` (each with an optional format in brackets), `=.filename`,
+`=.filename(noext)`, `=.path`, `=.author`, `=.scale` and `=.param(expression)` or
+`=.param(expression, decimals)`. The file holds the code, never the value. `==.date` shows
+`=.date`. Anything else is shown as it is.
 
 Example: `{"id": 9, "type": "polyline", "layer": 1, "v": [2, 3, 4], "segs": [{"id": 10,
 "k": "line"}, {"id": 11, "k": "arc", "c": 5, "ccw": true}], "closed": false}`
@@ -345,3 +352,5 @@ picked position.
   is (none of these could occur in version 6).
 - Version 8 (2026-12-17, Phase 19): `minr`, `pcdist`, `lcdist` and `ccdist` dimensions, layer
   `dims` and `cons`. Migration 7 -> 8 keeps the drawing as it is.
+- Version 9 (2026-12-21): smart texts and `saved`. Migration 8 -> 9 writes one more `=` before a
+  text that looks like a smart text (`=.date` becomes `==.date`), so it shows what it showed.

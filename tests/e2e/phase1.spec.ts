@@ -109,7 +109,7 @@ test('layout: menus, toolbars, palette left, panels right, message line and stat
 
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
     const drawMenu = page.getByRole('menu', { name: 'Draw' });
-    await expect(drawMenu.getByRole('menuitem', { name: /^Polyline/ })).toBeEnabled();
+    await expect(drawMenu.getByRole('menuitem', { name: /^Line/ })).toBeEnabled();
     await expect(drawMenu.getByRole('menuitem', { name: /^Ellipse center/ })).toBeEnabled(); // Phase 7
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
@@ -130,8 +130,8 @@ test('draw by canvas keys (key tree, Phase 14) and coordinates; draw by mouse wi
     const errors = await boot(page);
     await fixView(page);
     await page.getByTestId('canvas').click({ position: { x: 5, y: 5 } }); // Focus the canvas, select mode
-    await page.keyboard.type('dll'); // Key tree: Draw > Line > Polyline
-    await expect(page.getByTestId('tool-card').locator('.td-title')).toContainText('Polyline');
+    await page.keyboard.type('dl'); // Key tree: Draw > Line
+    await expect(page.getByTestId('tool-card').locator('.td-title')).toContainText('Line');
     await page.keyboard.type('12,-7'); // A digit opens the X and Y boxes, the comma goes on to Y (Phase 16)
     await expect(page.getByTestId('draw-input-x')).toHaveValue('12');
     await expect(page.getByTestId('draw-input-y')).toHaveValue('-7');

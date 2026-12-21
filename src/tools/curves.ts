@@ -317,6 +317,7 @@ export class SplineTool extends Tool {
         this.pts.pop();
         return true;
     }
+    override takeBack(): boolean { return this.pts.pop() !== undefined; }
     override escape(): boolean {
         if (this.pts.length === 0) return false;
         this.pts.pop();
@@ -557,6 +558,7 @@ export class BezierPenTool extends Tool {
         }
         return false;
     }
+    override takeBack(): boolean { return this.nodes.pop() !== undefined; }
     override enter(): boolean {
         if (this.nodes.length === 0) return false;
         this.finish2(false);

@@ -8,7 +8,7 @@ import type { Drawing, Tx } from '../core/drawing';
 import { Drawing as DrawingCls } from '../core/drawing';
 import type { Id, Part } from '../core/types';
 import {
-    addPartFromFile, partFileText, readPartFile, replacePartFromFile, textHash, type PartFile,
+    addPartFromFile, partFileText, readPartFile, replacePartFromFile, fileHash, type PartFile,
 } from '../io/p2d/partFile';
 import { readZip, writeZip } from '../io/zip';
 
@@ -258,9 +258,9 @@ export class LibraryManager {
         let text = '';
         try {
             text = await lib.read(path);
-            return { lib, path, category, hash: textHash(text), text, file: readPartFile(text, path), error: null };
+            return { lib, path, category, hash: fileHash(text), text, file: readPartFile(text, path), error: null };
         } catch (e) {
-            return { lib, path, category, hash: textHash(text), text, file: null, error: e instanceof Error ? e.message : String(e) };
+            return { lib, path, category, hash: fileHash(text), text, file: null, error: e instanceof Error ? e.message : String(e) };
         }
     }
 

@@ -5,8 +5,8 @@ dimensions, held in shape by constraints and named parameters. It runs in the br
 and as a desktop app (Windows and Linux). This guide explains how to work with it; the
 full list of commands is in the menus and under Help > Key tree.
 
-Letters typed on the canvas open the key tree (see 1a): for example D L L draws a line
-or polyline and M T R rotates. Nothing else needs typing to start a command; there is no
+Letters typed on the canvas open the key tree (see 1a): for example D L draws a line
+and M T R rotates. Nothing else needs typing to start a command; there is no
 command line. Digits open boxes next to the cursor (see 2).
 
 ## 1. The window
@@ -79,16 +79,22 @@ else.
 
 ## 2. Drawing
 
-Start a tool from the tools pane, a menu or with its letters, for example (D L L) for a
-line or polyline, (D C C) for a circle, (D S R) for a rectangle, (D T T) for text. The
+Start a tool from the tools pane, a menu or with its letters, for example (D L) for a
+line, (D C C) for a circle, (D S R) for a rectangle, (D T T) for text. The
 message line says what the tool waits for. Esc goes back one step or leaves the tool;
 Enter finishes a chain or repeats the last tool.
 
-Lines are drawn with the polyline: two clicks and Enter make a single line, more clicks a
-chain of lines and arcs. Click the first point to close it. A polyline that starts at the
-open end of another one continues it; open ends near the cursor are marked while you draw
-and the cursor snaps to them before the grid. Line tools and constraints work on every
-segment of a polyline.
+One tool draws every line: two clicks and Enter make a single line, more clicks a chain of
+lines and arcs. **Next segment** on the tool's card says what the next click makes: a straight
+line, an arc that goes on smoothly from the segment before (tangent arc), an arc with a given
+radius, or an arc through three points. Backspace takes the last segment back. Click the first
+point to close the line. A line that starts at the open end of another one continues it; open
+ends near the cursor are marked while you draw and the cursor snaps to them before the grid.
+Line tools and constraints work on every segment.
+
+A line that starts at a corner, where at least two lines end, snaps to the **bisector**: short
+dashed lines show the middle of each angle. The new line then stays in the middle when the
+angle changes (not with Constraints off). Snap > Bisector (N B) finds it from farther away.
 
 The slot tools are in Draw > Shape > Slot (D S L): a straight slot from the centers of its
 ends, and circular slots from center, start and end or through three points. The last step
@@ -105,15 +111,16 @@ names that fit are suggested: the arrow keys and Enter take one. `L1=10` in a bo
 parameter L1 and uses it at once. A name that is in use already turns red: change its value
 in the Parameters panel.
 
-While you draw a line or a polyline its length and angle show beside the segment, with an
+While you draw a line its length and angle show beside the segment, with an
 arc from the X axis (or from the previous segment: press Tab, then click X
-beside the angle). Type in the boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
+beside the angle). For an arc the boxes are radius, diameter and arc angle, and the angle is
+drawn at the center of the arc between the lines to its two ends. Type in the boxes to set them; Tab goes to the next box, Enter or a click places the point. **What you
 typed stays as a dimension**, for every object: length, angle, radius or diameter, width and
 height, the corner radius of a rectangle (on one corner, the others are equal to it). To change
 it later, double-click the dimension. An angle along an axis becomes a horizontal or vertical constraint.
 
 **Snaps** (Snap menu and toolbar): free, grid, end, middle, center, on entity,
-intersection, perpendicular, tangential and auto, plus restrictions (orthogonal,
+intersection, perpendicular, tangential, bisector and auto, plus restrictions (orthogonal,
 horizontal, vertical) and manual snaps (distance from end, coordinate, polar...). (N Z)
 sets the relative zero. A layer can be left out of snapping (see 8).
 
@@ -122,11 +129,34 @@ They can be used for dimensions and constraints. Auto snap finds the origin, pla
 the square way to an axis and where an object crosses one; nothing is tied to them by this. They are
 never selected, exported or deleted. Drawing preferences switch them off.
 
-**Draw menu**: points; polylines and the bisector (a construction line that stays in the
-middle of its angle); arcs and circles in many ways; rectangles, polygons,
+**Draw menu**: points; lines; arcs and circles in many ways; rectangles, polygons,
 stars and slots; ellipses and elliptic arcs; splines (control or fit points) and
 the Bezier pen; text with outline or single-line (engraving) fonts. The font list has the
 fonts of the computer too, each name in its own font (a browser asks first).
+
+### 2a. Smart texts
+
+A text can show values that are kept up to date: type `=` in the text dialog and choose from the
+list (typing on narrows it; arrow keys and Enter or Tab, or a click), or use **Insert smart text**
+under the text box. The text box shows the code, the drawing shows the value.
+
+| Code | Shows |
+|---|---|
+| `=.date`, `=.time` | Date today, time now |
+| `=.saved` | Date and time of the last save |
+| `=.filename`, `=.filename(noext)`, `=.path` | File name, without .p2d, full path |
+| `=.author` | Your name from Preferences > Application |
+| `=.scale` | Scale in the print preview, in print and in a PDF; elsewhere 1:1 |
+| `=.param(L)`, `=.param(L/2, 1)` | Value of a parameter or an expression; the number after the comma is its decimals |
+
+- Dates take a format in brackets: `=.date(d.m.yyyy)`, `=.saved(dd.mm.yyyy hh:mm)`. d, dd, m, mm,
+  yy, yyyy, h, hh, mm, ss; m is the month, but the minutes after h or before s.
+- `=.date` is always today: a drawing printed next year shows next year's date. In a title block
+  `=.saved` is usually the right one.
+- Date and time are renewed when a file is opened, saved, printed or exported. That is not an
+  unsaved change.
+- DXF, SVG, PDF and PNG files get the value as plain text, and Explode makes curves of it.
+- A code that means nothing stays as typed, and the dialog says why. `==.date` shows `=.date`.
 
 ## 3. Selecting
 
@@ -170,7 +200,7 @@ Proper2D asks whether to drop it or to cancel.
 
 - **Trim** marks the piece under the cursor between its crossings; a click deletes it.
 - **Extend** shows, dashed, how the end nearer the cursor runs on to the next object; a
-  click extends it. Lines, arcs and open polylines. A length dimension of the object
+  click extends it. Open lines and arcs. A length dimension of the object
   becomes a measured one.
 - **Intersect**: click two objects at the parts to keep; both are extended or trimmed to
   where they meet.
@@ -182,11 +212,11 @@ Proper2D asks whether to drop it or to cancel.
   touches both lines. **Chamfer** by two distances. The values stay as dimensions you can
   change; for two distances the corner stays as a construction point.
 
-The Modify menu also has divide, break out, clip, stretch, explode, join, polyline editing (nodes, segments, close / open, reverse, simplify), boolean operations
+The Modify menu also has divide, break out, clip, stretch, explode, join, line editing (nodes, segments, close / open, reverse, simplify), boolean operations
 (union, subtract, intersect, exclude), draw order and the property painter.
 
-**Simplify** (Modify > Polyline > Simplify, M P M) makes a polyline of many short segments, such as
-a traced outline, into a few lines, arcs or curves. Select the polylines first, or click one after
+**Simplify** (Modify > Line: simplify, M P M) makes a line of many short segments, such as
+a traced outline, into a few lines, arcs or curves. Select the lines first, or click one after
 M P M. The dialog asks:
 
 - *Allowance*: how far the new path may be from the old one. 0 merges only segments that lie on
@@ -194,14 +224,14 @@ M P M. The dialog asks:
 - *Result*: lines only, lines and arcs, or curves (Bezier).
 - *Corner angle*: a sharper bend stays a corner.
 - *Smooth joints*: arcs meet without a kink where the old path was smooth (more pieces).
-- *Keep the original*: the new polyline is added beside the old one.
+- *Keep the original*: the new line is added beside the old one.
 
 The new path shows on the canvas while you change the values, and the dialog tells how many pieces
-it has and the largest difference. Constraints on the old polyline go with it.
+it has and the largest difference. Constraints on the old line go with it.
 
-A polyline without constraints can be as big as you like: when you drag a vertex, only the
+A line without constraints can be as big as you like: when you drag a vertex, only the
 segments next to it change, and an arc segment keeps its bend. **Explode** (Modify > Explode,
-M P X, or the right-click menu) breaks a polyline into lines and arcs.
+M P X, or the right-click menu) breaks a line of several segments into single lines and arcs.
 
 ## 6. Constraints and dimensions
 
@@ -245,7 +275,7 @@ Constraints keep the drawing's intent when something changes.
 The Parameters panel holds named values: `width = 120`, `hole = width / 10`. Use them in
 any number field, in dimensions and in typed coordinates. Expressions know + - * / ^,
 parentheses, sin cos tan asin acos atan atan2 (degrees), sqrt abs min max round floor
-ceil and pi. Renaming a parameter updates every use. A new one can also be made where a
+ceil and pi. Renaming a parameter updates every use, in texts too (`=.param(L)`, section 2a). A new one can also be made where a
 value is typed: `name=10`. In the panel, type the name and the value in the empty row: Enter
 adds it, and so does leaving the row. The bin deletes one.
 
@@ -294,7 +324,7 @@ part files and whole libraries as a zip.
 Image > Insert image places a bitmap (PNG, JPEG, BMP, WebP; also pasted from the
 clipboard). A double-click, also on a locked image, opens its properties: transparency and
 lock. Scale by two points sets its real size. Set up manual tracing locks and
-fades it so you can draw over it; Trace image makes closed polylines from it
+fades it so you can draw over it; Trace image makes closed lines from it
 automatically.
 
 ## 12. Files
@@ -347,7 +377,7 @@ shortcuts open one dialog with three tabs. OK applies, Cancel or Esc closes with
 changes.
 
 **Application** (kept by the program, for every drawing): axes in new drawings, snap radius, join tolerance,
-auto-constraints, autosave interval (or off), where inserted images go,
+auto-constraints, your name for the smart text `=.author`, autosave interval (or off), where inserted images go,
 interface size (text, buttons and icons), icon size, the canvas colors (background, grid, selection, highlight, preview, snap
 marker; Default colors goes back), and the default DXF, SVG, PDF and PNG export options.
 On a light background, white entities are drawn black.

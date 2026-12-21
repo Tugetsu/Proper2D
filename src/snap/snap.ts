@@ -4,7 +4,7 @@
 // entities within EXCLUSIVE_RANGE x snap radius; if there is none, the cursor is used.
 // Auto snap looks within the snap radius and takes the first mode that has a candidate,
 // in the priority order end > origin of the drawing > intersection > middle > center > perpendicular >
-// tangential > on entity > grid. The X and Y axes are lines without ends (owner 2026-12-17):
+// tangential > bisector > on entity > grid. The X and Y axes are lines without ends (owner 2026-12-17):
 // on entity, intersection and perpendicular find them, but a grid point on an axis wins.
 
 import { centerPoints, endPoints, entityShape, midPoints, P } from '../core/entities';
@@ -20,24 +20,25 @@ import { snapToGrid } from '../render/grid';
 import { instanceBox, instanceItems } from '../core/parts';
 import { apply as transformPt } from '../core/transform';
 import { itemsNear } from '../core/spatial';
+import type { CornerRay } from './corner';
 
 export type SnapMode = 'free' | 'grid' | 'end' | 'middle' | 'center' | 'on' | 'intersection' | 'perpendicular' |
-    'tangential' | 'reference' | 'refpoints' | 'distance' | 'auto';
+    'tangential' | 'bisector' | 'reference' | 'refpoints' | 'distance' | 'auto';
 export type SnapType = Exclude<SnapMode, 'auto'> | 'origin';
 
 export const SNAP_CODES: Readonly<Record<SnapMode, string>> = {
     free: 'sf', grid: 'sg', end: 'se', middle: 'sm', center: 'sc', on: 'st', intersection: 'si',
-    perpendicular: 'su', tangential: 'sb', reference: 'sk', refpoints: 'sr', distance: 'sd', auto: 'sa',
+    perpendicular: 'su', tangential: 'sb', bisector: 'sj', reference: 'sk', refpoints: 'sr', distance: 'sd', auto: 'sa',
 };
 
 export const SNAP_LABEL: Readonly<Record<SnapMode, string>> = {
     free: 'Free', grid: 'Grid', end: 'End', middle: 'Middle', center: 'Center', on: 'On entity',
-    intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential',
+    intersection: 'Intersection', perpendicular: 'Perpendicular', tangential: 'Tangential', bisector: 'Bisector',
     reference: 'Selection reference points', refpoints: 'Reference points', distance: 'Distance from end', auto: 'Auto',
 };
 
 export const AUTO_PRIORITY: readonly SnapType[] = ['end', 'origin', 'intersection', 'middle', 'center', 'reference',
-    'perpendicular', 'tangential', 'on', 'grid'];
+    'perpendicular', 'tangential', 'bisector', 'on', 'grid'];
 
 export const DEFAULT_SNAP_RADIUS_PX = 10;
 export const EXCLUSIVE_RANGE = 5; // Exclusive modes search this many snap radii around the cursor
@@ -46,6 +47,7 @@ export interface SnapResult {
     p: Pt;
     type: SnapType;
     entity: Id | null;
+    ray?: CornerRay; // Bisector: the one the point is on
 }
 
 export interface SnapInput {
@@ -60,6 +62,7 @@ export interface SnapInput {
     refPoints?: readonly Pt[]; // Selection reference points (SK): box corners, side middles, center
     openEnds?: readonly { p: Pt; id: Id | null; r: number }[]; // Free ends, each with the distance it attracts from (auto snap)
     origin?: boolean; // The origin and the axes of the drawing are snapped to (axes switched on)
+    rays?: readonly CornerRay[]; // Bisectors of the corner at the base (snap/corner.ts)
     distance?: number; // Distance snap (SD): mm from the nearer end along the entity
 }
 
@@ -74,6 +77,7 @@ export function boxRefPoints(b: { minX: number; minY: number; maxX: number; maxY
 interface Cand {
     p: Pt;
     entity: Id | null;
+    ray?: CornerRay;
 }
 
 function nearEntities(inp: SnapInput, range: number): { id: Id; s: Shape; d: number }[] {
@@ -165,6 +169,7 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             }
             return c;
         }
+        case 'bisector': return onRays(inp, ents);
         case 'reference':
             return (inp.refPoints ?? []).map((p) => ({ p, entity: null }));
         case 'refpoints':
@@ -191,6 +196,26 @@ function candidates(type: SnapType, inp: SnapInput, ents: { id: Id; s: Shape }[]
             return c;
         }
     }
+}
+
+// On a bisector: where it crosses an object near the cursor, else a grid point on it, else the
+// place next to the cursor.
+function onRays(inp: SnapInput, ents: { id: Id; s: Shape }[]): Cand[] {
+    const base = inp.base, near = (q: Pt): boolean => dist(q, inp.cursor) <= inp.radius;
+    if (!base) return [];
+    return (inp.rays ?? []).flatMap((ray): Cand[] => {
+        const ux = Math.cos(ray.dir), uy = Math.sin(ray.dir);
+        const t = (inp.cursor.x - base.x) * ux + (inp.cursor.y - base.y) * uy;
+        if (t <= POINT_EQ) return [];
+        const at = (s: number): Pt => ({ x: base.x + s * ux, y: base.y + s * uy });
+        const line: Shape = { k: 'seg', a: base, b: at(t + 2 * inp.radius) };
+        const hits = ents.flatMap((e) => intersect(line, e.s).filter((q) => near(q) && dist(q, base) > POINT_EQ)
+            .map((q): Cand => ({ p: q, entity: e.id, ray })));
+        if (hits.length) return hits;
+        const g = candidates('grid', inp, [])[0]?.p;
+        const onGrid = g && near(g) && dist(g, base) > POINT_EQ && dist(closestOnShape(g, line), g) <= POINT_EQ;
+        return [{ p: onGrid ? g : at(t), entity: null, ray }];
+    });
 }
 
 function quadrants(s: Shape): Pt[] {
@@ -245,7 +270,7 @@ function nearest(cs: Cand[], cursor: Pt, maxDist: number): Cand | null {
 // Free ends come before the grid, from a little farther than other points (Phase 16).
 export function snap(inp: SnapInput): SnapResult {
     const s = snapMode(inp);
-    if (!inp.openEnds?.length || inp.mode !== 'auto') return s;
+    if (!inp.openEnds?.length) return s;
     let best: { p: Pt; id: Id | null } | null = null, bd = Infinity;
     for (const e of inp.openEnds) {
         const d = dist(e.p, inp.cursor);
@@ -264,6 +289,8 @@ function addAxes(ents: { id: Id; s: Shape; d: number }[], inp: SnapInput, range:
     return axes.length ? [...ents, ...axes].sort((a, b) => a.d - b.d) : ents;
 }
 
+const found = (c: Cand, type: SnapType): SnapResult => ({ p: c.p, type, entity: c.entity, ...(c.ray ? { ray: c.ray } : {}) });
+
 function snapMode(inp: SnapInput): SnapResult {
     if (inp.mode === 'free') return { p: inp.cursor, type: 'free', entity: null };
     if (inp.mode === 'grid') {
@@ -279,12 +306,12 @@ function snapMode(inp: SnapInput): SnapResult {
                 const g = candidates('grid', inp, [])[0]; // A grid point on the axis: round values stay easy
                 if (g && dist(g.p, inp.cursor) <= inp.radius && (c.entity === AXIS_X ? g.p.y : g.p.x) === 0) continue;
             }
-            if (c && (t !== 'grid' || dist(c.p, inp.cursor) <= inp.radius)) return { p: c.p, type: t, entity: c.entity };
+            if (c && (t !== 'grid' || dist(c.p, inp.cursor) <= inp.radius)) return found(c, t);
         }
         return { p: inp.cursor, type: 'free', entity: null };
     }
     const range = inp.radius * EXCLUSIVE_RANGE;
     const near = nearEntities(inp, range), ents = AXIS_TYPES.has(inp.mode) ? addAxes(near, inp, range) : near;
     const c = nearest(candidates(inp.mode, inp, ents), inp.cursor, range * 2);
-    return c ? { p: c.p, type: inp.mode, entity: c.entity } : { p: inp.cursor, type: 'free', entity: null };
+    return c ? found(c, inp.mode) : { p: inp.cursor, type: 'free', entity: null };
 }

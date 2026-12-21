@@ -37,6 +37,7 @@ export interface PropField {
     choices?: { id: string; label: string }[];
     readonly?: boolean;
     expr?: boolean; // Takes an expression (suggestions while typing)
+    smart?: boolean; // A text that takes smart texts (suggestions after =)
 }
 
 const DEG = Math.PI / 180;
@@ -319,6 +320,7 @@ export function getProperties(d: Drawing, ids: ReadonlySet<Id>): PropField[] {
                 continue;
             }
             fields.push({ key: f.key, label: f.label, kind: 'text', readonly: f.readonly ?? false, expr: !f.readonly && f.key !== 'text',
+                ...(f.key === 'text' ? { smart: true } : {}),
                 value: common(ents.map((e) => geoValue(d, e, f.key, prec))) });
         }
         if (ents.length === 1 && first?.type === 'partRef') fields.push(...overrideFields(d, first));

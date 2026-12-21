@@ -317,7 +317,7 @@ export function polyCorner(tx: Tx, id: Id, k: number, cut: PolyCut): Id {
     tx.updateEntity(id, { v, segs });
     disableLengthOf(tx, [gIn.id, gOut.id]);
     const after = d.entity(id);
-    if (after?.type !== 'polyline') throw new Error('Polyline lost');
+    if (after?.type !== 'polyline') throw new Error('Line lost');
     const newSeg = after.segs[k]?.id ?? 0;
     if (cut.kind === 'round') {
         tx.addConstraint({ type: 'tan', e1: gIn.id, e2: newSeg });

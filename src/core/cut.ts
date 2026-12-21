@@ -413,7 +413,7 @@ function splitPoly(tx: Tx, e: Readonly<PolylineEnt>, us: number[], keep: number)
         }
         cutV.push(insertCut(tx, poly, i, q, second));
         const next = d.entity(e.id);
-        if (next?.type !== 'polyline') throw new Error('Polyline ' + e.id + ' lost');
+        if (next?.type !== 'polyline') throw new Error('Line ' + e.id + ' lost');
         poly = next;
     }
     const n = poly.v.length;
@@ -460,7 +460,7 @@ function splitPoly(tx: Tx, e: Readonly<PolylineEnt>, us: number[], keep: number)
 // (or `second`) part; both parts of an arc share its center point.
 function insertCut(tx: Tx, e: Readonly<PolylineEnt>, i: number, q: Pt, second: boolean): Id {
     const g = e.segs[i];
-    if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
+    if (!g) throw new Error('Line ' + e.id + ' has no segment ' + i);
     const nv = tx.addPoint(q.x, q.y);
     const other: NewSeg = g.k === 'arc' ? { k: 'arc', c: g.c, ccw: g.ccw } : { k: 'line' };
     const v = [...e.v.slice(0, i + 1), nv, ...e.v.slice(i + 1)];
@@ -503,14 +503,14 @@ export function cutAway(tx: Tx, id: Id, params: readonly number[], drop: (mid: P
 export function moveEnd(tx: Tx, id: Id, atStart: boolean, p: Pt): Id {
     const d = tx.drawing;
     const e = d.entity(id);
-    if (!isCuttable(e) || e.type === 'circle') throw new Error('Only lines, arcs and open polylines have ends');
+    if (!isCuttable(e) || e.type === 'circle') throw new Error('Only open lines and arcs have ends');
     if (e.locked) throw new Error('Entity ' + id + ' is locked');
     let pid: Id;
     switch (e.type) {
         case 'line': pid = atStart ? e.p1 : e.p2; break;
         case 'arc': pid = atStart ? e.s : e.e; break;
         case 'polyline':
-            if (e.closed) throw new Error('A closed polyline has no ends');
+            if (e.closed) throw new Error('A closed line has no ends');
             pid = (atStart ? e.v[0] : e.v[e.v.length - 1]) ?? 0;
     }
     const shared = [...d.entities()].some((o) => o.id !== id && entityUses(o, pid));
@@ -705,7 +705,7 @@ export function trimToPoint(tx: Tx, id: Id, x: Pt, keep: Pt): Id {
     const d = tx.drawing;
     const e = d.entity(id);
     if (!isCuttable(e)) throw new Error('Entity ' + id + ' cannot be trimmed');
-    if (paramRange(d, e).closed) throw new Error('Pick a line, an arc or an open polyline');
+    if (paramRange(d, e).closed) throw new Error('Pick an open line or an arc');
     const ux = paramOf(d, e, x);
     const side = sideOf(d, e, ux);
     if (side.where !== 'in') return moveEnd(tx, id, side.where === 'before', x);

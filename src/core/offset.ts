@@ -85,7 +85,7 @@ export function planOffset(d: Drawing, picks: readonly OffsetPick[], by: number,
     const flip = other ? -1 : 1;
     for (const pk of picks) {
         const e = d.entity(pk.id);
-        if (!isCuttable(e)) throw new Error('Only lines, arcs, circles and polylines can be offset');
+        if (!isCuttable(e)) throw new Error('Only lines, arcs and circles can be offset');
         if (e.type !== 'circle') {
             items.push({ e, parts: partsOf(d, e), rev: false });
             continue;

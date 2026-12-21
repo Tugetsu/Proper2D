@@ -114,7 +114,7 @@ the edges). Toggle with F8 and in View menu.
 There is no command line (owner 2026-12-15, Phase 16). QCAD's two-letter codes are only
 names in the program.
 
-- Letters on the canvas go through the key tree (`docs/KEYTREE.md`): D L L draws a polyline.
+- Letters on the canvas go through the key tree (`docs/KEYTREE.md`): D L draws a line.
   T, while a tool is on, opens what that tool can do.
 - A digit while a tool waits for a point opens the boxes of the step next to the cursor: X
   and Y, or length and angle. `@` opens X and Y relative to the last point. Tab: next
@@ -200,6 +200,9 @@ Two font kinds:
   text is shown with a fallback font and flagged in the property editor.
 - Text options: height (cap height in mm), angle, letter spacing, line spacing,
   alignment (left/center/right, baseline/middle/top), multi-line.
+- Smart texts (owner 2026-12-21): `=.date`, `=.time`, `=.saved`, `=.filename`, `=.path`, `=.author`,
+  `=.scale` and `=.param(...)` in a text show their values; the file keeps the codes, exports and
+  Explode get the values (USER-GUIDE 2a).
 
 Polyline vertices and cubic handles are solver points, so constraints can attach to
 them. A polyline arc segment stores its bulge; when the polyline takes part in
@@ -265,7 +268,7 @@ segment), parallel, perpendicular, tangent (line/arc/circle/ellipse combinations
 endpoint tangency uses a single non-degenerate equation), smooth joint (G1) between
 polyline/bezier segments (made by the Tangent command where two curves share an end), equal
 (length or radius), midpoint, symmetric (two objects of one type about a line or an axis),
-bisector (made by the bisector tool), fix (lock point coordinates), fix entity (lock all points and radii of an entity).
+bisector (made by snapping to the bisector of a corner), fix (lock point coordinates), fix entity (lock all points and radii of an entity).
 
 Dimensional (value = expression): distance point-point, horizontal distance, vertical
 distance, point-line distance, line-line distance (parallel lines), radius, diameter,
@@ -363,13 +366,13 @@ the canvas too. Nothing is added.
 
 ## 9. Snaps
 
-- Snap modes (from QCAD): free, grid, end, on entity, perpendicular, tangential,
+- Snap modes (from QCAD; bisector added 2026-12-21): free, grid, end, on entity, perpendicular, tangential, bisector,
   center, reference (quadrant points etc.), middle, middle manual, distance (along
   entity from end), distance manual, intersection, intersection manual, auto,
   coordinate, polar coordinate, X/Y from points, selection reference points
   (bounding box corners, side middles, center), lock snap.
 - Auto snap: priority end > intersection > middle > center > perpendicular >
-  tangential > on entity > grid. On the X and Y axes a grid point comes first. Snap radius in pixels (setting, default 10).
+  tangential > bisector > on entity > grid. On the X and Y axes a grid point comes first. Snap radius in pixels (setting, default 10).
 - Snap restrictions: off, orthogonal, horizontal, vertical, angle/length, plus a
   movable relative zero point (set, lock).
 - Snap marker shows the snap type (square end, X intersection, triangle middle,

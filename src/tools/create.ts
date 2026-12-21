@@ -47,8 +47,8 @@ export function addPolyline(tx: Tx, pts: readonly Pt[], bulges: readonly number[
         bs.pop();
         isClosed = true;
     }
-    if (vs.length < 2) throw new Error('A polyline needs at least 2 different points');
-    if (isClosed && vs.length === 2 && bs.every((b) => b === 0)) throw new Error('A closed polyline needs 3 points');
+    if (vs.length < 2) throw new Error('A line needs at least 2 different points');
+    if (isClosed && vs.length === 2 && bs.every((b) => b === 0)) throw new Error('A closed line needs 3 points');
     const v = vs.map((p) => tx.addPoint(p.x, p.y));
     const n = isClosed ? vs.length : vs.length - 1;
     const segs: NewSeg[] = [];

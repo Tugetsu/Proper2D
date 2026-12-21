@@ -213,7 +213,7 @@ test('auto trace: live preview in the worker, options, closed polylines as a gro
     await expect(dlg.locator('[data-dlg-note]')).toHaveText('Threshold must be auto or 1..255');
     await dlg.locator('[data-field=threshold]').fill('auto');
     await page.locator('[data-dlg=ok]').click();
-    await expectMessage(page, 'Traced 4 closed polylines');
+    await expectMessage(page, 'Traced 4 closed lines');
     const r = await page.evaluate(() => {
         const d = window.__proper2d?.editor.drawing;
         if (!d) return null;

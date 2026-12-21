@@ -37,7 +37,7 @@ export function defaultKeyMap(): Map<string, string> {
 export const FIXED_KEYS: readonly (readonly [string, string])[] = [
     ['Ctrl+V', 'Paste'], ['Esc', 'Cancel step / leave tool / clear selection'], ['Enter', 'Finish / repeat'],
     ['Space', 'Pan while held'], ['Ctrl+Tab', 'Next file tab (Ctrl+Shift+Tab: previous)'], ['Arrows', 'Move the selection by one grid step (Shift: 10 steps)'], ['Tab', 'Value boxes'],
-    ['Backspace', 'Key panel: one level up'], ['Ctrl (held)', 'No snapping'],
+    ['Backspace', 'Drawing: take back the last segment. Key panel: one level up'], ['Ctrl (held)', 'No snapping'],
     ['Shift (held)', 'Click: add to or remove from the selection. Drawing, moving: 15 degree steps. Scaling: keep the proportions'],
     ['Alt (held)', 'Selection box: about the center; parts: change the proportions or skew'],
     ['Wheel', 'Zoom (Shift: pan sideways)'], ['Middle button', 'Drag: pan. Double-click: zoom extents'],

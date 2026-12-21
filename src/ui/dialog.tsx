@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DimPicture } from './dimpicture';
 import { FontSelect } from './fontselect';
+import { ListSelect } from './listselect';
+import type { SmartItem } from '../core/smartText';
 
 export interface DialogSpec {
     title: string;
@@ -13,9 +15,10 @@ export interface DialogSpec {
     field?: { label: string; options: { id: string; label: string }[]; value: string };
     // More fields (text inputs, or choices with options), returned in `values` by key.
     // `check`: a check box, 'yes' or 'no'; `color`: a color (#rrggbb); `expr`: an expression
-    // (suggestions while typing); `font`: the options are fonts.
+    // (suggestions while typing); `font`: the options are fonts; `smart`: the smart texts that can
+    // be put into a multiline text.
     fields?: { key: string; label: string; value: string; options?: readonly { id: string; label: string }[]; multiline?: boolean;
-        check?: boolean; color?: boolean; expr?: boolean; font?: boolean }[];
+        check?: boolean; color?: boolean; expr?: boolean; font?: boolean; smart?: readonly SmartItem[] }[];
     // Called with the field values when the dialog opens and after every change (live
     // preview); the text it returns (if any) is shown under the fields.
     onChange?: (values: Record<string, string>) => string | undefined;
@@ -100,6 +103,28 @@ function seqOf(p: Pending): number {
     return n;
 }
 
+// Puts a smart text at the cursor of the dialog's text box `field` (nothing in it is replaced: the
+// whole text is selected when the dialog opens).
+function InsertSmart({ field, items }: { field: string; items: readonly SmartItem[] }) {
+    const box = useRef<HTMLDivElement>(null);
+    const insert = (code: string): void => {
+        const el = box.current?.closest('.dlg')?.querySelector<HTMLTextAreaElement>('textarea[data-field="' + field + '"]');
+        if (!el) return;
+        const at = el.selectionEnd;
+        el.setRangeText(code, at, at, 'end');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+        el.focus();
+    };
+    return (
+        <div class="dlg-field dlg-smart" ref={box}>
+            <ListSelect label="Smart texts" value="" shown="Insert smart text" title="Date, last save, file name, parameters ... (or type = in the text)"
+                width={380} data={{ 'data-smart-insert': '' }} onChange={insert}
+                items={items.map((s) => ({ id: s.code, text: s.label, data: { 'data-smart-item': s.code },
+                    row: () => <span class="smart-row"><span>{s.label}{s.value ? ': ' + s.value : ''}</span><code>{s.code}</code></span> }))} />
+        </div>
+    );
+}
+
 function DialogBody({ spec: s }: { spec: DialogSpec }) {
     const [value, setValue] = useState(s.field?.value ?? '');
     const [values, setValues] = useState<Record<string, string>>(() => initialValues(s));
@@ -161,7 +186,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                 {(s.fields ?? []).map((f) => {
                     const text = !f.options && !f.check && !f.color, isFirst = text && firstText;
                     if (text) firstText = false;
-                    return (
+                    const field = (
                         <label key={f.key} class={'dlg-field' + (f.check ? ' dlg-check' : '')}>{f.label}{' '}
                             {f.check ? <input type="checkbox" data-field={f.key} checked={values[f.key] === 'yes'}
                                 onChange={(e) => { set(f.key, (e.target as HTMLInputElement).checked ? 'yes' : 'no'); }} />
@@ -175,7 +200,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                                     onChange={(e) => { set(f.key, (e.target as HTMLSelectElement).value); }}>
                                     {f.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                                 </select>
-                                : f.multiline ? <textarea data-field={f.key} ref={isFirst ? firstInput : undefined} rows={4}
+                                : f.multiline ? <textarea data-field={f.key} {...(f.smart ? { 'data-smart': '' } : {})} ref={isFirst ? firstInput : undefined} rows={4}
                                     value={values[f.key] ?? ''}
                                     onInput={(e) => { set(f.key, (e.target as HTMLTextAreaElement).value); }} />
                                 : <input type="text" data-field={f.key} {...(f.expr ? { 'data-expr': '' } : {})} ref={isFirst ? firstInput : undefined}
@@ -183,6 +208,7 @@ function DialogBody({ spec: s }: { spec: DialogSpec }) {
                                     onInput={(e) => { set(f.key, (e.target as HTMLInputElement).value); }} />}
                         </label>
                     );
+                    return f.smart ? [field, <InsertSmart key={f.key + '-smart'} field={f.key} items={f.smart} />] : field;
                 })}
                 {note !== undefined && <div class="dlg-text" data-dlg-note>{note}</div>}
                 <div class="dlg-buttons">

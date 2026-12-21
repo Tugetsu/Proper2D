@@ -177,7 +177,7 @@ describe('OW command in the editor', () => {
         cmd('ci', '0,0', '5');
         ed.setSelection(all());
         cmd('ow');
-        expect(ed.messages.at(-1)?.text).toBe('1 selected object is not a closed shape (circle, ellipse or closed polyline)');
+        expect(ed.messages.at(-1)?.text).toBe('1 selected object is not a closed shape (circle, ellipse or closed line)');
         ed.setSelection([all()[1] ?? 0]);
         cmd('ow');
         expect(ed.messages.at(-1)?.text).toMatch(/^Select two or more closed shapes/);

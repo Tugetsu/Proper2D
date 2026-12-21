@@ -481,7 +481,7 @@ export function writeDxf(src: Drawing, opts: DxfExportOptions = {}): DxfExportRe
                     }
                     const lay = textLayout(holder, e);
                     const h = e.halign === 'left' ? 0 : e.halign === 'center' ? 1 : 2;
-                    e.text.split('\n').forEach((line, i) => {
+                    lay.lines.forEach((line, i) => {
                         const at = lay.baselines[i];
                         if (!at || line.trim() === '') return;
                         common(e, 'TEXT', 'AcDbText');

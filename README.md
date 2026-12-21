@@ -5,7 +5,7 @@ It combines QCAD-style precise drafting with a parametric constraint solver (Fre
 PlaneGCS) and LightBurn-style object handling. It runs in the browser and as a desktop
 app for Windows 11 and Linux.
 
-Status: early development (version 0.5.3). Phases 0 to 17 and 19 of the
+Status: early development (version 0.5.4). Phases 0 to 17 and 19 of the
 [roadmap](docs/ROADMAP.md) are built; a few boxes still wait for manual checks (the
 installers and file association of Phase 3, DXF export in LightBurn of Phase 9).
 
@@ -27,9 +27,9 @@ installers yourself, see [Desktop app](#desktop-app-windows-and-linux) below.
 
 ## Features
 
-- **Drafting:** lines, arcs, circles, ellipses, splines, Bezier curves, polylines,
+- **Drafting:** lines, arcs, circles, ellipses, splines, Bezier curves,
   rectangles, polygons, text (outline and single-line fonts) and dimensions; snaps,
-  value boxes next to the cursor and short key paths for every command (D L L draws a
+  value boxes next to the cursor and short key paths for every command (D L draws a
   line).
 - **Constraints:** horizontal, vertical, parallel, perpendicular, tangent, equal,
   midpoint, symmetric, fix, distances, radius, diameter and angle; driving dimensions
@@ -43,7 +43,7 @@ installers yourself, see [Desktop app](#desktop-app-windows-and-linux) below.
   from the clipboard.
 - **Export:** DXF (R12 or R2000), SVG, PDF and PNG.
 - **Bitmaps:** placing, scaling and adjusting images; manual tracing over a locked,
-  faded image; and auto trace to closed polylines (Potrace algorithm, run in the
+  faded image; and auto trace to closed lines (Potrace algorithm, run in the
   background).
 - **File format:** its own readable text format, `.p2d`, which stores geometry,
   constraints, parameters and images (see [docs/FILEFORMAT.md](docs/FILEFORMAT.md)).
@@ -156,8 +156,8 @@ installers on GitHub. To publish a new release:
 2. Tag the commit with the same version and push the tag:
 
    ```
-   git tag v0.5.3
-   git push origin v0.5.3
+   git tag v0.5.4
+   git push origin v0.5.4
    ```
 
 The workflow builds the installers and publishes them as a GitHub Release. It stops if

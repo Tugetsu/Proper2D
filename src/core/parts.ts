@@ -11,6 +11,7 @@ import { Drawing, entityTemplate, LAYER0_NAME, type DrawingData, type Tx, type N
 import { entityShape, P } from './entities';
 import { evalExpr, varsOf } from './expr';
 import { boxUnion, distToShape, shapeBox, type Box, type Shape } from './geom';
+import { mapSmartExprs, smartExprs, textInfoVersion } from './smartText';
 import { insideTextBox, textLayout } from './text';
 import { evalParams, renameInExpr } from './params';
 import { arcCubics,
@@ -197,7 +198,7 @@ export function instanceItems(holder: Drawing, e: Readonly<PartRefEnt>, root: Dr
     const m0 = instanceMatrix(holder, e);
     const ev = instanceEval(holder, e);
     const key = [m0.a, m0.b, m0.c, m0.d, m0.e, m0.f, holder.part(e.part)?.id, holder.layer(e.layer)?.name,
-        JSON.stringify(e.overrides), holder.params.length ? JSON.stringify(holder.params) : ''].join(',');
+        JSON.stringify(e.overrides), holder.params.length ? JSON.stringify(holder.params) : '', textInfoVersion()].join(',');
     const c = itemCache.get(e);
     if (c && c.key === key && c.items.length && c.items[0]?.src === ev.drawing) return c.items;
     const items: InstItem[] = [];
@@ -303,7 +304,7 @@ export function contentFromSelection(d: Drawing, ids: Iterable<Id>, base: Pt): C
             || ce.some((x) => { const g = d.geo(x); return g ? entityPointIds(g).some((p) => pts.has(p)) : false; });
         if (touches) linking.push(c.id);
     }
-    // Parameters the dimensions use, and the ones those use.
+    // Parameters the dimensions and smart texts use, and the ones those use.
     const need = new Set<string>();
     const want = (src: string): void => {
         let vars: Set<string>;
@@ -321,6 +322,7 @@ export function contentFromSelection(d: Drawing, ids: Iterable<Id>, base: Pt): C
         }
     };
     for (const c of constraints) if (isDim(c)) want(c.expr);
+    for (const e of ents) if (e.type === 'text') for (const s of smartExprs(e.text)) want(s);
     const params: Param[] = d.params.filter((p) => need.has(p.name)).map((p) => ({ ...p }));
     const layerIds = new Set<Id>([d.layer0().id, ...ents.map((e) => e.layer)]);
     const layers: Layer[] = [...layerIds].map((id) => structuredClone(d.layer(id)) as Layer).filter(Boolean)
@@ -412,6 +414,7 @@ export function explodeInstance(tx: Tx, id: Id): ExplodeResult {
         const t = entityTemplate(x);
         const nt = remapPts(t as Entity, ptMap) as unknown as Record<string, unknown>;
         nt['layer'] = layerMap.get(x.layer) ?? e.layer;
+        if (x.type === 'text') nt['text'] = mapSmartExprs(x.text, re);
         // Segments of the remapped template (arc centers and handles mapped), without the old ids.
         if (x.type === 'polyline') {
             nt['segs'] = (nt['segs'] as Record<string, unknown>[]).map((g) => { const c = { ...g }; delete c['id']; return c; });

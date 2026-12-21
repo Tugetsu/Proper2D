@@ -2,7 +2,19 @@
 // When the format changes: bump P2D_VERSION in writer.ts and add MIGRATIONS[old] here,
 // with a test.
 
+import { literalText } from '../../../core/smartText';
+
 export type RawFile = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+// Texts that happen to look like a smart text keep showing what they showed.
+function literalTexts(body: Record<string, unknown>): Record<string, unknown> {
+    const ents = body['entities'];
+    if (!Array.isArray(ents)) return body;
+    return { ...body, entities: ents.map((e: unknown) => (isObj(e) && e['type'] === 'text' && typeof e['text'] === 'string'
+        ? { ...e, text: literalText(e['text']) } : e)) };
+}
 
 export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 1 -> 2 (Phase 8): parts and part instances added. Version 1 files have no parts
@@ -32,6 +44,13 @@ export const MIGRATIONS: Readonly<Record<number, (f: RawFile) => RawFile>> = {
     // 7 -> 8 (Phase 19): dimensions to circle edges, minor radius, layer "dims" and "cons".
     // Version 7 files have none, so the content stays as it is.
     7: (f) => ({ ...f }),
+    // 8 -> 9 (2026-12-21): smart texts and "saved". A text of an older file that holds "=.date" or
+    // the like is written "==.date", which shows the same as before.
+    8: (f) => {
+        const parts = f['parts'];
+        return { ...literalTexts(f), ...(Array.isArray(parts) ? { parts: parts.map((p: unknown) => (isObj(p) && isObj(p['content'])
+            ? { ...p, content: literalTexts(p['content']) } : p)) } : {}) };
+    },
 };
 
 // Bring f from version `from` to version `to`. Throws when a step is missing.

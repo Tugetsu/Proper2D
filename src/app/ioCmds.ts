@@ -7,14 +7,16 @@
 import { Drawing } from '../core/drawing';
 import { isDim } from '../core/constraints';
 import { evalParams } from '../core/params';
+import { drawingHasSmart } from '../core/smartText';
 import type { Id } from '../core/types';
 import { dwgVersion } from '../io/dwg';
 import { UNIT_CHOICES } from '../io/dxf/common';
 import { DxfError, importDxf, parseDxf, reportText, type DxfData, type ImportOptions } from '../io/dxf/reader';
 import { writeDxf } from '../io/dxf/writer';
-import { exportGeometry } from '../io/exportGeom';
+import { exportGeometry, type ExportGeom } from '../io/exportGeom';
 import { importPdfOps, loadPdfPage, pdfReportText, type PdfJs } from '../io/pdf/reader';
-import { PAGE_SIZES, writePdf } from '../io/pdf/writer';
+import { PAGE_SIZES, writePdf, type PdfResult } from '../io/pdf/writer';
+import { scaleText } from '../io/print/layout';
 import { importSvg, parseSvg, SvgError, svgReportText } from '../io/svg/reader';
 import { writeSvg } from '../io/svg/writer';
 import { ask, type DialogSpec } from '../ui/dialog';
@@ -40,6 +42,8 @@ function textOf(bytes: Uint8Array): string {
 export const SVG_KIND: FileKind = { description: 'SVG drawing', ext: '.svg', mime: 'image/svg+xml' };
 
 type Field = NonNullable<DialogSpec['fields']>[number];
+
+const PDF_SCALE_ROUNDS = 4;
 
 const TARGET: Field = { key: 'target', label: 'Import into', value: 'current',
     options: [{ id: 'current', label: 'Current drawing' }, { id: 'new', label: 'New drawing' }] };
@@ -334,13 +338,13 @@ export class IoCommands {
                 { id: 'R2000', label: 'R2000 (AC1015)' }, { id: 'R12', label: 'R12 (AC1009, old readers)' }] },
             ...this.scopeFields(),
             { key: 'curves', label: 'Splines and ellipses', value: this.ed.prefs.exports.dxfCurves, options: [
-                { id: 'exact', label: 'As they are (R12: polylines)' }, { id: '0.01', label: 'Polylines, tolerance 0.01 mm' },
-                { id: '0.05', label: 'Polylines, tolerance 0.05 mm' }, { id: '0.1', label: 'Polylines, tolerance 0.1 mm' }] },
+                { id: 'exact', label: 'As they are (R12: short lines)' }, { id: '0.01', label: 'Short lines, tolerance 0.01 mm' },
+                { id: '0.05', label: 'Short lines, tolerance 0.05 mm' }, { id: '0.1', label: 'Short lines, tolerance 0.1 mm' }] },
         ];
         const ents = [...d.entities()];
         if (ents.some((e) => e.type === 'text')) {
             fields.push({ key: 'text', label: 'Text', value: 'text', options: [{ id: 'text', label: 'TEXT entities (font by name)' },
-                { id: 'curves', label: 'Curves (polylines, look the same everywhere)' }] });
+                { id: 'curves', label: 'Curves (outlines, look the same everywhere)' }] });
         }
         if (ents.some((e) => e.type === 'partRef')) {
             fields.push({ key: 'blocks', label: 'Part instances', value: 'explode', options: [
@@ -348,6 +352,7 @@ export class IoCommands {
         }
         const v = await this.options('Export DXF', fields);
         if (!v) return;
+        this.ed.refreshTexts();
         const r = writeDxf(d, { version: v['version'] === 'R12' ? 'R12' : 'R2000', textAsCurves: v['text'] === 'curves',
             selection: v['scope'] === 'selection' ? [...this.ed.selection] : null, allLayers: v['layers'] === 'all',
             curveTol: v['curves'] && v['curves'] !== 'exact' ? Number(v['curves']) : null, blocks: v['blocks'] === 'blocks' });
@@ -360,6 +365,7 @@ export class IoCommands {
         this.host.leavePart();
         const v = await this.options('Export SVG', this.scopeFields());
         if (!v) return;
+        this.ed.refreshTexts();
         const g = exportGeometry(this.ed.drawing, { selection: v['scope'] === 'selection' ? [...this.ed.selection] : null,
             allLayers: v['layers'] === 'all' });
         const ref = await this.platform.save(SVG_KIND, this.baseName() + '.svg', writeSvg(g, this.baseName()), null, true);
@@ -392,11 +398,24 @@ export class IoCommands {
             return;
         }
         const sel = v['scope'] === 'selection' ? [...this.ed.selection] : null;
-        const g = exportGeometry(d, { selection: sel, allLayers: v['layers'] === 'all', images: v['images'] === 'yes' });
+        this.ed.refreshTexts();
+        const geom = (): ExportGeom => exportGeometry(d, { selection: sel, allLayers: v['layers'] === 'all', images: v['images'] === 'yes' });
+        let g = geom();
         const imgs = await pdfImages(g.images);
-        const r = writePdf(g, { images: imgs.images, page: v['page'] ?? 'A4', orientation: (v['orient'] ?? 'auto') as 'auto', margin, fit: v['scale'] !== '1',
+        const write = (): PdfResult => writePdf(g, { images: imgs.images, page: v['page'] ?? 'A4', orientation: (v['orient'] ?? 'auto') as 'auto', margin, fit: v['scale'] !== '1',
             title: this.baseName(),
             dims: v['dims'] === 'yes' ? { d, values: evalParams(d.params).values, precision: d.settings.precision } : null });
+        let r = write();
+        // =.scale shows the scale of the page, which a fitted drawing has only now; a longer text
+        // can change it once more.
+        if (drawingHasSmart(d, 'scale')) {
+            let shown = '1:1';
+            for (let i = 0; i < PDF_SCALE_ROUNDS && scaleText(r.scale) !== shown; i++) {
+                shown = scaleText(r.scale);
+                g = this.ed.atTextScale(r.scale, geom);
+                r = write();
+            }
+        }
         const name = this.baseName() + '.pdf';
         if (!(await this.platform.saveBytes(name, r.bytes, 'PDF document', 'pdf'))) return;
         const scale = r.scale === 1 ? '1:1' : 'scale ' + (r.scale >= 1 ? r.scale.toPrecision(4) + ':1' : '1:' + (1 / r.scale).toPrecision(4));
@@ -421,6 +440,7 @@ export class IoCommands {
         ];
         const v = await this.options('Export PNG', fields);
         if (!v) return;
+        this.ed.refreshTexts();
         const bg = (v['bg'] ?? 'white') as 'white' | 'black' | 'transparent';
         const g = exportGeometry(this.ed.drawing, { selection: v['scope'] === 'selection' ? [...this.ed.selection] : null,
             allLayers: v['layers'] === 'all', paper: bg === 'black' ? 'dark' : 'light', images: v['images'] === 'yes' });

@@ -314,7 +314,7 @@ export class ImageCommands {
                 ids = addTrace(tx, curves, layer);
             })) {
                 this.ed.setSelection(ids);
-                this.ed.message('Traced ' + ids.length + ' closed polylines (group "Trace")');
+                this.ed.message('Traced ' + ids.length + ' closed lines (group "Trace")');
             }
         } catch (err) {
             this.ed.message('Trace failed: ' + (err instanceof Error ? err.message : String(err)), 'error');

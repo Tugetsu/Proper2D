@@ -161,6 +161,6 @@ export function isConstruction(e: Readonly<Entity>, layer: Readonly<Layer> | und
 }
 
 export const ENTITY_LABEL: Readonly<Record<Entity['type'], string>> = {
-    point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle', polyline: 'Polyline', ellipse: 'Ellipse',
+    point: 'Point', line: 'Line', arc: 'Arc', circle: 'Circle', polyline: 'Line', ellipse: 'Ellipse',
     ellipseArc: 'Ellipse arc', spline: 'Spline', text: 'Text', partRef: 'Part instance', image: 'Image',
 };

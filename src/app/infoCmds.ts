@@ -98,11 +98,11 @@ export class InfoCommands {
         (k) => this.angle(k)));
         tool('ic', 'info', () => this.pickTool('ic', 'Circle / arc area', [{ prompt: 'Select circle or arc', wants: ['curve'] }],
             (k) => this.circleArea(k)));
-        tool('ii', 'info', () => this.pickTool('ii', 'Polyline area', [{ prompt: 'Select polyline', wants: ['poly'] }],
+        tool('ii', 'info', () => this.pickTool('ii', 'Line area', [{ prompt: 'Select a line', wants: ['poly'] }],
             (k) => this.polyArea(k)));
         add('is', 'Total length of selection', () => {
             const t = this.totalLength();
-            if (t === null) this.ed.message('Select lines, arcs, circles, ellipses, splines or polylines first', 'error');
+            if (t === null) this.ed.message('Select lines, arcs, circles, ellipses or splines first', 'error');
             else this.ed.message('Total length: ' + t);
         });
     }

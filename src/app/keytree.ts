@@ -24,10 +24,7 @@ export function isGroup(n: KeyNode): n is KeyGroup {
 export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
     { key: 'D', label: 'Draw', items: [
         { key: 'P', label: 'Point', cmd: 'po' },
-        { key: 'L', label: 'Line', items: [
-            { key: 'L', label: 'Polyline', cmd: 'py' },
-            { key: 'B', label: 'Bisector', cmd: 'lb' },
-        ] },
+        { key: 'L', label: 'Line', cmd: 'py' },
         { key: 'A', label: 'Arc', items: [
             { key: 'C', label: 'Center, point, angles', cmd: 'ar' },
             { key: '3', label: 'Three points', cmd: 'a3' },
@@ -146,7 +143,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
             { key: 'R', label: 'Round', cmd: 'rn' },
             { key: 'C', label: 'Chamfer', cmd: 'ch' },
         ] },
-        { key: 'P', label: 'Polyline', items: [
+        { key: 'P', label: 'Edit line', items: [
             { key: 'J', label: 'Join / weld', cmd: 'oc' },
             { key: 'F', label: 'From segments', cmd: 'og' },
             { key: 'X', label: 'Explode', cmd: 'xp' },
@@ -242,6 +239,7 @@ export const KEY_TREE: KeyGroup = { key: '', label: 'Commands', items: [
         { key: 'I', label: 'Intersection', cmd: 'si' },
         { key: 'P', label: 'Perpendicular', cmd: 'su' },
         { key: 'T', label: 'Tangential', cmd: 'sb' },
+        { key: 'B', label: 'Bisector', cmd: 'sj' },
         { key: 'A', label: 'Auto', cmd: 'sa' },
         { key: 'R', label: 'Restriction', items: [
             { key: 'N', label: 'Off', cmd: 'en' },

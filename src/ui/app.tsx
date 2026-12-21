@@ -163,7 +163,7 @@ export function App({ ed, actions, solver }: Props) {
                     ed.setSpace(true);
                     return;
                 case 'Backspace':
-                    if (ed.keyTreeBack()) { // Key panel: one level up
+                    if (ed.keyTreeBack() || ed.stepBack()) { // Key panel: one level up; a tool: the last segment
                         e.preventDefault();
                         ed.changed();
                         return;

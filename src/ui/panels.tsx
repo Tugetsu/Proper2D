@@ -30,7 +30,7 @@ function TextField({ ed, f }: { ed: Editor; f: PropField }) {
         ed.changed();
     };
     return (
-        <input data-prop={f.key} {...(f.expr ? { 'data-expr': '' } : {})} value={text} placeholder={f.value === null ? VARIES : ''} readOnly={f.readonly}
+        <input data-prop={f.key} {...(f.expr ? { 'data-expr': '' } : {})} {...(f.smart ? { 'data-smart': '' } : {})} value={text} placeholder={f.value === null ? VARIES : ''} readOnly={f.readonly}
             onInput={(e) => { setText((e.target as HTMLInputElement).value); }} onBlur={commit}
             onKeyDown={(e) => {
                 if (e.key === 'Enter') {

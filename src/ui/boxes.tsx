@@ -11,7 +11,7 @@ import { fmtNum } from '../app/format';
 import type { Pt } from '../core/types';
 import { unitName, unitScale } from '../core/units';
 import { guideNormal, guideRadius } from '../render/renderer';
-import type { InputField, ToolOption } from '../tools/tool';
+import type { ArcGuide, InputField, LineGuide, ToolOption } from '../tools/tool';
 
 const BOX_OFFSET = 18; // From the cursor, px
 const BOXES = 'input[data-draw-input], input[data-opt]';
@@ -19,7 +19,12 @@ const BOXES = 'input[data-draw-input], input[data-opt]';
 // Places of the length and angle boxes beside the segment being drawn (centers): the
 // length at its middle, the angle on the side of its arc. Both keep clear of the segment's
 // whole line, so they never cover the cursor and take its click.
-export function guidePlaces(ed: Editor, g: { a: Pt; b: Pt; from: number; sweep: number }): Pt[] {
+export function guidePlaces(ed: Editor, g: LineGuide | ArcGuide, n = 2): Pt[] {
+    if (g.k === 'arc') return arcPlaces(ed, g, n);
+    return linePlaces(ed, g);
+}
+
+function linePlaces(ed: Editor, g: LineGuide): Pt[] {
     const a = ed.toReal(ed.view.toScreen(g.a)), b = ed.toReal(ed.view.toScreen(g.b));
     const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
     const n = guideNormal(u, g.sweep);
@@ -36,6 +41,40 @@ export function guidePlaces(ed: Editor, g: { a: Pt; b: Pt; from: number; sweep: 
         return { x: p.x + u.x * t, y: p.y + u.y * t };
     };
     return [slide(len), slide(ang)];
+}
+
+// Boxes of an arc (centers): radius and diameter outside the middle of the arc, the angle on
+// the other side of its center. The angle comes last; without the others it is alone.
+function arcPlaces(ed: Editor, g: ArcGuide, n: number): Pt[] {
+    const k = ed.prefs.uiScale / 100, W = 170 * k, H = 26 * k, r = g.r * ed.view.scale;
+    const px = (w: Pt): Pt => ed.toReal(ed.view.toScreen(w));
+    const c = px(g.c), b = px(g.b), mid = g.from + g.sweep / 2, u = { x: Math.cos(mid), y: -Math.sin(mid) };
+    const inside = (p: Pt, h: number): Pt => ({ x: Math.min(Math.max(p.x, W / 2), ed.view.width - W / 2),
+        y: Math.min(Math.max(p.y, h / 2), ed.view.height - h / 2) });
+    // Out from p along s * u by the size of the box, then on until the cursor is free.
+    const place = (p: Pt, s: number, h: number): Pt => {
+        const covers = (q: Pt): boolean => Math.abs(q.x - b.x) < W / 2 + 12 && Math.abs(q.y - b.y) < h / 2 + 12;
+        const at = (d: number): Pt => inside({ x: p.x + s * u.x * d, y: p.y + s * u.y * d }, h);
+        let d = 16 + W / 2 * Math.abs(u.x) + h / 2 * Math.abs(u.y);
+        for (let i = 0; i < 30 && covers(at(d)); i++) d += 10;
+        const q = at(d);
+        // At the edge of the drawing area: above or below the cursor.
+        return covers(q) ? inside({ x: q.x, y: b.y + (b.y > ed.view.height / 2 ? -1 : 1) * (h / 2 + 16) }, h) : q;
+    };
+    const top = { x: c.x + u.x * r, y: c.y + u.y * r };
+    // A center outside the drawing area: the angle beside the arc, on its inner side.
+    const seen = c.x > 0 && c.y > 0 && c.x < ed.view.width && c.y < ed.view.height;
+    const angle = place(seen ? c : { x: top.x - u.x * 40, y: top.y - u.y * 40 }, -1, H);
+    if (n < 2) return [angle];
+    const size = place(top, 1, 2 * H + 4);
+    // Both at an edge of the drawing area: the angle goes above or below the others.
+    const apart = 1.5 * H + 12;
+    if (Math.abs(size.x - angle.x) < W && Math.abs(size.y - angle.y) < apart) {
+        const spots = [size.y + apart, size.y - apart].filter((y) => y > H / 2 && y < ed.view.height - H / 2);
+        angle.x = size.x;
+        angle.y = spots.find((y) => Math.abs(angle.x - b.x) > W / 2 + 6 || Math.abs(y - b.y) > H / 2 + 6) ?? spots[0] ?? angle.y;
+    }
+    return [{ x: size.x, y: size.y - H / 2 - 2 }, { x: size.x, y: size.y + H / 2 + 2 }, angle];
 }
 
 // A number option of the tool: a valid value goes to the tool at once.
@@ -65,6 +104,7 @@ export function DrawInputs({ ed, onPlaced }: { ed: Editor; onPlaced: () => void 
     const box = useRef<HTMLDivElement>(null);
     const col = useRef<HTMLDivElement>(null);
     const frozen = useRef<{ at: Pt[]; col: Pt } | null>(null);
+    const last = useRef<{ at: Pt[]; col: Pt } | null>(null); // Places before one got the focus
     const step = useRef<Pt | null>(null); // Point the segment starts at: the next one gets new places
     const focused = box.current?.contains(document.activeElement) ?? false;
     const inputs = (): HTMLInputElement[] => [...(box.current?.querySelectorAll<HTMLInputElement>(BOXES) ?? [])];
@@ -108,10 +148,13 @@ export function DrawInputs({ ed, onPlaced }: { ed: Editor; onPlaced: () => void 
     const t = ed.tool;
     const at = ed.snapped?.p ?? ed.cursorWorld;
     const base = t?.base() ?? null;
-    if (step.current?.x !== base?.x || step.current?.y !== base?.y) frozen.current = null;
+    if (step.current?.x !== base?.x || step.current?.y !== base?.y) frozen.current = last.current = null;
     step.current = base;
     let pos = frozen.current;
     const guide = ed.drawGuide();
+    // The first digit typed must not move them: with a radius of 2 on the way to 20 they would
+    // stay on top of the arc.
+    if (focused && !pos && last.current && last.current.at.length === (guide ? fields.length : 0)) pos = frozen.current = last.current;
     if (!focused || !pos) {
         const px = (w: Pt): Pt => ed.toReal(ed.view.toScreen(w));
         // Beside the cursor; without one on the canvas in its middle.
@@ -119,10 +162,13 @@ export function DrawInputs({ ed, onPlaced }: { ed: Editor; onPlaced: () => void 
         // Typed coordinates: the boxes stay where the mouse is, not at the typed point.
         const mouse = ed.cursorWorld ? px(ed.cursorWorld) : cur;
         const mid = at && base && !guide && fields.length ? px({ x: (at.x + base.x) / 2, y: (at.y + base.y) / 2 }) : cur;
-        pos = { at: guide ? guidePlaces(ed, guide) : [], col: ed.xy ? mouse : mid };
+        pos = { at: guide ? guidePlaces(ed, guide, fields.length) : [], col: ed.xy ? mouse : mid };
         if (focused && (guide || !base)) frozen.current = pos;
     }
-    if (!focused) frozen.current = null;
+    if (!focused) {
+        frozen.current = null;
+        last.current = pos;
+    }
     const places = pos.at;
     const keys = (key: string | null) => (e: KeyboardEvent): void => {
         e.stopPropagation();
@@ -151,6 +197,9 @@ export function DrawInputs({ ed, onPlaced }: { ed: Editor; onPlaced: () => void 
                 first?.focus();
                 if (first && !ed.inputTexts.size) first.select();
             }, 0);
+        } else if (e.key === 'Backspace' && !e.repeat && key !== null && el.value !== '' && !ed.inputTexts.size
+            && el.selectionStart === 0 && el.selectionEnd === el.value.length && ed.stepBack()) {
+            e.preventDefault(); // Nothing typed yet: the last segment is taken back
         } else if (e.key === 'Escape') {
             e.preventDefault();
             const had = key !== null && (ed.inputTexts.size > 0 || ed.xy !== null);

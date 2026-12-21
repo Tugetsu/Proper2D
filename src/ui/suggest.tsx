@@ -2,16 +2,38 @@
 // and constants that start with what is typed. One list for every field marked with
 // `data-expr`. Arrow keys choose, Enter or Tab takes the chosen one, a click takes any;
 // as long as none is chosen the keys keep their meaning in the field.
+// Fields marked with `data-smart` (texts) list the smart texts after an "=" (owner 2026-12-21).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
-import { suggest, type Suggestion } from '../app/valueText';
+import { suggest } from '../app/valueText';
+import { suggestSmart } from '../core/smartText';
+
+interface Choice {
+    name: string;
+    put: string; // What is written
+    kind: string; // Shown after the name
+}
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+// What can be written at the caret of a field.
+function choices(ed: Editor, el: Field): { from: number; to: number; list: Choice[] } | null {
+    const caret = el.selectionStart ?? el.value.length;
+    if (el.dataset['smart'] !== undefined) {
+        const s = suggestSmart(el.value, caret, ed.smartItems());
+        return { ...s, list: s.list.map((i) => ({ name: i.code, put: i.code, kind: i.value || i.label })) };
+    }
+    if (el.dataset['expr'] === undefined) return null;
+    const s = suggest(el.value, caret, ed.drawing.params);
+    return { ...s, list: s.list.map((i) => ({ name: i.name, put: i.name + (i.kind === 'function' ? '(' : ''), kind: i.kind })) };
+}
 
 interface Open {
-    el: HTMLInputElement;
+    el: Field;
     from: number;
     to: number;
-    list: Suggestion[];
+    list: Choice[];
     at: number; // Chosen, -1: none
 }
 
@@ -23,10 +45,10 @@ export function Suggestions({ ed }: { ed: Editor }) {
         now.current = o;
         setOpenState(o);
     };
-    const take = (o: Open, s: Suggestion): void => {
+    const take = (o: Open, s: Choice): void => {
         setOpen(null);
         taking.current = true;
-        o.el.setRangeText(s.name + (s.kind === 'function' ? '(' : ''), o.from, o.to, 'end');
+        o.el.setRangeText(s.put, o.from, o.to, 'end');
         o.el.dispatchEvent(new Event('input', { bubbles: true }));
         taking.current = false;
         o.el.focus();
@@ -34,14 +56,18 @@ export function Suggestions({ ed }: { ed: Editor }) {
     useEffect(() => {
         const input = (e: Event): void => {
             const el = e.target;
-            if (taking.current || !(el instanceof HTMLInputElement) || el.dataset['expr'] === undefined) return;
-            const s = suggest(el.value, el.selectionStart ?? el.value.length, ed.drawing.params);
-            setOpen(s.list.length ? { el, ...s, at: -1 } : null);
+            if (taking.current || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+            const s = choices(ed, el);
+            if (s) setOpen(s.list.length && !(e instanceof InputEvent && e.inputType === 'insertReplacementText') ? { el, ...s, at: -1 } : null);
         };
         const key = (e: KeyboardEvent): void => {
             const o = now.current;
             if (!o || e.target !== o.el) return;
             const n = o.list.length;
+            if (e.ctrlKey || e.metaKey) { // Ctrl+Enter: the dialog's OK
+                if (e.key === 'Enter') setOpen(null);
+                return;
+            }
             if (e.key === 'ArrowDown') setOpen({ ...o, at: (o.at + 1) % n });
             else if (e.key === 'ArrowUp') setOpen({ ...o, at: o.at <= 0 ? n - 1 : o.at - 1 });
             else if (e.key === 'Escape') setOpen(null);

@@ -167,7 +167,7 @@ export class OffsetTool extends Tool {
         const id = this.oh.entityAt(p);
         const e = id === null ? undefined : this.oh.drawing.entity(id);
         if (!isCuttable(e)) {
-            this.oh.message('Click on a line, arc, circle or polyline', 'error');
+            this.oh.message('Click on a line, arc or circle', 'error');
             return;
         }
         if (this.picks.some((x) => x.id === e.id)) this.removeItem(e.id); // Once more: not this one
@@ -239,7 +239,7 @@ export class OffsetThroughTool extends Tool {
             const id = this.oh.entityAt(p);
             const e = id === null ? undefined : d.entity(id);
             if (!e || e.type === 'point') {
-                this.oh.message('Click on a line, arc, circle or polyline', 'error');
+                this.oh.message('Click on a line, arc or circle', 'error');
                 return;
             }
             this.ent = e.id;

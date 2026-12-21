@@ -141,7 +141,7 @@ function splinePairs(tx: Tx, a: Readonly<SplineEnt>, b: Readonly<SplineEnt>, bes
 
 function polyPairs(tx: Tx, a: Readonly<PolylineEnt>, b: Readonly<PolylineEnt>, best: Best): Pair[] {
     if (a.segs.length !== b.segs.length || a.closed !== b.closed) {
-        throw new Error('Symmetric polylines need the same number of segments (now ' + a.segs.length + ' and ' + b.segs.length + ')');
+        throw new Error('Symmetric lines need the same number of segments (now ' + a.segs.length + ' and ' + b.segs.length + ')');
     }
     const n = a.v.length, m = a.segs.length, list: { pairs: Pair[]; segs: PolySeg[] }[] = [];
     for (const rev of [false, true]) {
@@ -165,7 +165,7 @@ function polyPairs(tx: Tx, a: Readonly<PolylineEnt>, b: Readonly<PolylineEnt>, b
             if (fits) list.push({ pairs, segs });
         }
     }
-    if (!list.length) throw new Error('Symmetric polylines need the same kinds of segments (lines and arcs) in the same order');
+    if (!list.length) throw new Error('Symmetric lines need the same kinds of segments (lines and arcs) in the same order');
     const r = best(list);
     tx.updateEntity(b.id, { segs: r.segs });
     return r.pairs;

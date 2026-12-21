@@ -8,11 +8,13 @@ import type { FoundKind } from '../core/autoconstrain';
 import { partSolver } from '../solver/partSolve';
 import { instanceAngle, instanceDist, instanceItems, setPartSolver } from '../core/parts';
 import { PartCommands, type ScreenXf } from './partCmds';
+import { scaleText } from '../io/print/layout';
 import { PrintPreview, type Printer } from './printCmds';
 import { simplifyDialog } from './simplifyCmd';
 import type { LibraryCommands } from './libCmds';
 import { Drawing, LAYER0_NAME } from '../core/drawing';
 import { effectiveLineweight, entityBox, entityShape, lineAngle, P } from '../core/entities';
+import { renameInText, setTextInfo, smartExprs, smartItems, type SmartItem } from '../core/smartText';
 import { insideTextBox, textLayout, textToCurves } from '../core/text';
 import { imageUv } from '../core/image';
 import { EditTextTool, TextTool } from '../tools/text';
@@ -42,6 +44,7 @@ import {
 import { gridSpacing } from '../render/grid';
 import { View, type ViewState } from '../render/view';
 import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
+import { cornerRays, type CornerRay } from '../snap/corner';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
 import { apply, IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
@@ -83,7 +86,7 @@ import { SHOT_LABEL, SnapShotTool, type ShotKind } from '../tools/snapshot';
 import { findDuplicates, findZeroLength } from '../core/inspect';
 import { CopyRefTool, PasteDrawingTool, PasteTool, PickPointTool, RelZeroTool, shapesOf, TwoCornerTool, type ClipData } from '../tools/misc';
 import type { Typed } from '../tools/typed';
-import { Tool, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
+import { Tool, type ArcGuide, type LineGuide, type InputField, type ToolHost, type ToolOption } from '../tools/tool';
 import { constraintEntityRefs, constraintPointRefs, CONSTRAINT_LABEL, isDim, measureDimShown } from '../core/constraints';
 import { isPlainNumber, varsOf } from '../core/expr';
 import { evalParams, paramNameProblem, renameInExpr } from '../core/params';
@@ -252,6 +255,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     fitPreview: readonly Shape[] | null = null; // Simplify: the new paths while its dialog is open
     print: PrintPreview | null = null; // Print preview (Phase 17): open while not null
     printer: Printer | null = null; // The platform's print dialog (set by the app)
+    // Smart texts (=.date, =.filename ...): where their values come from
+    clock: () => number = Date.now;
+    filePath: () => string | null = () => null; // Full path of the shown file (set by the file actions)
+    private textNow = 0; // =.date and =.time: as of the last refreshTexts()
+    private textScale: string | null = null; // =.scale while a PDF is written
     selectedConstraints = new Set<Id>();
     // Selected nodes (solver points) of selected entities, in click order (owner
     // decision 2026-12-12: nodes are selectable).
@@ -282,9 +290,39 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     }
 
     changed(): void {
+        this.syncTexts();
         this.syncBox();
         for (const fn of [...this.listeners]) fn();
     }
+
+    // The facts smart texts show. Date and time stand still between refreshTexts() calls.
+    private syncTexts(): boolean {
+        if (this.textNow === 0) this.textNow = this.clock();
+        return setTextInfo({ now: this.textNow, savedAt: this.rootDrawing.savedAt, fileName: this.fileName,
+            path: this.filePath() ?? this.fileName, author: this.prefs.author.trim(),
+            scale: this.textScale ?? scaleText(this.print?.setup.scale ?? 1) });
+    }
+
+    // A file is opened, saved, printed or exported, or the text dialog opens: date and time now.
+    // The drawing does not change. Returns true when a value changed.
+    refreshTexts(): boolean {
+        this.textNow = this.clock();
+        return this.syncTexts();
+    }
+
+    // Run `f` with =.scale showing this scale (PDF export).
+    atTextScale<T>(k: number, f: () => T): T {
+        this.textScale = scaleText(k);
+        this.syncTexts();
+        try {
+            return f();
+        } finally {
+            this.textScale = null;
+            this.syncTexts();
+        }
+    }
+
+    smartItems(): SmartItem[] { return smartItems(this.drawing); }
 
     private attachDrawing(): void {
         this.unsubDrawing?.();
@@ -328,6 +366,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.editGroup = null;
         this.hover = null;
         this.relZero = { x: 0, y: 0 };
+        this.refreshTexts();
         this.attachDrawing();
         this.zoomExtents();
         this.changed();
@@ -346,6 +385,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.print) this.closePrint();
         this.swapDrawing(d);
         this.fileName = fileName;
+        this.refreshTexts();
         this.contextMenu = null;
         this.keyPath = null;
         if (v) {
@@ -664,11 +704,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // The segment being drawn with its length and angle (Alibre style, owner 2026-12-15):
     // where the angle is measured from (the X axis, or the previous segment going on) and
     // how far it turns. Null when the step has no length and angle boxes.
-    drawGuide(): { a: Pt; b: Pt; from: number; sweep: number } | null {
+    // An arc shows its center and the angle there instead (owner 2026-12-21).
+    drawGuide(): LineGuide | ArcGuide | null {
         const f = this.drawInputs(), ang = f.find((x) => x.key === 'angle'), a = this.tool?.base();
         const b = this.snapped?.p ?? this.cursorWorld;
+        if (b && f.some((x) => x.key === 'sweep')) return this.tool?.arcGuide(b) ?? null;
         if (!a || !b || !ang || !f.some((x) => x.key === 'length') || dist(a, b) === 0) return null;
-        return { a, b, from: Math.atan2(b.y - a.y, b.x - a.x) - ang.value, sweep: ang.value };
+        return { k: 'line', a, b, from: Math.atan2(b.y - a.y, b.x - a.x) - ang.value, sweep: ang.value };
     }
 
     private typedNow: Typed | null = null;
@@ -732,7 +774,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         }
         const at = this.snapped?.p ?? this.cursorWorld ?? t?.base() ?? this.relZero;
         if (!t) return;
-        this.givePoint(this.inputLocked.size ? this.boxPoint(this.cursorWorld ?? at) : at, true);
+        // With a cursor the snapped point has the typed values already: what the preview shows.
+        this.givePoint(this.inputLocked.size && !(this.cursorWorld && this.snapped) ? this.boxPoint(at) : at, true);
     }
 
     toggleAngleRef(): void {
@@ -926,15 +969,26 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     // and snapped to before the grid, from 1.5 snap radii, or the half line width more.
     openEnds(): { p: Pt; id: Id | null; r: number }[] {
         const c = this.cursorWorld, t = this.tool;
-        if (!c || !t?.wantsPoint || this.snapMode !== 'auto' || this.mods.ctrl) return [];
+        if (!c || !t?.wantsPoint || this.mods.ctrl) return [];
         const r = this.view.px(this.snapRadiusPx), skip = t.excluded();
         const out: { p: Pt; id: Id | null; r: number }[] = t.ownEnds().map((p) => ({ p, id: null, r: 1.5 * r }));
+        if (this.snapMode !== 'auto') return out; // Its own start closes the line in every mode
         for (const e of openEndsNear(this.drawing, c, this.view.px(OPEN_ENDS_PX), (id) => this.snaps(id) && !skip.has(id))) {
             const x = this.drawing.entity(e.id), w = x ? effectiveLineweight(x, this.layerOf(e.id)) : 0;
             out.push({ ...e, r: Math.max(1.5 * r, r + w / 2) });
         }
         return out;
     }
+
+    // Bisectors of the corner the line being drawn starts at: shown on the canvas, and snapped to.
+    corner(): { p: Pt; rays: CornerRay[] } | null {
+        const t = this.tool, c = t?.bisects(), p = t?.base();
+        if (!c || !p || !t?.wantsPoint || this.mods.ctrl || (this.snapMode !== 'auto' && this.snapMode !== 'bisector')) return null;
+        const rays = cornerRays(this.drawing, p, (id) => this.snaps(id), c.own);
+        return rays.length ? { p, rays } : null;
+    }
+
+    onBisector(): CornerRay | null { return this.snapped?.ray ?? null; }
 
     private updateSnap(): void {
         if (!this.tool || !this.tool.wantsPoint || !this.cursorWorld) {
@@ -948,6 +1002,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             radius: this.view.px(this.snapRadiusPx), gridSpacing: this.gridSpacing(), base: this.tool.base(),
             snappable: (id) => this.snaps(id), exclude: this.tool.excluded(), refPoints: this.selectionRefPoints(),
             distance: this.snapDistance, origin: this.axesOn, openEnds: this.openEnds(),
+            rays: this.corner()?.rays ?? [],
         });
         const hasBase = this.tool.base() !== null;
         const held = this.mods.shift; // Shift: 15 degree steps from the last point
@@ -2019,6 +2074,15 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return true;
     }
 
+    // Backspace while drawing: the last point or segment is taken back.
+    stepBack(): boolean {
+        if (!this.tool?.takeBack()) return false;
+        this.clearInputs();
+        this.updateSnap();
+        this.changed();
+        return true;
+    }
+
     // Help > Key tree: the panel at the top level.
     openKeyTree(): void {
         this.keyPath = [];
@@ -2129,6 +2193,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.tool) this.exitTool();
         this.closeContextMenu();
         this.keyPath = null;
+        this.refreshTexts();
         this.print = new PrintPreview(this);
         this.message('Print preview: drag to move the drawing on the paper, Esc to close');
         this.changed();
@@ -2233,7 +2298,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             name + ' = ' + expr.trim() + ' (' + fmtNum(evalParams(next).values.get(name) ?? NaN, this.drawing.settings.precision) + ')');
     }
 
-    // Rename a parameter and every reference to it in parameters and dimensions.
+    // Rename a parameter and every reference to it in parameters, dimensions and smart texts.
     renameParam(from: string, to: string): boolean {
         const params = this.drawing.params;
         if (!params.some((p) => p.name === from)) return false;
@@ -2252,6 +2317,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
                     const e = renameInExpr(c.expr, from, to);
                     if (e !== c.expr) tx.updateConstraint(c.id, { expr: e });
                 }
+                for (const t of [...this.drawing.entities()]) {
+                    if (t.type !== 'text') continue;
+                    const text = renameInText(t.text, from, to);
+                    if (text !== t.text) tx.updateEntity(t.id, { text });
+                }
             });
         } catch (e) {
             this.message(e instanceof Error ? e.message : String(e), 'error');
@@ -2261,11 +2331,13 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return true;
     }
 
-    // Delete a parameter; refused while dimensions or parameters use it.
+    // Delete a parameter; refused while dimensions, parameters or smart texts use it.
     deleteParam(name: string): boolean {
         const users = [
             ...this.drawing.params.filter((p) => p.name !== name && safeVars(p.expr).has(name)).map((p) => 'parameter ' + p.name),
             ...this.drawing.constraints().filter((c) => isDim(c) && safeVars(c.expr).has(name)).map((c) => 'dimension ' + c.id),
+            ...[...this.drawing.entities()].filter((e) => e.type === 'text' && smartExprs(e.text).some((s) => safeVars(s).has(name)))
+                .map((e) => 'text ' + e.id),
         ];
         if (users.length) {
             this.message('Parameter ' + name + ' is used by ' + users.join(', '), 'error');
@@ -2876,11 +2948,11 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const ids = this.selectedPolylines();
         if (ids.length) {
             if (this.runChange(label, (tx) => { for (const id of ids) fn(tx, id); })) {
-                this.message(label + ': ' + ids.length + ' polyline' + (ids.length > 1 ? 's' : ''));
+                this.message(label + ': ' + ids.length + ' line' + (ids.length > 1 ? 's' : ''));
             }
             return;
         }
-        this.startTool(new PolyPickTool(this, code, label, 'Click on a polyline', (id) =>
+        this.startTool(new PolyPickTool(this, code, label, 'Click on a line', (id) =>
             this.runChange(label, (tx) => { fn(tx, id); })));
     }
 
@@ -2899,18 +2971,18 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             if (this.runChange('Text to curves', (tx) => { made = texts.flatMap((id) => textToCurves(tx, id)); })) {
                 this.setSelection(made);
                 this.message('Converted ' + texts.length + ' text' + (texts.length > 1 ? 's' : '') + ' into ' + made.length
-                    + ' polylines');
+                    + ' lines');
             }
             return;
         }
         if (ids.length === 0) {
-            this.message('Select polylines or texts to explode', 'error');
+            this.message('Select lines of several segments, or texts, to explode', 'error');
             return;
         }
         let made: Id[] = [];
         if (this.runChange('Explode', (tx) => { made = explodePolylines(tx, ids); })) {
             this.setSelection(made);
-            this.message('Exploded ' + ids.length + ' polyline' + (ids.length > 1 ? 's' : '') + ' into ' + made.length
+            this.message('Exploded ' + ids.length + ' line' + (ids.length > 1 ? 's' : '') + ' into ' + made.length
                 + ' entities');
         }
     }
@@ -2927,10 +2999,10 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         const r = rep as JoinReport | null;
         if (!r) return null;
         this.setSelection(r.polylines);
-        const parts = [r.polylines.length + ' polyline' + (r.polylines.length === 1 ? '' : 's') + ' made'];
+        const parts = [r.polylines.length + ' line' + (r.polylines.length === 1 ? '' : 's') + ' made'];
         if (r.unjoined.length) parts.push(r.unjoined.length + ' not connected to others (gap)');
         if (r.branches) parts.push(r.branches + ' branch point' + (r.branches > 1 ? 's' : '') + ' (chains stop there)');
-        if (r.skipped.length) parts.push(r.skipped.length + ' skipped (circle, point, closed polyline or locked)');
+        if (r.skipped.length) parts.push(r.skipped.length + ' skipped (circle, point, closed line or locked)');
         this.message('Join: ' + parts.join('; '), r.unjoined.length || r.branches ? 'warn' : 'info');
         return r;
     }
@@ -2981,8 +3053,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         tool('ot', 'polyline', () => new TrimSegmentsTool(this));
         tool('or', 'polyline', () => new StartPointTool(this));
         tool('ox', 'polyline', () => new SegmentTypeTool(this));
-        add('oe', 'Close polyline', () => { this.polyCommand('oe', 'Close polyline', (tx, id) => { setClosed(tx, id, true); }); });
-        add('oj', 'Open polyline', () => { this.polyCommand('oj', 'Open polyline', (tx, id) => { setClosed(tx, id, false); }); });
+        add('oe', 'Close line', () => { this.polyCommand('oe', 'Close line', (tx, id) => { setClosed(tx, id, true); }); });
+        add('oj', 'Open line', () => { this.polyCommand('oj', 'Open line', (tx, id) => { setClosed(tx, id, false); }); });
         add('rv', 'Reverse', () => { this.polyCommand('rv', 'Reverse', (tx, id) => { reversePoly(tx, id); }); });
         add('printpreview', 'Print preview', () => { if (this.print) this.closePrint(); else this.openPrint(); });
         add('print', 'Print', () => {
@@ -2994,16 +3066,16 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             void p.print(this.printer).catch((e: unknown) => { this.message(e instanceof Error ? e.message : String(e), 'error'); })
                 .finally(() => { this.changed(); });
         });
-        add('os', 'Simplify polyline', () => {
+        add('os', 'Simplify line', () => {
             const ids = this.selectedPolylines();
             if (ids.length) simplifyDialog(this, ids);
-            else this.startTool(new PolyPickTool(this, 'os', 'Simplify polyline', 'Click on a polyline', (id) => {
+            else this.startTool(new PolyPickTool(this, 'os', 'Simplify line', 'Click on a line', (id) => {
                 simplifyDialog(this, [id]);
                 return true;
             }));
         });
         add('arclines', 'Arc segments to lines', () => {
-            void ask({ title: 'Arc segments to lines', text: 'Each arc segment of the polyline becomes this many line segments.',
+            void ask({ title: 'Arc segments to lines', text: 'Each arc segment of the line becomes this many line segments.',
                 field: { label: 'Line segments per arc', value: String(this.arcLineCount),
                     options: [...new Set([2, 4, 8, 16, 32, 64, this.arcLineCount])].sort((a, b) => a - b)
                         .map((n) => ({ id: String(n), label: String(n) })) },
@@ -3028,8 +3100,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         add('vd', 'Direction overlay', () => { this.overlays.dir = !this.overlays.dir; });
         add('vs', 'Start point overlay', () => { this.overlays.start = !this.overlays.start; });
         add('vo', 'Draw order overlay', () => { this.overlays.order = !this.overlays.order; });
-        add('oc', 'Polyline from selection (join)', () => { this.joinSelection(); });
-        add('og', 'Polyline from segments', () => {
+        add('oc', 'Join selection into one line', () => { this.joinSelection(); });
+        add('og', 'Join connected lines', () => {
             this.startTool(new SegmentsTool(this));
         });
     }
@@ -3426,7 +3498,7 @@ function safeVars(src: string): Set<string> {
 // OG: click an entity; the chain of connected lines and arcs through it becomes a polyline.
 class SegmentsTool extends Tool {
     readonly id = 'og';
-    readonly label = 'Polyline from segments';
+    readonly label = 'Join connected lines';
     constructor(private readonly ed: Editor) {
         super(ed);
     }
@@ -3435,7 +3507,7 @@ class SegmentsTool extends Tool {
         const id = this.ed.entityAt(p);
         const chain = id !== null ? this.ed.chainFrom(id) : [];
         if (chain.length === 0) {
-            this.ed.message('Click on a line, arc or open polyline', 'error');
+            this.ed.message('Click on an open line or an arc', 'error');
             return;
         }
         this.ed.joinSelection(chain);

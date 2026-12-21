@@ -326,14 +326,14 @@ export class ConstraintCommands {
                 return;
             }
             case 'dq': {
-                // Area of a circle, ellipse or closed polyline (Phase 12).
+                // Area of a circle, ellipse or closed line (Phase 12).
                 const shape = this.sel().find((e) => e.type === 'circle' || e.type === 'ellipse' || (e.type === 'polyline' && e.closed));
                 if (n === 1 && shape) {
                     this.addDim(L, this.dimRec({ type: 'area', e: shape.id }));
                     return;
                 }
                 this.tool(code, L, this.steps((p) => (p.length === 0
-                    ? { prompt: 'Select a circle, ellipse or closed polyline', wants: ['area'] } : null),
+                    ? { prompt: 'Select a circle, ellipse or closed line', wants: ['area'] } : null),
                 (p) => this.addDim(L, this.dimRec({ type: 'area', e: p[0]?.id ?? 0 }))));
                 return;
             }

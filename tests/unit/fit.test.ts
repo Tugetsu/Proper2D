@@ -177,7 +177,7 @@ describe('applying', () => {
         const v: SimplifyValues = { tol: '0.05', kind: 'arcs', corner: '30', smooth: false, keep: false };
         const plan = simplifyPlan(ed, [id], v);
         if (typeof plan === 'string') throw new Error(plan);
-        expect(plan.note).toMatch(/^1 polyline, 400 segments \u2192 \d+ \(\d+ arcs(, \d+ lines)?\)\. Largest difference 0\.0\d\d mm\.$/);
+        expect(plan.note).toMatch(/^1 line, 400 segments \u2192 \d+ \(\d+ arcs(, \d+ lines)?\)\. Largest difference 0\.0\d\d mm\.$/);
         expect(simplifyPlan(ed, [id], { ...v, tol: '-1' })).toBe('The allowance must be 0 or more');
         expect(simplifyPlan(ed, [id], { ...v, corner: 'x+' })).toMatch(/./);
         expect(simplifyApply(ed, [id], plan, false)).toBe(true);

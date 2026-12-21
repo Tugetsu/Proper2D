@@ -1,5 +1,5 @@
 // Tool palette (left dock, SPEC 3): category buttons open the tools of the category. A
-// drawing category also starts its first tool (Polyline for Line). The symbols never change
+// drawing category also starts its first tool (the line tool for Line). The symbols never change
 // (owner 2026-12-15, Phase 16), and every symbol shows its key: categories the whole path
 // (D C: circle), the tools of an open category the letter that follows.
 // Since Phase 14 the categories are parts of the key tree (owner 2026-12-14): the same

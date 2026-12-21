@@ -9,6 +9,7 @@ import { dist } from '../core/geom';
 import { lineAngle } from '../core/entities';
 import { nearestSeg, polyArea, polyLength } from '../core/poly';
 import { segView, type Entity, type Pt } from '../core/types';
+import { shownText } from '../core/smartText';
 import { textFont } from '../core/text';
 import { instanceAngle } from '../core/parts';
 import { imageFrame } from '../core/image';
@@ -51,7 +52,7 @@ function sizes(d: Drawing, e: Readonly<Entity>, precision: number, at?: Pt): str
         case 'spline': return ['Length: ' + L(nurbsLength(splineNurbs(d, e)))];
         case 'text': {
             const f = textFont(e);
-            return ['Text: ' + (e.text.split('\n')[0] ?? ''), 'Height: ' + L(e.height),
+            return ['Text: ' + (shownText(d, e.text).split('\n')[0] ?? ''), 'Height: ' + L(e.height),
                 'Font: ' + e.font + (f.missing ? ' (missing)' : '')];
         }
         case 'partRef': {

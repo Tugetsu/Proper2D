@@ -826,6 +826,19 @@ Collected from the owner's message and screenshots. The answers are in DECISIONS
       runs out of memory starts again. Explode in the right-click menu of polylines. Tests:
       `tests/unit/bigpoly.test.ts`, `tests/e2e/simplify.spec.ts`
 
+### Added after 0.5.3 (owner 2026-12-21)
+- [x] Smart texts: date, time, last save, file name, path, author, print scale and parameter
+      values in a text. Typing `=` lists them, and so does Insert smart text in the text dialog.
+      Values show on the canvas, in print and in exports. Tests: `tests/unit/smart21.test.ts`,
+      `tests/e2e/smart.spec.ts`
+- [x] Arcs of the line tool have boxes for radius, diameter and arc angle, and show the angle at
+      their center. Typed values stay as dimensions. Tests: `tests/unit/line21.test.ts`,
+      `tests/e2e/line21.spec.ts`
+- [x] Snap to the bisector of a corner, in place of the bisector tool; the line stays in the middle.
+      Same tests
+- [x] Backspace takes the last segment back; Close and Undo segment are off the tool card; the
+      polyline is called Line everywhere (D L). Same tests
+
 ---
 
 ## Appendix A - QCAD feature mapping

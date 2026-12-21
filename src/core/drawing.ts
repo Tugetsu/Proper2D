@@ -94,6 +94,7 @@ export interface DrawingData {
     parts?: Part[];
     images?: ImageRec[];
     nextId?: Id; // First id never used in this file (ids of deleted records are not used again)
+    savedAt?: number; // ms of the last save of the file (smart text =.saved)
 }
 
 export interface DrawingOptions {
@@ -143,6 +144,9 @@ export class Drawing {
     private rev = 0;
     private log: { rev: number; key: string }[] = [];
 
+    // ms of the last save of the file, null: never saved. Not part of undo: Save sets it.
+    savedAt: number | null = null;
+
     readonly partsFrom: Drawing | null;
     readonly editingPart: Id | null;
 
@@ -151,6 +155,7 @@ export class Drawing {
         this.editingPart = opts.editingPart ?? null;
         if (data) {
             this.sets = clone(data.settings);
+            this.savedAt = data.savedAt ?? null;
             for (const l of data.layers) this.lays.set(l.id, clone(l));
             this.prms = clone(data.params);
             for (const p of data.points) this.pts.set(p.id, clone(p));
@@ -372,6 +377,7 @@ export class Drawing {
             groups: this.groups(),
             parts: this.parts(),
             images: this.usedImages(),
+            ...(this.savedAt !== null ? { savedAt: this.savedAt } : {}),
         });
     }
 
@@ -614,12 +620,12 @@ export class Drawing {
     }
 
     private checkPolyline(e: Readonly<PolylineEnt>, seen: Set<Id>): void {
-        const name = 'Polyline ' + e.id;
+        const name = 'Line ' + e.id;
         if (e.v.length < 2) throw new Error(name + ': needs at least 2 vertices');
         const want = e.closed ? e.v.length : e.v.length - 1;
         if (e.segs.length !== want) throw new Error(name + ': has ' + e.segs.length + ' segments, needs ' + want);
         if (e.closed && e.v.length === 2 && e.segs.every((g) => g.k === 'line')) {
-            throw new Error(name + ': a closed polyline of 2 vertices needs an arc segment');
+            throw new Error(name + ': a closed line of 2 vertices needs an arc segment');
         }
         for (const g of e.segs) {
             if (seen.has(g.id) || this.ents.has(g.id) || this.pts.has(g.id) || this.cons.has(g.id) || this.grps.has(g.id)

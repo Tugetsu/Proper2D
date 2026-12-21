@@ -11,7 +11,7 @@ import { segEnds, type Id, type PolylineEnt, type Pt } from './types';
 // Resolved part of segment i (path order).
 export function segPart(d: Drawing, e: Readonly<PolylineEnt>, i: number): PathPart {
     const g = e.segs[i];
-    if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
+    if (!g) throw new Error('Line ' + e.id + ' has no segment ' + i);
     const [a, b] = segEnds(e, i);
     const pa = P(d, a), pb = P(d, b);
     if (g.k === 'line') return { k: 'seg', a: pa, b: pb };

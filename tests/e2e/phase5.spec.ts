@@ -51,7 +51,7 @@ const ents = (page: Page): Promise<PolyInfo[]> => page.evaluate(() => {
         : { type: e.type }));
 });
 
-test('polyline tool: clicks, tangent arc mode and Close from the tool card; screenshot', async ({ page }) => {
+test('polyline tool: clicks, tangent arc mode, closed at its first point; screenshot', async ({ page }) => {
     const errors = await boot(page);
     await cmd(page, 'sf', 'py');
     await click(page, 0, 0);
@@ -61,7 +61,8 @@ test('polyline tool: clicks, tangent arc mode and Close from the tool card; scre
     await page.locator('[data-opt="mode"][data-choice=line]').click();
     await click(page, 0, 30);
     await page.screenshot({ path: SHOTS + 'phase5-polyline-drawing.png' });
-    await page.locator('button[data-opt="close"]').click();
+    await expect(page.locator('button[data-opt="close"], button[data-opt="undo"]')).toHaveCount(0); // Owner 2026-12-21
+    await click(page, 0, 0);
     const e = await ents(page);
     expect(e).toEqual([{ type: 'polyline', closed: true, v: 4, kinds: 'lall' }]);
     // Tangent arc got its tangent constraint.

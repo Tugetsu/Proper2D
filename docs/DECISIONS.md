@@ -1050,6 +1050,46 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-20 - Ctrl+P is the print key (it was switched off in the desktop app); saved shortcuts
   get it unless the key is taken.
 
+## Smart texts (2026-12-21)
+
+- 2026-12-21 - Texts can show the date, last save, file name, time and the like. Typed as `=.date`
+  with a list after "=", and put in from a list in the text dialog: both - owner ("Build it", on
+  Claude's suggestion).
+- 2026-12-21 - The date and time of the last save are written in the file (`saved`, format 9): the
+  file's own date can change when it is copied. It is not part of undo and does not count when
+  library parts are compared. Autosave does not change it - owner accepted the suggestion.
+- 2026-12-21 - `=.date` and `=.time` are renewed on open, tab change, save, print, export and when
+  the text dialog opens; they do not tick and do not make a drawing unsaved.
+- 2026-12-21 - Claude's choices: dates are yyyy-mm-dd and times hh:mm unless a format is given (the
+  same on every computer; d.m.yyyy is in the list). `=.param` takes expressions and decimals.
+  `=.scale` is 1:1 except in the print preview, print and PDF. A code without a value (unknown
+  parameter, bad format, no author) stays as typed, so that it is seen. "=" alone chooses nothing:
+  Enter and Tab keep their meaning until an arrow key picks a row.
+- 2026-12-21 - `==.date` shows "=.date". Texts of older files that look like a code are changed to
+  that on opening, so they show the same as before.
+- 2026-12-21 - Parameters in texts follow a rename; a parameter used in a text is not deleted; parts
+  and paste take them along.
+
+## Line tool (2026-12-21)
+
+- 2026-12-21 - Arcs drawn with the line tool have value boxes like lines (arc angle, radius and
+  diameter) and show where the angle is measured - owner. Claude's choices: the angle is drawn at the
+  center between the lines to both ends of the arc; Arc by radius keeps its radius as an option and has
+  a box for the angle; an arc through 3 points refuses values that do not reach its middle point.
+- 2026-12-21 - The bisector tool goes; a line that starts where at least two lines end snaps to the
+  bisector instead - owner. The code `lb` is kept, hidden like the other line tools. Claude's choices: a ray
+  in the middle of each angle between neighbouring lines (two lines: inside and outside), after the
+  tangential snap and before "on entity" and the grid; arcs are not sides of an angle; with
+  Constraints on the line gets the bisector constraint, as the tool gave it. Also a snap mode of its own (sj, N B).
+- 2026-12-21 - "Polyline" is called "Line" everywhere, also a line of many segments - owner. D L starts it
+  (was D L L). File formats keep their own names (`polyline` in .p2d, LWPOLYLINE in DXF).
+- 2026-12-21 - Backspace takes the last segment back, so Undo segment goes from the tool card; Close goes
+  too, a click on the first point closes - owner. For that the first point is found in every snap mode.
+- 2026-12-21 - "Segment" on the card is called "Next segment", with tooltips: the owner did not know
+  what it does.
+- 2026-12-21 - Enter in a value box places the point that the preview shows. Before, it took the direction of
+  the bare cursor, without the snap (found with the bisector).
+
 ## Project folder and VS Code (2026-12-17)
 
 - 2026-12-17 - The program stays in TypeScript with the C++ solver and the Rust shell; no rewrite

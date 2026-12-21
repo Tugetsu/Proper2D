@@ -64,7 +64,7 @@ export class MeasureTool extends PickTool {
         const all = [...whole], area = all.length > 1 || all[0] !== k.id ? outlineArea(d, all) : null;
         if (area !== null) lines.push('Outline length: ' + ed.formatLength(totalLength(d, all) ?? 0), 'Outline area: ' + ed.formatArea(area));
         else if (pl?.type === 'polyline' && pl.segs.length > 1 && k.id !== owner) {
-            lines.push('Polyline length: ' + ed.formatLength(totalLength(d, [owner]) ?? 0));
+            lines.push('Total length: ' + ed.formatLength(totalLength(d, [owner]) ?? 0));
         }
         return { lines, mark: null };
     }

@@ -204,12 +204,13 @@ describe('letters and boxes of the active tool', () => {
         click(30, 0);
         click(30, 20);
         keys('t');
-        expect(ed.keyPanel()).toMatchObject({ title: 'Polyline', path: 'T' });
-        expect(ed.keyPanel()?.entries.map((e) => e.label)).toEqual(expect.arrayContaining(['Segment', 'Close', 'Undo segment']));
-        keys('u'); // Undo segment
+        expect(ed.keyPanel()).toMatchObject({ title: 'Line', path: 'T' });
+        expect(ed.keyPanel()?.entries.map((e) => e.label)).toEqual(['Next segment', 'Constraints: off']);
+        while (ed.keyTreeBack());
         expect(ed.keyPanel()).toBeNull();
+        expect(ed.stepBack()).toBe(true); // Backspace: the last segment (owner 2026-12-21)
         click(30, 40);
-        keys('tc');
+        click(0, 0);
         expect(ents()[0]).toMatchObject({ type: 'polyline', closed: true });
     });
 

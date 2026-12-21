@@ -4,21 +4,32 @@
 
 import type { Id, TextEnt } from '../core/types';
 import { keepFont, styleOptions, textFromField, textToField, textWithValues } from '../tools/text';
+import { hasSmart, shownText, smartProblem } from '../core/smartText';
 import { ask } from '../ui/dialog';
 import type { Editor } from './editor';
+
+// Under the text box: what is wrong with a smart text, else (`shows`) what the text will show.
+function smartNote(ed: Editor, text: string, shows: boolean): string {
+    const p = smartProblem(ed.drawing, text);
+    if (p !== null) return p;
+    return shows && hasSmart(text) ? 'Shows: ' + shownText(ed.drawing, text) : '';
+}
 
 // The Text tool just started: its text and style; OK goes on to the insert point.
 export async function newTextDialog(ed: Editor): Promise<void> {
     const tool = ed.tool;
     if (!tool?.takesText()) return;
     const opts = tool.options();
+    ed.refreshTexts();
+    const smart = ed.smartItems();
     let values = Object.fromEntries(opts.map((o) => [o.key, o.key === 'text' ? textFromField(o.value) : o.value]));
     for (;;) {
         const r = await ask({
             title: 'Text', text: 'Ctrl+Enter = OK. Then click the place of the text.', side: true, cancel: 'cancel',
             fields: opts.map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value, ...(o.kind === 'number' ? { expr: true } : {}),
-                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
+                ...(o.key === 'text' ? { multiline: true, smart } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
+            onChange: (v) => smartNote(ed, v['text'] ?? '', true),
         });
         if (ed.tool !== tool) return;
         if (r.button !== 'ok') {
@@ -45,19 +56,21 @@ export async function editTextDialog(ed: Editor, id: Id): Promise<boolean> {
     if (e?.type !== 'text') return false;
     const d = ed.drawing;
     let values: Record<string, string> = { ...Object.fromEntries(styleOptions(e.text, e, ed).map((o) => [o.key, o.value])), text: e.text };
+    ed.refreshTexts();
+    const smart = ed.smartItems();
     const read = (v: Record<string, string>): TextEnt | string => textWithValues(e, v, ed);
     for (;;) {
         const r = await ask({
             title: 'Edit text', text: 'Ctrl+Enter = OK.', side: true, cancel: 'cancel',
             fields: styleOptions(e.text, e, ed).map((o) => ({ key: o.key, label: o.label, value: values[o.key] ?? o.value,
                 ...(o.kind === 'number' ? { expr: true } : {}),
-                ...(o.key === 'text' ? { multiline: true } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
+                ...(o.key === 'text' ? { multiline: true, smart } : {}), ...(o.choices ? { options: o.choices } : {}), ...(o.font ? { font: true } : {}) })),
             buttons: [{ id: 'ok', label: 'OK' }, { id: 'cancel', label: 'Cancel' }],
             onChange: (v) => {
                 const t = read(v);
                 if (typeof t !== 'string') ed.previewEnt = t;
                 ed.changed();
-                return typeof t === 'string' ? t : '';
+                return typeof t === 'string' ? t : smartNote(ed, t.text, false);
             },
         });
         values = r.values;

@@ -100,8 +100,8 @@ test('modify palette: trim, round and offset from the palette; screenshot', asyn
 
 test('construction variants: tangent line LT2 and circle CT3 with solution choice; screenshot', async ({ page }) => {
     const errors = await boot(page);
-    await category(page, 'line'); // Polyline and bisector since Phase 16
-    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(2);
+    await category(page, 'line'); // One line tool since 2026-12-21
+    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(1);
     await category(page, 'circle');
     await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(13);
     await cmd(page, 'sf', 'cr', 'r=8', '10,10', 'r=5', '60,10');
@@ -138,7 +138,7 @@ test('snap menu lists the Phase 6 snaps; SN middle manual in a line; screenshot'
     await page.screenshot({ path: SHOTS + 'phase6-snap-menu.png' });
     await page.keyboard.press('Escape');
     await category(page, 'snap');
-    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(29); // Snap radius since Phase 14, snap values since Phase 16
+    await expect(page.locator('.pal-sub [data-tool]')).toHaveCount(30); // Snap radius since Phase 14, snap values since Phase 16, bisector 2026-12-21
     await cmd(page, 'sf', 'li', '0,0', 'sn');
     await click(page, 20, 0);
     await click(page, 40, 20);

@@ -148,11 +148,11 @@ describe('open ends while drawing', () => {
 });
 
 describe('hidden line tools and the bisector', () => {
-    it('only the polyline and the bisector are in the menus and the key tree', () => {
+    it('only the line tool is in the menus and the key tree', () => {
         const cmds = (n: KeyNode): string[] => (isGroup(n) ? n.items.flatMap(cmds) : [n.cmd]);
         const all = [...cmds(KEY_TREE), ...MENUS.flatMap((m) => m.items.flatMap((i) => (i === 'sep' || !i.cmd ? [] : [i.cmd])))];
-        for (const c of ['li', 'lh', 'lv', 'la', 'lr', 'lp', 'lg', 'lt1', 'lt2', 'ln', 'lo']) expect(all, c).not.toContain(c);
-        for (const c of ['py', 'lb']) expect(all.filter((x) => x === c).length, c).toBe(2);
+        for (const c of ['li', 'lh', 'lv', 'la', 'lr', 'lp', 'lg', 'lt1', 'lt2', 'ln', 'lo', 'lb']) expect(all, c).not.toContain(c);
+        for (const c of ['py']) expect(all.filter((x) => x === c).length, c).toBe(2);
     });
 
     it('the bisector stays in the middle when a line turns', () => {

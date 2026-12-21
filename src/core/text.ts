@@ -3,6 +3,7 @@
 
 import type { Drawing, NewSeg, Tx } from './drawing';
 import { P } from './entities';
+import { shownText } from './smartText';
 import { FALLBACK_FONT, fontsVersion, getFont, type TextFont } from './fonts';
 import type { Contour, ContourPart } from './svgpath';
 import type { Id, Pt, TextEnt } from './types';
@@ -13,6 +14,7 @@ export interface TextLayout {
     font: TextFont | null; // Font used (the fallback when the text's font is missing)
     missing: boolean; // The text's own font is not loaded
     kind: 'outline' | 'single';
+    lines: string[]; // As shown (smart texts as their values)
     baselines: Pt[]; // Per line: the alignment point on its baseline (start, middle or end by halign)
 }
 
@@ -26,11 +28,11 @@ export function textFont(e: Readonly<Pick<TextEnt, 'font' | 'fontKind'>>): { fon
 const cache = new WeakMap<Readonly<TextEnt>, { key: string; layout: TextLayout }>();
 
 export function textLayout(d: Drawing, e: Readonly<TextEnt>): TextLayout {
-    const ins = P(d, e.p);
-    const key = ins.x + ',' + ins.y + ',' + fontsVersion();
+    const ins = P(d, e.p), text = shownText(d, e.text);
+    const key = ins.x + ',' + ins.y + ',' + fontsVersion() + ',' + text;
     const hit = cache.get(e);
     if (hit && hit.key === key) return hit.layout;
-    const layout = layoutText(e, ins);
+    const layout = layoutText(e, ins, text);
     cache.set(e, { key, layout });
     return layout;
 }
@@ -52,13 +54,14 @@ export function insideTextBox(p: Pt, box: readonly Pt[]): boolean {
 // Width estimate of a glyph (cap heights) when no font is loaded at all.
 const NO_FONT_ADVANCE = 0.7;
 
-export function layoutText(e: Readonly<TextEnt>, ins: Pt): TextLayout {
+// `text`: what the text shows (shownText).
+export function layoutText(e: Readonly<TextEnt>, ins: Pt, text = e.text): TextLayout {
     const { font, missing } = textFont(e);
     const kind = font?.kind ?? e.fontKind;
     const h = e.height;
     const k = font ? h / font.capHeight : 1;
     const lineStep = (font ? font.lineHeight * k : h * 1.6) * e.lineSpacing;
-    const lines = e.text.split('\n');
+    const lines = text.split('\n');
     // Local layout: x along the text, y up, first baseline at 0, before alignment.
     const local: { contours: Contour[]; dx: number; dy: number; li: number }[] = [];
     const widths: number[] = [];
@@ -98,7 +101,7 @@ export function layoutText(e: Readonly<TextEnt>, ins: Pt): TextLayout {
     const minX = Math.min(0, ...widths.map((w) => lineShift(w)));
     const box: [Pt, Pt, Pt, Pt] = [W(minX, lastBase), W(maxW, lastBase), W(maxW, h), W(minX, h)];
     const baselines = lines.map((_, li) => W(0, -li * lineStep));
-    return { paths, box, font, missing, kind, baselines };
+    return { paths, box, font, missing, kind, lines, baselines };
 }
 
 const samePt = (a: Pt, b: Pt): boolean => Math.abs(a.x - b.x) <= 1e-9 && Math.abs(a.y - b.y) <= 1e-9;

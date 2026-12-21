@@ -6,7 +6,7 @@ import type { Drawing } from './drawing';
 import { ENTITY_LABEL } from './entities';
 import { AXIS_X, AXIS_Y, entityPointIds, isReserved, type EntityType, type Id } from './types';
 
-// "Line 59", "X axis", "Origin"; a segment of a longer polyline: "Line 72 (polyline 70)".
+// "Line 59", "X axis", "Origin"; a segment of a longer one: "Line 72 (part of line 70)".
 export function entityName(d: Drawing, id: Id): string {
     if (id === AXIS_X) return 'X axis';
     if (id === AXIS_Y) return 'Y axis';
@@ -17,7 +17,7 @@ export function entityName(d: Drawing, id: Id): string {
     if (!seg) return 'Object ' + id;
     const owner = d.ownerOf(id), pl = d.entity(owner);
     return pl?.type === 'polyline' && pl.segs.length === 1 ? ENTITY_LABEL[seg.type] + ' ' + owner
-        : ENTITY_LABEL[seg.type] + ' ' + id + ' (polyline ' + owner + ')';
+        : ENTITY_LABEL[seg.type] + ' ' + id + ' (part of line ' + owner + ')';
 }
 
 // Type the user sees: a polyline with one segment is that segment.

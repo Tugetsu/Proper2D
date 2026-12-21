@@ -3,7 +3,7 @@
 // click tools OA OP OD OB OT OR OX. No DOM.
 
 import type { Tx } from '../core/drawing';
-import { angxLabel, commitTyped, constructionLine, dim, sized, typedCircle, typedDirection, typedLine, typedRect, type Typed } from './typed';
+import { angxLabel, commitTyped, constructionLine, dim, sized, typedCircle, typedDirection, typedLine, typedRect, typedSweep, type Typed } from './typed';
 import { lineAngle } from '../core/entities';
 import { curveDeriv, curveRange } from '../core/curve';
 import { angleTo, arcFrom3, dist, polar, type PathPart, type Shape } from '../core/geom';
@@ -22,9 +22,10 @@ import type { Id, Pt } from '../core/types';
 import { openPolylineAt } from '../core/connect';
 import type { Grown } from '../core/autoconstrain';
 import { segPart } from '../core/poly';
+import type { CornerRay } from '../snap/corner';
 import { addPolyline } from './create';
 import { commit } from './draw';
-import { lineInputs, linePoint, Tool, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
+import { lineInputs, linePoint, Tool, type ArcGuide, type InputField, type Locked, type ToolHost, type ToolOption } from './tool';
 
 const DEG = Math.PI / 180;
 const ON_OFF = [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] as const;
@@ -62,14 +63,18 @@ function partDir(p: PathPart, atStart: boolean): number {
 
 // Signed sweep of a bulge.
 const sweepOf = (bulge: number): number => 4 * Math.atan(bulge);
+// Into 0 .. 2 pi.
+const ccw = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 const bulgeOf = (sweep: number): number => Math.tan(sweep / 4);
 
 // ---- polyline ----
 
 export type PlMode = 'line' | 'tangent' | 'radius' | 'arc3';
 const MODE_CHOICES = [
-    { id: 'line', label: 'Line' }, { id: 'tangent', label: 'Tangent arc' }, { id: 'radius', label: 'Arc by radius' },
-    { id: 'arc3', label: 'Arc 3 points' },
+    { id: 'line', label: 'Line', hint: 'A straight line' },
+    { id: 'tangent', label: 'Tangent arc', hint: 'An arc that goes on smoothly from the segment before' },
+    { id: 'radius', label: 'Arc by radius', hint: 'An arc with the radius you give' },
+    { id: 'arc3', label: 'Arc 3 points', hint: 'Click a point on the arc, then its end' },
 ] as const;
 
 // Options kept between uses of the tool (this session).
@@ -77,18 +82,21 @@ const PL = { mode: 'line' as PlMode, radius: 10, radiusText: '', dir: 'left' as 
 
 export class PolylineTool extends Tool {
     readonly id = 'py'; // QCAD PL; PL places a line here (DECISIONS 2026-12-12)
-    readonly label = 'Polyline';
+    readonly label = 'Line'; // One tool for lines and chains of lines and arcs (owner 2026-12-21)
     private pts: Pt[] = [];
     private bulges: number[] = [];
     private tangent: boolean[] = []; // Segment i was drawn as a tangent arc
     private typed: (Typed | null)[] = []; // Values typed for segment i
+    private halves: (CornerRay | null)[] = []; // Segment i halves the angle between these lines
+    private forced: { p: Pt; bulge: number | string } | null = null; // The arc of the values typed in the boxes, to p
     private through: Pt | null = null; // Arc 3 points: the point on the arc
     private cont: { id: Id; atStart: boolean; dir: number } | null = null; // Started at the end of this polyline
 
     get prompt(): string {
         if (this.pts.length === 0) return 'Specify start point';
         if (PL.mode === 'arc3' && !this.through) return 'Specify point on arc';
-        return 'Specify next point (Enter or right click: finish' + (this.ownEnds().length ? ', first point: close)' : ')');
+        return 'Specify next point (Enter or right click: finish' + (this.ownEnds().length ? ', first point: close' : '')
+            + (this.pts.length > 1 ? ', Backspace: take back)' : ')');
     }
     override base(): Pt | null { return this.pts[this.pts.length - 1] ?? null; }
     get vertices(): readonly Pt[] { return this.pts; }
@@ -101,10 +109,14 @@ export class PolylineTool extends Tool {
         return angleTo(a, b) + sweepOf(this.bulges[n - 2] ?? 0) / 2;
     }
 
+    // The next segment is straight: line mode, or a tangent arc with nothing to follow yet.
+    private get straight(): boolean { return PL.mode === 'line' || (PL.mode === 'tangent' && this.endDir() === null); }
+
     // Bulge of the next segment to p, or an error text.
     private bulgeTo(p: Pt): number | string {
         const a = this.base();
         if (!a) return 0;
+        if (this.forced && this.forced.p.x === p.x && this.forced.p.y === p.y) return this.forced.bulge;
         switch (PL.mode) {
             case 'line': return 0;
             case 'tangent': {
@@ -151,11 +163,15 @@ export class PolylineTool extends Tool {
             return;
         }
         this.tangent.push(PL.mode === 'tangent' && b !== 0 && (this.pts.length >= 2 || this.cont !== null));
-        this.typed.push(PL.mode === 'line' ? this.host.typed?.() ?? null
-            : PL.mode === 'radius' ? sized(this.host, { radius: sizeText(this.host, PL.radiusText, PL.radius) }) : null);
+        const typed = this.host.typed?.() ?? null;
+        this.typed.push(PL.mode !== 'radius' ? typed : sized(this.host, { ...Object.fromEntries(typed?.text ?? []),
+            radius: sizeText(this.host, PL.radiusText, PL.radius) }));
+        const ray = this.straight ? this.host.onBisector?.() : null;
+        this.halves.push(ray && Math.abs(signedAngle(ray.dir, angleTo(last, p))) < TRANSFORM_EPS && !typed?.text.has('angle') ? ray : null);
         this.bulges.push(b);
         this.pts.push(p);
         this.through = null;
+        this.forced = null;
         this.host.setRelZero(p);
         const end = this.closingPoint();
         if (end && dist(end, p) < MIN_LENGTH) this.make(true); // Back at the first point: closed and done
@@ -192,22 +208,87 @@ export class PolylineTool extends Tool {
             PL.radiusText = String(v);
             return true;
         }
-        if (!a || PL.mode !== 'line') return false;
+        if (!a || !this.straight) return false;
         const ang = this.cursor && dist(a, this.cursor) > 0 ? angleTo(a, this.cursor) : 0;
         this.point(polar(a, this.host.len(v), ang));
         return true;
     }
 
-    // Value boxes in line mode: length and angle of the next segment (Phase 11).
+    // Value boxes: length and angle of a line (Phase 11); radius, diameter and angle of an arc
+    // (owner 2026-12-21). With Arc by radius the radius is an option, with a box of its own.
     override inputs(cursor: Pt, rel: boolean): InputField[] {
         const a = this.base();
-        return a && PL.mode === 'line' ? lineInputs(a, cursor, this.endDir(), rel) : [];
+        if (!a || (PL.mode === 'arc3' && !this.through)) return [];
+        if (this.straight) return lineInputs(a, cursor, this.endDir(), rel);
+        const g = this.arcGuide(cursor), r = g?.r ?? 0;
+        const sweep: InputField = { key: 'sweep', label: 'Arc angle', kind: 'angle', value: Math.abs(g?.sweep ?? 0) };
+        return PL.mode === 'radius' ? [sweep] : [{ key: 'radius', label: 'Radius', kind: 'length', value: r },
+            { key: 'diameter', label: 'Diameter', kind: 'length', value: 2 * r }, sweep];
     }
     override inputPoint(locked: Locked, cursor: Pt, rel: boolean): Pt {
         const a = this.base();
-        return a && PL.mode === 'line' ? linePoint(a, locked, cursor, this.endDir(), rel) : cursor;
+        if (!a) return cursor;
+        if (this.straight) return linePoint(a, locked, cursor, this.endDir(), rel);
+        this.forced = this.lockedArc(a, locked, cursor);
+        return this.forced.p;
     }
-    override hasPrevDir(): boolean { return PL.mode === 'line' && this.endDir() !== null; }
+    override hasPrevDir(): boolean { return this.straight && this.endDir() !== null; }
+
+    override arcGuide(cursor: Pt): ArcGuide | null {
+        const a = this.base(), bulge = a && !this.straight ? this.bulgeTo(cursor) : 0;
+        if (!a || typeof bulge === 'string' || bulge === 0 || dist(a, cursor) < MIN_LENGTH) return null;
+        const { c } = bulgeArc(a, cursor, bulge);
+        return { k: 'arc', a, b: cursor, c, r: dist(c, a), from: angleTo(c, a), sweep: sweepOf(bulge) };
+    }
+
+    override bisects(): { own: number | null } | null {
+        const a = this.pts.at(-2), b = this.base();
+        // Only a straight last segment is a side of the angle.
+        return this.straight ? { own: a && b && this.bulges.at(-1) === 0 ? angleTo(b, a) : null } : null;
+    }
+
+    // The arc that the typed values give; the cursor gives the side and what is not typed. An
+    // angle below zero is taken without its sign.
+    private lockedArc(a: Pt, locked: Locked, cursor: Pt): { p: Pt; bulge: number | string } {
+        const angle = locked.get('sweep'), sweep = angle === undefined ? undefined : Math.abs(angle);
+        let r: number | undefined;
+        for (const [k, v] of locked) if (k === 'radius' || k === 'diameter') r = k === 'radius' ? v : v / 2;
+        const bad = (bulge: string): { p: Pt; bulge: string } => ({ p: cursor, bulge });
+        if (sweep !== undefined && !(sweep > 0 && sweep < 2 * Math.PI)) return bad('The arc angle must be more than 0 and less than 360');
+        if (r !== undefined && !(r > 0)) return bad('The radius must be greater than zero');
+        const toCursor = dist(a, cursor) > 0 ? angleTo(a, cursor) : 0;
+        // Around c from a: s = 1 counterclockwise, as far as the typed angle or the cursor.
+        const around = (c: Pt, s: number): { p: Pt; bulge: number } => {
+            const from = angleTo(c, a), turn = sweep ?? ccw(s * (angleTo(c, cursor) - from));
+            return { p: polar(c, dist(c, a), from + s * turn), bulge: s * bulgeOf(turn) };
+        };
+        // The typed angle, its chord in the given direction.
+        const chord = (dir: number, s: number, len: number): { p: Pt; bulge: number } =>
+            ({ p: polar(a, len, dir), bulge: s * bulgeOf(sweep ?? 0) });
+        if (PL.mode === 'radius') return chord(toCursor, PL.dir === 'left' ? 1 : -1, 2 * PL.radius * Math.sin((sweep ?? 0) / 2));
+        if (PL.mode === 'tangent') {
+            const t = this.endDir() ?? 0, s = signedAngle(t, toCursor) < 0 ? -1 : 1;
+            return r !== undefined ? around(polar(a, r, t + s * Math.PI / 2), s) : chord(t + s * (sweep ?? 0) / 2, s, dist(a, cursor));
+        }
+        const via = this.through;
+        if (!via) return bad('Specify point on arc');
+        let c: Pt | undefined, end = cursor;
+        if (r !== undefined) {
+            const half = dist(a, via) / 2;
+            if (r < half) return bad('The radius is too small for the two points');
+            const m = { x: (a.x + via.x) / 2, y: (a.y + via.y) / 2 }, h = Math.sqrt(r * r - half * half), up = angleTo(a, via) + Math.PI / 2;
+            const c1 = polar(m, h, up), c2 = polar(m, -h, up), size = r;
+            const off = (q: Pt): number => Math.abs(dist(q, cursor) - size);
+            c = off(c1) <= off(c2) ? c1 : c2; // The circle that passes nearer to the cursor
+            end = polar(c, r, angleTo(c, cursor));
+        }
+        const g = arcFrom3(a, via, end);
+        if (!g) return bad('The three points are on a line');
+        c ??= g.c;
+        const s = g.ccw ? 1 : -1;
+        if (sweep !== undefined && sweep <= ccw(s * (angleTo(c, via) - angleTo(c, a)))) return bad('The arc angle does not reach the point on the arc');
+        return around(c, s);
+    }
 
     override word(w: string): boolean {
         switch (w.toLowerCase()) {
@@ -221,8 +302,15 @@ export class PolylineTool extends Tool {
         }
     }
 
+    override takeBack(): boolean {
+        if (!this.through && !this.pts.length) return false;
+        this.undo();
+        return true;
+    }
+
     // Undo the last segment (or the point on the arc of an arc 3 points step).
     undo(): void {
+        this.forced = null;
         if (this.through) {
             this.through = null;
             return;
@@ -232,6 +320,7 @@ export class PolylineTool extends Tool {
         this.bulges.pop();
         this.tangent.pop();
         this.typed.pop();
+        this.halves.pop();
         const last = this.base();
         if (last) this.host.setRelZero(last); else this.cont = null;
     }
@@ -246,7 +335,7 @@ export class PolylineTool extends Tool {
     }
 
     private make(closed: boolean): void {
-        const pts = [...this.pts], bulges = [...this.bulges, 0], tangent = [...this.tangent], typed = [...this.typed];
+        const pts = [...this.pts], bulges = [...this.bulges, 0], tangent = [...this.tangent], typed = [...this.typed], halves = [...this.halves];
         const cont = this.cont && this.host.drawing.entity(this.cont.id) ? this.cont : null;
         const grown: Grown[] = [];
         const build = (tx: Tx, withTyped: boolean): void => {
@@ -271,26 +360,33 @@ export class PolylineTool extends Tool {
                 if (t && a !== undefined && b !== undefined) tx.addConstraint({ type: 'tan', e1: a, e2: b });
             });
             if (withTyped) {
+                halves.forEach((h, i) => { // Drawn on a bisector: stays in the middle of the angle
+                    const l = segs[i], l1 = h?.l1 ?? prev(i), l2 = h?.l2 ?? prev(i);
+                    if (h && l !== undefined && l1 !== undefined && l2 !== undefined) tx.addConstraint({ type: 'bis', l, l1, l2 });
+                });
                 typed.forEach((t, i) => {
                     const seg = segs[i], p = prev(i);
                     if (!t || seg === undefined) return;
                     const g = tx.drawing.geo(seg), c = g?.type === 'arc' ? tx.drawing.point(g.c) : undefined;
                     const a = pts[i], b = pts[i + 1];
-                    if (c && a && b) typedCircle(tx, t, seg, dist(c, a), angleTo(c, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
-                    else typedLine(tx, t, seg, p !== undefined && tx.drawing.geo(p)?.type === 'line' ? p : null);
+                    if (c && a && b) {
+                        const sw = t.text.get('sweep');
+                        typedCircle(tx, t, seg, dist(c, a), angleTo(c, a) + sweepOf(bulges[i] ?? 0) / 2);
+                        if (sw !== undefined) typedSweep(tx, t, seg, this.host.evalExpr(sw) < 0 ? '-(' + sw + ')' : sw);
+                    } else typedLine(tx, t, seg, p !== undefined && tx.drawing.geo(p)?.type === 'line' ? p : null);
                 });
             }
         };
         let ok = false;
-        if (typed.some((t) => t !== null) && PL.cons) {
+        if ([...typed, ...halves].some((t) => t !== null) && PL.cons) {
             try {
-                this.host.drawing.transact('Polyline', (tx) => { build(tx, true); }, { auto: true, grown });
+                this.host.drawing.transact('Line', (tx) => { build(tx, true); }, { auto: true, grown });
                 ok = true;
             } catch {
                 this.host.message('The typed values could not be kept as constraints');
             }
         }
-        ok ||= commit(this.host, 'Polyline', (tx) => { build(tx, false); }, { grown });
+        ok ||= commit(this.host, 'Line', (tx) => { build(tx, false); }, { grown });
         if (ok) this.reset();
     }
 
@@ -299,6 +395,8 @@ export class PolylineTool extends Tool {
         this.bulges = [];
         this.tangent = [];
         this.typed = [];
+        this.halves = [];
+        this.forced = null;
         this.through = null;
         this.cont = null;
     }
@@ -351,16 +449,14 @@ export class PolylineTool extends Tool {
 
     override options(): ToolOption[] {
         const out: ToolOption[] = [
-            { key: 'mode', label: 'Segment', kind: 'choice', value: PL.mode, choices: MODE_CHOICES },
+            { key: 'mode', label: 'Next segment', kind: 'choice', value: PL.mode, choices: MODE_CHOICES },
         ];
         if (PL.mode === 'radius') {
             out.push({ key: 'radius', label: 'Radius', kind: 'number', value: this.host.lengthText(PL.radius) },
                 { key: 'dir', label: 'Side', kind: 'choice', value: PL.dir,
                     choices: [{ id: 'left', label: 'Left (CCW)' }, { id: 'right', label: 'Right (CW)' }] });
         }
-        out.push({ key: 'close', label: 'Close', kind: 'button', value: '' },
-            { key: 'undo', label: 'Undo segment', kind: 'button', value: '' },
-            { key: 'cons', label: 'Constraints', kind: 'choice', value: PL.cons ? 'on' : 'off', choices: ON_OFF });
+        out.push({ key: 'cons', label: 'Constraints', kind: 'choice', value: PL.cons ? 'on' : 'off', choices: ON_OFF });
         return out;
     }
 
@@ -386,8 +482,6 @@ export class PolylineTool extends Tool {
                 if (value !== 'on' && value !== 'off') return 'cons must be on or off';
                 PL.cons = value === 'on';
                 return null;
-            case 'close': this.close(); return null;
-            case 'undo': this.undo(); return null;
             default: return super.setOption(key, value);
         }
     }
@@ -763,13 +857,13 @@ abstract class PolyClickTool extends Tool {
 
     protected seg(p: Pt): { id: Id; seg: number } | null {
         const s = this.host.polyAt(p);
-        if (!s) this.host.message('Click on a polyline segment', 'error');
+        if (!s) this.host.message('Click on a segment of a line', 'error');
         return s;
     }
 
     protected vertex(p: Pt): { id: Id; v: Id } | null {
         const v = this.host.vertexAt(p);
-        if (!v) this.host.message('Click on a polyline vertex', 'error');
+        if (!v) this.host.message('Click on a vertex of a line', 'error');
         return v;
     }
 }
@@ -788,14 +882,14 @@ export class AppendNodeTool extends PolyClickTool {
     readonly id = 'op';
     readonly label = 'Append node';
     private target: { id: Id; atStart: boolean } | null = null;
-    protected readonly prompts = ['Click on an open polyline near the end to extend',
+    protected readonly prompts = ['Click on an open line near the end to extend',
         'Specify the new node (Esc: done)'];
     protected readonly steps: Step[] = [(p) => {
         const s = this.seg(p);
         if (!s) return false;
         const e = this.host.drawing.entity(s.id);
         if (e?.type !== 'polyline' || e.closed) {
-            this.host.message('Nodes can only be appended to an open polyline', 'error');
+            this.host.message('Nodes can only be appended to an open line', 'error');
             return false;
         }
         this.target = { id: s.id, atStart: s.seg < e.segs.length / 2 };
@@ -840,7 +934,7 @@ export class DeleteBetweenTool extends PolyClickTool {
         const a = this.first, b = this.vertex(p);
         if (!a || !b) return false;
         if (a.id !== b.id) {
-            this.host.message('Both nodes must be on the same polyline', 'error');
+            this.host.message('Both nodes must be on the same line', 'error');
             return false;
         }
         return this.run((tx) => { deleteBetween(tx, a.id, a.v, b.v); });
@@ -859,7 +953,7 @@ export class TrimSegmentsTool extends PolyClickTool {
         const a = this.first, b = this.seg(p);
         if (!a || !b) return false;
         if (a.id !== b.id) {
-            this.host.message('Both segments must be on the same polyline', 'error');
+            this.host.message('Both segments must be on the same line', 'error');
             return false;
         }
         return this.run((tx) => { trimSegments(tx, a.id, a.seg, b.seg); });

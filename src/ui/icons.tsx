@@ -14,7 +14,7 @@ for (const [path, svg] of Object.entries(RAW)) {
 // Commands whose symbol has another name.
 const COMMAND_ICON: Record<string, string> = {
     sa: 'snap-auto', sf: 'snap-free', sg: 'snap-grid', se: 'snap-end', sm: 'snap-middle', sc: 'snap-center',
-    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sk: 'snap-reference',
+    st: 'snap-on', si: 'snap-intersection', su: 'snap-perpendicular', sb: 'snap-tangential', sj: 'snap-bisector', sk: 'snap-reference',
     en: 'restrict-off', 'rot+': 'rot-ccw', 'rot-': 'rot-cw', scaleby: 'sz',
     eo: 'restrict-ortho', eh: 'restrict-h', ev: 'restrict-v', rz: 'relzero',
     sr: 'snap-refpoints', sd: 'snap-distance', el: 'restrict-steps',

@@ -4,22 +4,26 @@
 // printer of the platform (the app's document and the system's print dialog).
 
 import { evalParams } from '../core/params';
+import { drawingHasSmart } from '../core/smartText';
 import type { Box } from '../core/geom';
 import type { Pt } from '../core/types';
 import { exportGeometry, type ExportGeom } from '../io/exportGeom';
-import { centered, defaultSetup, fitted, printLayout, type PrintLayout, type PrintSetup } from '../io/print/layout';
+import { centered, defaultSetup, fitted, printLayout, scaleText, type PrintLayout, type PrintSetup } from '../io/print/layout';
 import { printPages } from '../io/print/pages';
 import type { Editor } from './editor';
 
 // Hands the pages (SVG documents) and their page style to the system's print dialog.
 export type Printer = (pages: readonly string[], css: string) => Promise<void>;
 
+const FIT_ROUNDS = 4;
+
 // The settings of the last preview (this session), so that the next one starts from them.
 let last: PrintSetup | null = null;
 
 export class PrintPreview {
     setup: PrintSetup;
-    readonly geom: ExportGeom;
+    geom: ExportGeom;
+    private geomScale = '1:1'; // The scale that =.scale shows in it
     private readonly saved: { cx: number; cy: number; scale: number };
     private grab: Pt | null = null;
 
@@ -31,12 +35,34 @@ export class PrintPreview {
         // sheet, otherwise fitted on one.
         const s = last ? { ...last } : defaultSetup();
         const one = printLayout(centered(s, this.geom.box), this.geom.box).sheets.length === 1;
-        this.setup = last || one ? centered(s, this.geom.box) : fitted(s, this.geom.box);
+        this.setup = last || one ? this.scaled(s) : this.fittedNow(s);
         this.show();
     }
 
     get box(): Box | null { return this.geom.box; }
     layout(): PrintLayout { return printLayout(this.setup, this.geom.box); }
+
+    // The drawing again with =.scale showing this scale. Returns true when it is another drawing.
+    private atScale(k: number): boolean {
+        const t = scaleText(k);
+        if (t === this.geomScale || !drawingHasSmart(this.ed.drawing, 'scale')) return false;
+        this.geomScale = t;
+        this.geom = this.ed.atTextScale(k, () => exportGeometry(this.ed.drawing));
+        return true;
+    }
+
+    // Centered at its scale.
+    private scaled(s: PrintSetup): PrintSetup {
+        this.atScale(s.scale);
+        return centered(s, this.geom.box);
+    }
+
+    // Fitted on one sheet. A scale text can make the drawing a little wider, so fit again then.
+    private fittedNow(s: PrintSetup): PrintSetup {
+        let r = fitted(s, this.geom.box);
+        for (let i = 0; i < FIT_ROUNDS && this.atScale(r.scale); i++) r = fitted(r, this.geom.box);
+        return this.scaled(r);
+    }
 
     // Drawing mm of a poster point (the sheets are drawn in drawing space).
     toDrawing(p: Pt): Pt {
@@ -56,14 +82,14 @@ export class PrintPreview {
     set(patch: Partial<PrintSetup>): void {
         const s = { ...this.setup, ...patch };
         const moves = ['page', 'landscape', 'scale', 'margin', 'overlap'].some((k) => k in patch);
-        this.setup = moves ? centered(s, this.geom.box) : s;
+        this.setup = moves ? this.scaled(s) : s;
         last = this.setup;
         if (moves) this.show();
         this.ed.changed();
     }
 
     fit(): void {
-        this.setup = fitted(this.setup, this.geom.box);
+        this.setup = this.fittedNow(this.setup);
         last = this.setup;
         this.show();
         this.ed.changed();
@@ -110,6 +136,10 @@ export class PrintPreview {
 
     async print(printer: Printer | null): Promise<void> {
         if (!printer) throw new Error('Printing is not available here');
+        // Date and time of the printing
+        if (this.ed.refreshTexts() && drawingHasSmart(this.ed.drawing)) {
+            this.geom = this.ed.atTextScale(this.setup.scale, () => exportGeometry(this.ed.drawing));
+        }
         const p = this.pages();
         await printer(p.pages, p.css);
         const n = p.layout.sheets.length;

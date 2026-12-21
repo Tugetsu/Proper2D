@@ -104,11 +104,11 @@ describe('entity info tools', () => {
         cmd('re', '200,0', '240,30');
         cmd('ii');
         click(220, 0);
-        expect(last()).toBe('Polyline area: area 1200, perimeter 140');
+        expect(last()).toBe('Line area: area 1200, perimeter 140');
         cmd('py', '300,0', '340,0', '340,30', '');
         cmd('ii');
         click(320, 0);
-        expect(last()).toBe('Polyline area: area 600, length 70 (open: closed by a straight line for the area)');
+        expect(last()).toBe('Line area: area 600, length 70 (open: closed by a straight line for the area)');
     });
 
     it('IS sums the lengths of the selection; texts are skipped', () => {
@@ -121,7 +121,7 @@ describe('entity info tools', () => {
         expect(last()).toBe('Total length: ' + ed.formatLength(50 + 20 * Math.PI + 140) + ' (3 objects, 1 without a length skipped)');
         ed.setSelection([]);
         cmd('is');
-        expect(last()).toBe('Select lines, arcs, circles, ellipses, splines or polylines first');
+        expect(last()).toBe('Select lines, arcs, circles, ellipses or splines first');
     });
 });
 

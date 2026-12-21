@@ -10,9 +10,11 @@ import { dimText } from './annot';
 import { drawAnnots, drawGhost, drawTag } from './annotDraw';
 import { effectiveColor, effectiveLinetype, effectiveLineweight, entityBox, entityShape, isConstruction, P } from '../core/entities';
 import { constructionColor } from '../core/colors';
+import { shownText } from '../core/smartText';
 import { textLayout } from '../core/text';
 import { curveAt, curveDeriv, curveStart, type Cubic } from '../core/curve';
 import { partStart, type PathPart, type Shape } from '../core/geom';
+import type { ArcGuide } from '../tools/tool';
 import { linetypeDef } from '../core/linetypes';
 import { shapeSamples } from '../core/measure';
 import { AXIS_X, AXIS_Y, entityPointIds, segView, type Id, type Pt } from '../core/types';
@@ -357,6 +359,13 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
             ctx.moveTo(p.x - r - 3, p.y - r);
             ctx.lineTo(p.x + r + 3, p.y - r);
             break;
+        case 'bisector':
+            ctx.moveTo(p.x + r, p.y + r);
+            ctx.lineTo(p.x - r, p.y + r);
+            ctx.lineTo(p.x - r, p.y - r);
+            ctx.moveTo(p.x - r, p.y + r);
+            ctx.lineTo(p.x + r, p.y - r);
+            break;
         case 'on':
             ctx.moveTo(p.x - r, p.y + r);
             ctx.lineTo(p.x + r, p.y - r);
@@ -380,7 +389,7 @@ function drawSnapMarker(ctx: CanvasRenderingContext2D, p: Pt, type: SnapType): v
 // them on screen), cached per evaluated part drawing: every instance of the same part
 // and values reuses them.
 const LOCAL_VIEW = { toScreen: (p: Pt): Pt => ({ x: p.x, y: -p.y }), scale: 1 } as unknown as View;
-const pathCache = new WeakMap<Drawing, Map<number, { path: Path2D; fill: boolean; none: boolean }>>();
+const pathCache = new WeakMap<Drawing, Map<number, { path: Path2D; fill: boolean; none: boolean; text: string }>>();
 
 function localPath(src: Drawing, e: Readonly<Entity>): { path: Path2D; fill: boolean; none: boolean } {
     let m = pathCache.get(src);
@@ -388,8 +397,9 @@ function localPath(src: Drawing, e: Readonly<Entity>): { path: Path2D; fill: boo
         m = new Map();
         pathCache.set(src, m);
     }
+    const text = e.type === 'text' ? shownText(src, e.text) : ''; // Smart texts change without the drawing
     const hit = m.get(e.id);
-    if (hit) return hit;
+    if (hit && hit.text === text) return hit;
     const path = new Path2D();
     let fill = false, none = false;
     const ctx = path as unknown as CanvasRenderingContext2D; // Path2D has the same path methods
@@ -404,7 +414,7 @@ function localPath(src: Drawing, e: Readonly<Entity>): { path: Path2D; fill: boo
     } else {
         tracePath(ctx, LOCAL_VIEW, entityShape(src, e));
     }
-    const out = { path, fill, none };
+    const out = { path, fill, none, text };
     m.set(e.id, out);
     return out;
 }
@@ -901,6 +911,7 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, dpr: number, n
         ctx.stroke();
         ctx.lineWidth = 1;
         ctx.strokeStyle = COLORS.preview;
+        drawCornerRays(ctx, ed);
         drawSegmentGuide(ctx, ed);
         const z = v.toScreen(ed.relZero);
         ctx.strokeStyle = COLORS.relZero;
@@ -990,7 +1001,8 @@ export const guideNormal = (u: Pt, sweep: number): Pt => (sweep >= 0 ? { x: u.y,
 // from the X axis (or from the previous segment going on) to it.
 function drawSegmentGuide(ctx: CanvasRenderingContext2D, ed: Editor): void {
     const g = ed.drawGuide();
-    if (!g) return;
+    if (g?.k === 'arc') drawArcGuide(ctx, ed, g);
+    if (g?.k !== 'line') return;
     const v = ed.view, a = v.toScreen(g.a), b = v.toScreen(g.b);
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 8) return;
@@ -1016,6 +1028,60 @@ function drawSegmentGuide(ctx: CanvasRenderingContext2D, ed: Editor): void {
     ctx.lineTo(b.x + nx * o, b.y + ny * o);
     ctx.stroke();
     ctx.strokeStyle = COLORS.preview;
+}
+
+// An arc being drawn: its radius to the middle of the arc, lines from the center to both ends
+// and the angle between them.
+function drawArcGuide(ctx: CanvasRenderingContext2D, ed: Editor, g: ArcGuide): void {
+    const v = ed.view, r = v.scale * g.r;
+    if (r < 8 || r > GUIDE_R_MAX_PX) return; // Nearly straight: the center is far away
+    const c = v.toScreen(g.c), to = (dir: number, d: number): [number, number] => [c.x + d * Math.cos(dir), c.y - d * Math.sin(dir)];
+    const mid = g.from + g.sweep / 2;
+    ctx.strokeStyle = COLORS.overlay;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    for (const dir of [g.from, g.from + g.sweep]) {
+        ctx.moveTo(c.x, c.y);
+        ctx.lineTo(...to(dir, r));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.min(guideRadius(r), r * 0.6), -g.from, -(g.from + g.sweep), g.sweep > 0);
+    ctx.stroke();
+    ctx.beginPath(); // Radius, with an arrow at the arc
+    ctx.moveTo(c.x, c.y);
+    const [tx, ty] = to(mid, r);
+    ctx.lineTo(tx, ty);
+    for (const s of [-1, 1]) {
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - 9 * Math.cos(mid + s * 0.35), ty + 9 * Math.sin(mid + s * 0.35));
+    }
+    ctx.moveTo(c.x - 4, c.y);
+    ctx.lineTo(c.x + 4, c.y);
+    ctx.moveTo(c.x, c.y - 4);
+    ctx.lineTo(c.x, c.y + 4);
+    ctx.stroke();
+}
+const GUIDE_R_MAX_PX = 20000;
+
+// Bisectors where the line starts: a short dashed line each; the one snapped to goes on past
+// the cursor.
+function drawCornerRays(ctx: CanvasRenderingContext2D, ed: Editor): void {
+    const c = ed.corner(), on = ed.onBisector();
+    if (!c) return;
+    const v = ed.view, a = v.toScreen(c.p), s = ed.snapped ? v.toScreen(ed.snapped.p) : a;
+    ctx.strokeStyle = COLORS.snap;
+    ctx.setLineDash([2, 5]);
+    ctx.beginPath();
+    for (const r of c.rays) {
+        const len = 60 + (on && on.l1 === r.l1 && on.l2 === r.l2 ? Math.hypot(s.x - a.x, s.y - a.y) : 0);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(a.x + len * Math.cos(r.dir), a.y - len * Math.sin(r.dir));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
 }
 
 // Auto-constrain preview (Phase 12): a ring for merged points, a letter for the others.

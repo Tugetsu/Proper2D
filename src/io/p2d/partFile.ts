@@ -26,6 +26,9 @@ export function textHash(text: string): string {
     return h.toString(16).padStart(16, '0');
 }
 
+// Identifies a library file's version: its text without the time of the last save.
+export const fileHash = (text: string): string => textHash(text.replace(/^"saved": "[^"]*",\n/m, ''));
+
 // The part as a stand-alone drawing (its content plus the parts it uses).
 export function partDrawing(root: Drawing, id: Id): Drawing {
     const p = root.part(id);

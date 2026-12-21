@@ -165,7 +165,7 @@ function ToolCard({ ed }: { ed: Editor }) {
                             <span class="key">{n?.key ?? ''}</span>
                             <span class="tc-label">{o.label}</span>
                             {o.choices?.map((c, i) => (
-                                <button key={c.id} type="button" data-opt={o.key} data-choice={c.id} class={c.id === o.value ? 'on' : ''}
+                                <button key={c.id} type="button" data-opt={o.key} data-choice={c.id} title={c.hint} class={c.id === o.value ? 'on' : ''}
                                     aria-pressed={c.id === o.value} onClick={() => { set(o, c.id); }}>
                                     {sub[i] ? <span class="key">{sub[i].key}</span> : null}{c.label}</button>
                             ))}

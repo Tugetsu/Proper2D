@@ -37,6 +37,7 @@ export class Actions {
         private readonly store: RecoveryStore,
     ) {
         this.tabs = new Tabs(ed);
+        ed.filePath = () => this.tabs.path;
         this.library = new LibraryCommands(ed, platform);
         this.images = new ImageCommands(ed, platform);
         this.io = new IoCommands(ed, platform, { newDrawing: () => this.newDrawing(), leavePart: () => { this.leavePart(); } });
@@ -345,10 +346,19 @@ export class Actions {
         this.leavePart();
         const d = this.ed.drawing;
         const name = this.ed.fileName.endsWith('.p2d') ? this.ed.fileName : this.ed.fileName + '.p2d';
-        const ref = await this.platform.save(P2D_KIND, name, writeP2d(d), this.fileRef, saveAs || !this.fileRef);
+        // The time of the save goes into the file; one that was not saved keeps the time before.
+        const before = d.savedAt;
+        d.savedAt = Math.floor(this.ed.clock() / 1000) * 1000;
+        let ref: FileRef | null = null;
+        try {
+            ref = await this.platform.save(P2D_KIND, name, writeP2d(d), this.fileRef, saveAs || !this.fileRef);
+        } finally {
+            if (!ref) d.savedAt = before;
+        }
         if (!ref) return false;
         this.fileRef = ref;
         this.ed.fileName = ref.name;
+        this.ed.refreshTexts();
         d.markSaved();
         await this.autosave.sync();
         await this.addRecent(ref);

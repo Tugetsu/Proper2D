@@ -457,8 +457,14 @@ function readImage(o: Obj, where: string): ImageRec {
         w, h, data, path };
 }
 
+function readSaved(s: string): number {
+    const ms = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(s) ? Date.parse(s) : NaN;
+    if (!Number.isFinite(ms)) fail('file', '"saved" must be a time as 2026-12-21T08:30:00Z');
+    return ms;
+}
+
 export function validate(f: RawFile): DrawingData {
-    onlyKeys(f, ['format', 'version', 'units', 'part', 'settings', 'nextId', ...BODY_KEYS, 'parts', 'images'], 'file');
+    onlyKeys(f, ['format', 'version', 'units', 'part', 'saved', 'settings', 'nextId', ...BODY_KEYS, 'parts', 'images'], 'file');
     if (f['units'] !== 'mm') fail('file', '"units" must be "mm"');
     const so = f['settings'];
     if (!isObj(so)) fail('file', '"settings" must be an object');
@@ -487,7 +493,9 @@ export function validate(f: RawFile): DrawingData {
         if (seen.has(p.id)) fail('file', `duplicate id ${p.id}`);
         seen.add(p.id);
     }
-    const data = { settings, ...body, parts, images, ...('nextId' in f ? { nextId: id(f, 'nextId', 'file') } : {}) };
+    const savedAt = 'saved' in f ? readSaved(str(f, 'saved', 'file')) : null;
+    const data = { settings, ...body, parts, images, ...('nextId' in f ? { nextId: id(f, 'nextId', 'file') } : {}),
+        ...(savedAt !== null ? { savedAt } : {}) };
     let d: Drawing;
     try {
         d = new Drawing(data); // Integrity check (references, layer 0, names, part cycles)

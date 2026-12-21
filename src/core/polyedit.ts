@@ -20,7 +20,7 @@ import { segEnds, type Entity, type Id, type PolylineEnt, type PolySeg, type Pt 
 export function polyOf(tx: Tx, id: Id): Readonly<PolylineEnt> {
     const e = tx.drawing.entity(id);
     if (e?.type !== 'polyline') throw new Error('Entity ' + id + ' is not a polyline');
-    if (e.locked) throw new Error('Polyline ' + id + ' is locked');
+    if (e.locked) throw new Error('Line ' + id + ' is locked');
     return e;
 }
 
@@ -28,9 +28,9 @@ const keepSeg = (g: PolySeg): NewSeg => ({ ...g });
 const flipSeg = (g: PolySeg): NewSeg => (g.k === 'arc' ? { ...g, ccw: !g.ccw } : g.k === 'cubic' ? { ...g, h1: g.h2, h2: g.h1 } : { ...g });
 
 function rebuild(tx: Tx, e: Readonly<PolylineEnt>, v: Id[], segs: NewSeg[], closed: boolean): void {
-    if (v.length < 2) throw new Error('A polyline needs at least 2 vertices');
+    if (v.length < 2) throw new Error('A line needs at least 2 vertices');
     if (closed && v.length === 2 && segs.every((g) => g.k === 'line')) {
-        throw new Error('A closed polyline needs at least 3 vertices');
+        throw new Error('A closed line needs at least 3 vertices');
     }
     tx.updateEntity(e.id, { v, segs, closed });
 }
@@ -101,9 +101,9 @@ export function reversePoly(tx: Tx, id: Id): void {
 // Relocate start point (OR) of a closed polyline to one of its vertices.
 export function setStart(tx: Tx, id: Id, vertex: Id): void {
     const e = polyOf(tx, id);
-    if (!e.closed) throw new Error('The start point can only be moved on a closed polyline');
+    if (!e.closed) throw new Error('The start point can only be moved on a closed line');
     const k = e.v.indexOf(vertex);
-    if (k < 0) throw new Error('Point ' + vertex + ' is not a vertex of polyline ' + id);
+    if (k < 0) throw new Error('Point ' + vertex + ' is not a vertex of line ' + id);
     if (k === 0) return;
     rebuild(tx, e, [...e.v.slice(k), ...e.v.slice(0, k)], [...e.segs.slice(k), ...e.segs.slice(0, k)].map(keepSeg),
         true);
@@ -298,7 +298,7 @@ export function insertNode(tx: Tx, id: Id, i: number, p: Pt): Id {
     const e = polyOf(tx, id);
     const d = tx.drawing;
     const g = e.segs[i];
-    if (!g) throw new Error('Polyline ' + id + ' has no segment ' + (i + 1));
+    if (!g) throw new Error('Line ' + id + ' has no segment ' + (i + 1));
     const part = segPart(d, e, i);
     let q: Pt;
     let halves: [Cubic, Cubic] | null = null;
@@ -337,10 +337,10 @@ export function insertNode(tx: Tx, id: Id, i: number, p: Pt): Id {
     return nv;
 }
 
-// Append node (OP) to the start or the end of an open polyline (line segment).
+// Append node (OP) to the start or the end of an open line (line segment).
 export function appendNode(tx: Tx, id: Id, p: Pt, atStart: boolean): Id {
     const e = polyOf(tx, id);
-    if (e.closed) throw new Error('Nodes can only be appended to an open polyline');
+    if (e.closed) throw new Error('Nodes can only be appended to an open line');
     const d = tx.drawing;
     const endPt = P(d, (atStart ? e.v[0] : e.v[e.v.length - 1]) ?? 0);
     if (dist(endPt, p) <= MIN_LENGTH) throw new Error('The new node is on the end vertex');
@@ -350,13 +350,13 @@ export function appendNode(tx: Tx, id: Id, p: Pt, atStart: boolean): Id {
     return nv;
 }
 
-// Continue an open polyline with a drawn path (Phase 16): pts[0] is its end (or its start:
+// Continue an open line with a drawn path (Phase 16): pts[0] is its end (or its start:
 // then it is turned around first), bulges[i] the segment from pts[i] to the next point. A
 // path that comes back to the other end closes it, as `close` does with a line. Returns the
 // new vertices and segments in drawn order, and the segment before them.
 export function appendPath(tx: Tx, id: Id, pts: readonly Pt[], bulges: readonly number[], atStart: boolean, close: boolean):
     { points: Id[]; segs: Id[]; before: Id } {
-    if (polyOf(tx, id).closed) throw new Error('A closed polyline has no ends');
+    if (polyOf(tx, id).closed) throw new Error('A closed line has no ends');
     if (atStart) reversePoly(tx, id);
     const e = polyOf(tx, id), d = tx.drawing, first = P(d, e.v[0] ?? 0);
     const points: Id[] = [], segs: NewSeg[] = [];
@@ -381,7 +381,7 @@ export function appendPath(tx: Tx, id: Id, pts: readonly Pt[], bulges: readonly 
         seg(first, 0);
         closed = true;
     }
-    if (segs.length === 0) throw new Error('The polyline gets no new segment');
+    if (segs.length === 0) throw new Error('The line gets no new segment');
     const n = e.segs.length;
     rebuild(tx, e, [...e.v, ...points], [...e.segs.map(keepSeg), ...segs], closed);
     const now = polyOf(tx, id);
@@ -392,15 +392,15 @@ export function appendPath(tx: Tx, id: Id, pts: readonly Pt[], bulges: readonly 
 export function deleteNode(tx: Tx, id: Id, vertex: Id): void {
     const e = polyOf(tx, id);
     const k = e.v.indexOf(vertex);
-    if (k < 0) throw new Error('Point ' + vertex + ' is not a vertex of polyline ' + id);
+    if (k < 0) throw new Error('Point ' + vertex + ' is not a vertex of line ' + id);
     const n = e.v.length;
     if (!e.closed && (k === 0 || k === n - 1)) {
-        if (n <= 2) throw new Error('A polyline needs at least 2 vertices');
+        if (n <= 2) throw new Error('A line needs at least 2 vertices');
         if (k === 0) rebuild(tx, e, e.v.slice(1), e.segs.slice(1).map(keepSeg), false);
         else rebuild(tx, e, e.v.slice(0, -1), e.segs.slice(0, -1).map(keepSeg), false);
         return;
     }
-    if (e.closed && n <= 3) throw new Error('A closed polyline needs at least 3 vertices');
+    if (e.closed && n <= 3) throw new Error('A closed line needs at least 3 vertices');
     if (!e.closed) {
         const v = [...e.v.slice(0, k), ...e.v.slice(k + 1)];
         const segs = [...e.segs.slice(0, k - 1).map(keepSeg), { k: 'line' } as NewSeg,
@@ -423,7 +423,7 @@ export function deleteNode(tx: Tx, id: Id, vertex: Id): void {
 export function deleteBetween(tx: Tx, id: Id, from: Id, to: Id): number {
     const e = polyOf(tx, id);
     let a = e.v.indexOf(from), b = e.v.indexOf(to);
-    if (a < 0 || b < 0) throw new Error('Both points must be vertices of polyline ' + id);
+    if (a < 0 || b < 0) throw new Error('Both points must be vertices of line ' + id);
     if (a === b) throw new Error('Pick two different vertices');
     const n = e.v.length;
     if (!e.closed && a > b) [a, b] = [b, a];
@@ -485,7 +485,7 @@ export function toggleSegType(tx: Tx, id: Id, i: number, sweep: number): void {
     const e = polyOf(tx, id);
     const d = tx.drawing;
     const g = e.segs[i];
-    if (!g) throw new Error('Polyline ' + id + ' has no segment ' + (i + 1));
+    if (!g) throw new Error('Line ' + id + ' has no segment ' + (i + 1));
     let seg: NewSeg;
     if (g.k === 'arc') {
         seg = { k: 'line' };
@@ -599,7 +599,7 @@ export function polylineConstraints(d: Tx['drawing'], e: Readonly<PolylineEnt>):
 export function applyFit(tx: Tx, id: Id, f: Readonly<FitPath>, keep: boolean): Id {
     const e = keep ? tx.drawing.entity(id) : polyOf(tx, id);
     if (e?.type !== 'polyline') throw new Error('Entity ' + id + ' is not a polyline');
-    if (f.pieces.length === 0) throw new Error('Polyline ' + id + ': nothing to fit');
+    if (f.pieces.length === 0) throw new Error('Line ' + id + ': nothing to fit');
     const v: Id[] = [tx.addPoint(f.start.x, f.start.y)], segs: NewSeg[] = [];
     f.pieces.forEach((q, i) => {
         if (!(f.closed && i === f.pieces.length - 1)) v.push(tx.addPoint(q.b.x, q.b.y)); // Closed: the last ends at the start
@@ -607,7 +607,7 @@ export function applyFit(tx: Tx, id: Id, f: Readonly<FitPath>, keep: boolean): I
         else if (q.k === 'arc') segs.push({ k: 'arc', c: tx.addPoint(q.c.x, q.c.y), ccw: q.ccw });
         else segs.push({ k: 'cubic', h1: tx.addPoint(q.h1.x, q.h1.y), h2: tx.addPoint(q.h2.x, q.h2.y) });
     });
-    if (f.closed && v.length < 3 && segs.every((g) => g.k === 'line')) throw new Error('Polyline ' + id + ': too few segments left');
+    if (f.closed && v.length < 3 && segs.every((g) => g.k === 'line')) throw new Error('Line ' + id + ': too few segments left');
     if (!keep) {
         rebuild(tx, e, v, segs, f.closed);
         return id;
@@ -621,4 +621,4 @@ export function tooClose(a: Pt, b: Pt): boolean {
     return dist(a, b) <= POINT_EQ;
 }
 
-function never(): never { throw new Error('Polyline data missing'); }
+function never(): never { throw new Error('Line data missing'); }

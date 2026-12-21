@@ -326,7 +326,10 @@ describe('on-canvas value boxes', () => {
         expect(ed.inputTexts.get('length')).toBe('c');
         expect(ed.messages.at(-1)).toMatchObject({ level: 'error' });
         ed.escape();
-        for (const k of 'tc') ed.typeOnCanvas(k); // T C: close
+        const s = ed.view.toScreen({ x: 0, y: 0 }); // Closed at its first point
+        ed.pointerMove(s.x, s.y, NO);
+        ed.pointerDown(s.x, s.y, 0, NO);
+        ed.pointerUp(s.x, s.y, 0, NO);
         const e = [...ed.drawing.entities()][0];
         expect(e?.type === 'polyline' && e.closed).toBe(true);
         expect(e?.type === 'polyline' ? e.v.map((v) => xy(P(ed.drawing, v))) : []).toEqual([

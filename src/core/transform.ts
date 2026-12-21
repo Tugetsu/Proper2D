@@ -201,7 +201,7 @@ export function planTransform(d: Drawing, entityIds: Iterable<Id>, m: Readonly<A
         for (const id of ents) {
             const e = d.entity(id);
             if (e?.type === 'polyline' && e.segs.some((g) => g.k === 'arc')) {
-                plan.refused = 'Polylines with arc segments can only be scaled uniformly (no stretch or skew)';
+                plan.refused = 'Lines with arc segments can only be scaled uniformly (no stretch or skew)';
                 return plan;
             }
             if (e?.type === 'circle' || e?.type === 'arc') (opts.keepCircles ? plan.round : plan.toEll).push(id);

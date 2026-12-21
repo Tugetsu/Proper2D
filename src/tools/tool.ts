@@ -2,6 +2,7 @@
 // values and option changes from the editor, show a preview and change the drawing only
 // through transactions. No DOM.
 
+import type { CornerRay } from '../snap/corner';
 import type { Typed } from './typed';
 import type { Drawing } from '../core/drawing';
 import { angleTo, dist, polar, type Shape } from '../core/geom';
@@ -19,6 +20,8 @@ export interface ToolHost {
     // Distance of a dimension label from what it measures at this zoom, mm.
     labelOff?(): number;
     isSelectable?(id: Id): boolean;
+    // The cursor is on the bisector of a corner: its direction and lines (null: the last segment).
+    onBisector?(): CornerRay | null;
     readonly selection: ReadonlySet<Id>;
     setSelection(ids: Iterable<Id>): void;
     evalExpr(src: string): number;
@@ -34,7 +37,7 @@ export interface ToolOption {
     label: string;
     kind: 'number' | 'choice' | 'button' | 'text'; // button: setOption(key, '') runs an action; text: free text
     value: string; // Expression text (number) or choice id; unused for buttons
-    choices?: readonly { id: string; label: string }[];
+    choices?: readonly { id: string; label: string; hint?: string }[]; // hint: tooltip on the card
     font?: boolean; // The choices are fonts: each name is written in its own
 }
 
@@ -60,6 +63,12 @@ export interface InputField {
 }
 
 export type Locked = ReadonlyMap<string, number>;
+
+// What the value boxes measure, drawn while the segment is drawn (owner 2026-12-15, arcs
+// 2026-12-21). A line: from the X axis or the segment before. An arc: around its center, from
+// its start a to its end b. The sweep is signed (counterclockwise positive).
+export interface LineGuide { k: 'line'; a: Pt; b: Pt; from: number; sweep: number }
+export interface ArcGuide { k: 'arc'; a: Pt; b: Pt; from: number; sweep: number; c: Pt; r: number }
 
 // Length and angle boxes of a line from a towards the cursor.
 export function lineInputs(a: Pt, cursor: Pt, prevDir: number | null, rel: boolean): InputField[] {
@@ -160,6 +169,16 @@ export abstract class Tool {
     inputPoint(_locked: Locked, cursor: Pt, _rel: boolean): Pt { return cursor; }
     // True when the angle box can be relative to a previous segment at this step.
     hasPrevDir(): boolean { return false; }
+
+    // The arc being drawn, when the boxes are those of an arc.
+    arcGuide(_cursor: Pt): ArcGuide | null { return null; }
+
+    // Backspace: take back the last point or segment. False when there is nothing to take back.
+    takeBack(): boolean { return false; }
+
+    // A line starts at base(): the cursor also snaps to the middle of the angle there. `own`:
+    // where the last segment of what is being drawn comes from (direction from base()).
+    bisects(): { own: number | null } | null { return null; }
 
     options(): ToolOption[] { return []; }
 

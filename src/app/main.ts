@@ -63,7 +63,7 @@ async function start(): Promise<void> {
     }
     const root = document.getElementById('app');
     if (root) render(h(App, { ed, actions, solver: () => state.solverText }), root);
-    ed.message('Ready. Type letters on the canvas (e.g. D L L for a line; Help > Key tree) or pick a tool.');
+    ed.message('Ready. Type letters on the canvas (e.g. D L for a line; Help > Key tree) or pick a tool.');
     ed.changed();
     loadChosenFonts(() => { ed.changed(); }, (text) => {
         ed.message(text, 'error');

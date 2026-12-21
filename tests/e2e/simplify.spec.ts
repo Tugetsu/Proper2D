@@ -41,7 +41,7 @@ test('M P M: dialog, preview, note, apply and undo', async ({ page }) => {
     if (!box || !on) throw new Error('no canvas');
     await page.mouse.click(box.x + on.x, box.y + on.y);
     const note = page.locator('[data-dlg-note]');
-    await expect(note).toHaveText(/^1 polyline, 600 segments \u2192 \d+ \(.*\)\. Largest difference 0\.0[0-4]\d* mm\.$/);
+    await expect(note).toHaveText(/^1 line, 600 segments \u2192 \d+ \(.*\)\. Largest difference 0\.0[0-4]\d* mm\.$/);
     expect(await page.evaluate(() => window.__proper2d?.editor.fitPreview?.length)).toBe(1);
     await page.screenshot({ path: 'tests/e2e/screenshots/simplify-dialog.png' });
     // Lines only shows more pieces; a bad allowance says why

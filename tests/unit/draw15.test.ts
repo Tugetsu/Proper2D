@@ -175,7 +175,7 @@ describe('angle from the X axis (angx)', () => {
     it('is saved and opened again; the file fits the schema', () => {
         const { c } = build();
         const text = writeP2d(ed.drawing);
-        const validate = new Ajv2020({ allErrors: true }).compile(JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object);
+        const validate = new Ajv2020({ allErrors: true }).compile(JSON.parse(readFileSync('src/io/p2d/p2d-v9.schema.json', 'utf8')) as object);
         expect(validate(JSON.parse(text)), JSON.stringify(validate.errors)).toBe(true);
         expect(parseP2d(text).constraint(c)).toEqual(ed.drawing.constraint(c));
     });

@@ -106,7 +106,7 @@ test('Line button starts the polyline; numbers typed on the canvas go to the len
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     // The Line button always starts the same tool (Phase 16).
-    await page.locator('[data-tool=lb]').click();
+    await page.locator('[data-tool=py]').click();
     await page.keyboard.press('Escape');
     await page.locator('[data-cat=line]').click();
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('py');

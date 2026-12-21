@@ -21,7 +21,7 @@ import { Solver } from '../../src/solver/system';
 let solver: Solver;
 beforeAll(async () => { solver = new Solver(await loadPlaneGcs()); });
 const validate = new Ajv2020({ allErrors: true })
-    .compile(JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object);
+    .compile(JSON.parse(readFileSync('src/io/p2d/p2d-v9.schema.json', 'utf8')) as object);
 
 function fresh(): Drawing {
     const d = new Drawing(), st = new SolveState();
@@ -179,6 +179,6 @@ describe('numbers, layers and settings in the file', () => {
 
     it('opens a version 6 file', () => {
         const d = parseP2d(readFileSync('tests/fixtures/phase16/move-line.p2d', 'utf8'));
-        expect(writeP2d(d)).toContain('"version": 8,');
+        expect(writeP2d(d)).toContain('"version": 9,');
     });
 });

@@ -54,6 +54,7 @@ export class Tabs {
 
     get current(): DocTab { return this.sync(); }
     get index(): number { return this.at; }
+    get path(): string | null { return this.list[this.at]?.fileRef?.path ?? null; } // Of the shown file
     get count(): number { return this.list.length; }
 
     // Unsaved changes of a tab (the shown one also while a part is edited in it).

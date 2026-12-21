@@ -15,7 +15,8 @@ export const P2D_FORMAT = 'proper2d';
 // equal ellipses, nextId, layer "snap" and settings "axes" (all optional).
 // Version 8 (Phase 19): dimensions to circle edges (pcdist, lcdist, ccdist), minor radius
 // (minr), layer "dims" and "cons" (optional).
-export const P2D_VERSION = 8;
+// Version 9 (2026-12-21): smart texts (=.date ...) and "saved" (optional).
+export const P2D_VERSION = 9;
 
 type Val = string | number | boolean | null | readonly Val[] | { readonly [k: string]: Val };
 
@@ -173,6 +174,9 @@ function imageRec(m: Readonly<ImageRec>): Val {
     return { id: m.id, name: m.name, mime: m.mime, w: m.w, h: m.h, data: m.data, path: m.path };
 }
 
+// Time of a save in the file: UTC, whole seconds.
+const savedText = (ms: number): string => new Date(ms).toISOString().slice(0, 19) + 'Z';
+
 export function writeP2d(d: Drawing, meta?: PartMeta): string {
     const s = d.settings;
     const parts = d.parts();
@@ -182,6 +186,7 @@ export function writeP2d(d: Drawing, meta?: PartMeta): string {
         fmtString('units') + ': ' + fmtString('mm'),
         ...(meta ? [fmtString('part') + ': ' + fmtInline({ name: meta.name, description: meta.description,
             category: meta.category, tags: [...meta.tags], exposed: [...meta.exposed] })] : []),
+        ...(d.savedAt !== null ? [fmtString('saved') + ': ' + fmtString(savedText(d.savedAt))] : []),
         fmtString('settings') + ': ' + fmtInline({ precision: s.precision, anglePrecision: s.anglePrecision, unit: s.unit, grid: s.grid, currentLayer: s.currentLayer,
             ltscale: s.ltscale, ...(s.axes === false ? { axes: false } : {}), ...(s.fonts.length ? { fonts: s.fonts.map((f) => ({ ...f })) } : {}),
             ...(s.layerStates.length ? { layerStates: s.layerStates.map((x) => ({ name: x.name, layers: x.layers.map((l) => ({

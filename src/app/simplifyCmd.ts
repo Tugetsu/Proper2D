@@ -50,7 +50,7 @@ export function simplifyPlan(ed: Editor, ids: readonly Id[], v: Readonly<Simplif
     const d = ed.drawing;
     const polys = ids.map((id) => d.entity(id)).filter((e): e is Readonly<PolylineEnt> => e?.type === 'polyline');
     const before = polys.reduce((n, e) => n + e.segs.length, 0);
-    const what = polys.length + ' polyline' + (polys.length > 1 ? 's' : '') + ', ' + before + ' segments';
+    const what = polys.length + ' line' + (polys.length > 1 ? 's' : '') + ', ' + before + ' segments';
     const cons = polys.reduce((n, e) => n + polylineConstraints(d, e).length, 0);
     const lost = cons && !v.keep ? ' Their ' + cons + ' constraint' + (cons > 1 ? 's go' : ' goes') + '.' : '';
     if (tol === 0) return { o: null, paths: new Map(), note: what + '. Allowance 0: only segments on one line or circle are merged.' };
@@ -74,7 +74,7 @@ export function simplifyPlan(ed: Editor, ids: readonly Id[], v: Readonly<Simplif
 // Apply in one undo step; the new polylines are selected.
 export function simplifyApply(ed: Editor, ids: readonly Id[], plan: Readonly<Plan>, keep: boolean): boolean {
     const made: Id[] = [];
-    const ok = ed.runChange('Simplify polyline', (tx) => {
+    const ok = ed.runChange('Simplify line', (tx) => {
         for (const id of ids) {
             if (!plan.o) {
                 simplifyPoly(tx, id, SIMPLIFY_EQ);

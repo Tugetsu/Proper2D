@@ -9,7 +9,7 @@ import { Icon } from './icons';
 const SNAP_ICON: Record<SnapMode, string> = {
     auto: 'snap-auto', free: 'snap-free', grid: 'snap-grid', end: 'snap-end', middle: 'snap-middle',
     center: 'snap-center', on: 'snap-on', intersection: 'snap-intersection', perpendicular: 'snap-perpendicular',
-    tangential: 'snap-tangential', reference: 'snap-reference', refpoints: 'snap-refpoints', distance: 'snap-distance',
+    tangential: 'snap-tangential', bisector: 'snap-bisector', reference: 'snap-reference', refpoints: 'snap-refpoints', distance: 'snap-distance',
 };
 const RESTRICT_ICON: Record<Restriction, string> = {
     none: 'restrict-off', orthogonal: 'restrict-ortho', horizontal: 'restrict-h', vertical: 'restrict-v',

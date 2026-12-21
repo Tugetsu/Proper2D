@@ -81,6 +81,10 @@ function AppTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => void
                 {' X and Y axes and origin'}
             </label>
             <div class="pref-head">Files</div>
+            <label class="dlg-field pref-row">Author (smart text =.author)
+                <input type="text" data-pref="author" maxLength={100} value={p.author}
+                    onInput={(e) => { setP({ author: (e.target as HTMLInputElement).value }); }} />
+            </label>
             <Choice label="Autosave" testid="autosaveMin" value={p.autosaveMin}
                 options={opts(AUTOSAVE_CHOICES, (v) => (v === 0 ? 'Off' : 'Every ' + v + ' min'))} onSet={(v) => { setP({ autosaveMin: v }); }} />
             <Choice label="Inserted images go to" testid="imageLayer" value={p.imageLayer}
@@ -103,8 +107,8 @@ function AppTab({ f, set }: { f: PrefsForm; set: (p: Partial<PrefsForm>) => void
             <Choice label="DXF version" testid="dxfVersion" value={p.exports.dxfVersion}
                 options={[{ id: 'R2000', label: 'R2000' }, { id: 'R12', label: 'R12' }]} onSet={(v) => { setX({ dxfVersion: v }); }} />
             <Choice label="DXF splines and ellipses" testid="dxfCurves" value={p.exports.dxfCurves}
-                options={[{ id: 'exact', label: 'As they are' }, { id: '0.01', label: 'Polylines 0.01 mm' },
-                    { id: '0.05', label: 'Polylines 0.05 mm' }, { id: '0.1', label: 'Polylines 0.1 mm' }]}
+                options={[{ id: 'exact', label: 'As they are' }, { id: '0.01', label: 'Short lines 0.01 mm' },
+                    { id: '0.05', label: 'Short lines 0.05 mm' }, { id: '0.1', label: 'Short lines 0.1 mm' }]}
                 onSet={(v) => { setX({ dxfCurves: v }); }} />
             <Choice label="PDF page" testid="pdfPage" value={p.exports.pdfPage} options={opts(Object.keys(PAGE_SIZES))}
                 onSet={(v) => { setX({ pdfPage: v }); }} />

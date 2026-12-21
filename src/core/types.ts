@@ -376,7 +376,7 @@ export function segEnds(e: Readonly<PolylineEnt>, i: number): [Id, Id] {
 // cubic segment is seen as a degree 3 spline (Bezier knots).
 export function segView(e: Readonly<PolylineEnt>, i: number): LineEnt | ArcEnt | SplineEnt {
     const g = e.segs[i];
-    if (!g) throw new Error('Polyline ' + e.id + ' has no segment ' + i);
+    if (!g) throw new Error('Line ' + e.id + ' has no segment ' + i);
     const [a, b] = segEnds(e, i);
     const attrs: Attrs = {
         layer: e.layer, color: e.color, linetype: e.linetype, lineweight: e.lineweight, ltscale: e.ltscale,

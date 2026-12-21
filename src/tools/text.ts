@@ -5,6 +5,7 @@
 import type { Tx } from '../core/drawing';
 import { chooseFont, FALLBACK_FONT, fontList, getFont, knownFont, withFontRef, type FontKind } from '../core/fonts';
 import type { Shape } from '../core/geom';
+import { shownText } from '../core/smartText';
 import { layoutText } from '../core/text';
 import type { Id, Pt, TextEnt, TextHAlign, TextVAlign } from '../core/types';
 import { commit } from './draw';
@@ -121,7 +122,7 @@ export function textWithValues(e: Readonly<TextEnt>, values: Readonly<Record<str
 function textPreview(text: string, s: TextStyle, at: Pt): Shape[] {
     const e = { ...s, id: 0, type: 'text' as const, p: 0, text, layer: 0, color: 'bylayer' as const,
         linetype: 'bylayer', lineweight: 'bylayer' as const, ltscale: 1, construction: false, locked: false };
-    const lay = layoutText(e, at);
+    const lay = layoutText(e, at, text);
     const out: Shape[] = lay.paths.map((g) => ({ k: 'path', parts: g.parts, closed: g.closed }));
     if (!out.length) {
         const b = lay.box;
@@ -160,7 +161,7 @@ export class TextTool extends Tool {
         if (t.trim() !== '') this.text = t;
     }
     override preview(): Shape[] {
-        return this.text && this.cursor ? textPreview(this.text, this.style, this.cursor) : [];
+        return this.text && this.cursor ? textPreview(shownText(this.host.drawing, this.text), this.style, this.cursor) : [];
     }
     override options(): ToolOption[] { return styleOptions(this.text, this.style, this.host); }
     override setOption(key: string, value: string): string | null {

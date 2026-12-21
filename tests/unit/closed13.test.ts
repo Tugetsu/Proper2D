@@ -88,7 +88,7 @@ describe('closed groups', () => {
         expect(ed.hiddenConstraints().size).toBe(0);
         ed.setEditGroup(null);
         const text = writeP2d(ed.drawing);
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v9.schema.json', 'utf8')) as object;
         const valid = new Ajv2020({ allErrors: true }).compile(schema);
         expect(valid(JSON.parse(text))).toBe(true);
         const back = parseP2d(text);

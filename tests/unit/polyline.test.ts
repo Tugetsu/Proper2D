@@ -109,7 +109,7 @@ describe('polyline entity', () => {
         const e = poly(d, id);
         d.transact('c', (tx) => { tx.addConstraint({ type: 'hor', l: e.segs[0]?.id ?? 0 }); });
         const text = writeP2d(d);
-        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object;
+        const schema = JSON.parse(readFileSync('src/io/p2d/p2d-v9.schema.json', 'utf8')) as object;
         const validate = new Ajv2020({ allErrors: true }).compile(schema);
         expect(validate(JSON.parse(text))).toBe(true);
         const d2 = parseP2d(text);
@@ -535,7 +535,7 @@ describe('readout and property editor', () => {
         const id = d.transact('p', (tx) => addPolyline(tx, [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }], [0,
             0, 0], true));
         const r = entityReadout(d, poly(d, id), 3, { x: 30, y: 20 });
-        expect(r.slice(0, 2)).toEqual(['Polyline ' + id, 'Segment 2 / 3']);
+        expect(r.slice(0, 2)).toEqual(['Line ' + id, 'Segment 2 / 3']);
         expect(r).toContain('Length: 40');
         expect(r).toContain('Total length: 120');
         expect(r).toContain('Area: 600');
@@ -547,7 +547,7 @@ describe('readout and property editor', () => {
             0], false));
         const fs = getProperties(d, new Set([id]));
         const val = (k: string): unknown => fs.find((f) => f.key === k)?.value;
-        expect(val('type')).toBe('Polyline ' + id);
+        expect(val('type')).toBe('Line ' + id);
         expect(val('vertices')).toBe('3');
         expect(val('v2x')).toBe('30');
         applyProperty(d, new Set([id]), 'v3y', '50', ev);

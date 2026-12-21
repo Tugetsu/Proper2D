@@ -38,7 +38,7 @@ abstract class CutTool extends Tool {
         super(ch);
     }
 
-    protected pickEntity(p: Pt, what = 'Click on a line, arc, circle or polyline'): Readonly<CutEnt> | null {
+    protected pickEntity(p: Pt, what = 'Click on a line, arc or circle'): Readonly<CutEnt> | null {
         const e = cuttable(this.ch, this.ch.entityAt(p));
         if (!e) this.ch.message(what, 'error');
         return e;
@@ -120,7 +120,7 @@ export class TrimTool extends CutTool {
 export class ExtendTool extends CutTool {
     readonly id = 'ex';
     readonly label = 'Extend';
-    get prompt(): string { return 'Click a line, an arc or an open polyline near the end to extend'; }
+    get prompt(): string { return 'Click an open line or an arc near the end to extend'; }
     override get wantsPoint(): boolean { return false; }
 
     private target(p: Pt): { e: Readonly<CutEnt>; atStart: boolean; to: Extension | null } | null {
@@ -135,7 +135,7 @@ export class ExtendTool extends CutTool {
     point(p: Pt): void {
         const t = this.target(p);
         if (!t?.to) {
-            this.ch.message(t ? 'Nothing ahead to extend to' : 'Click a line, an arc or an open polyline', 'error');
+            this.ch.message(t ? 'Nothing ahead to extend to' : 'Click an open line or an arc', 'error');
             return;
         }
         const { e, atStart, to } = t;
@@ -165,7 +165,7 @@ export class TrimBothTool extends CutTool {
     override get wantsPoint(): boolean { return false; }
 
     point(p: Pt): void {
-        const e = this.pickEntity(p, 'Click on a line, an arc or an open polyline');
+        const e = this.pickEntity(p, 'Click on an open line or an arc');
         if (!e) return;
         if (!this.first) {
             this.first = { id: e.id, at: p };
@@ -260,11 +260,11 @@ export class LengthenTool extends CutTool {
     }
 
     point(p: Pt): void {
-        const e = this.pickEntity(p, 'Click near the end of a line, an arc or an open polyline');
+        const e = this.pickEntity(p, 'Click near the end of an open line or an arc');
         if (!e) return;
         const d = this.ch.drawing;
         if (paramRange(d, e).closed) {
-            this.ch.message('Circles and closed polylines have no ends', 'error');
+            this.ch.message('Circles and closed lines have no ends', 'error');
             return;
         }
         const by = this.ch.evalLen(this.amount);

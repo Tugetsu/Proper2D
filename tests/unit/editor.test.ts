@@ -168,7 +168,7 @@ describe('draw tools via command line', () => {
 // typed in the command line.
 describe('keys typed on the canvas (key tree)', () => {
     it('D L L starts the polyline; D C 2 with a digit works', () => {
-        for (const k of 'dll') ed.typeOnCanvas(k);
+        for (const k of 'dl') ed.typeOnCanvas(k);
         expect(ed.tool?.id).toBe('py');
         ed.escape();
         for (const k of 'dc2') ed.typeOnCanvas(k);

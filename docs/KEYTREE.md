@@ -16,8 +16,9 @@ How it works:
   live while the values change (section "Option dialogs").
 - There is no command line (owner 2026-12-15, Phase 16): the letters are the only way to
   start a command by typing. The codes in brackets are the names used in the code.
-- T, while a tool is on: what the tool can do at this step (polyline: T C closes, T S T
-  makes the next segment a tangent arc). The letters are on the tool's card.
+- T, while a tool is on: what the tool can do at this step (line: T N T makes
+  the next segment a tangent arc, T C switches constraints). The letters are on the tool's card.
+- Backspace while drawing takes the last segment back.
 - A digit on the canvas opens the boxes for a point's X and Y (or the values of the
   step); with no tool on, the number of an object to select.
 - The letters are fixed (this table, `src/app/keytree.ts`); Ctrl / Alt / function-key
@@ -28,7 +29,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
 ## D - Draw
 
 - P Point (po)
-- L Line: L polyline (py), B bisector (lb)
+- L Line (py)
 - A Arc: C center, point, angles (ar), 3 three points (a3), R 2 points and radius (ad),
   A 2 points and angle (a2), L 2 points and length (al), H 2 points and height (ah),
   D concentric with distance (ao), P concentric through point (ag),
@@ -68,7 +69,7 @@ Letters are chosen from the name where possible. In brackets: the command code i
   M break out manual (b2), P break out gap (d3), C clip to rectangle (clr),
   H stretch (ss)
 - F Fillet: R round (rn), C chamfer (ch)
-- P Polyline: J join / weld (oc), F from segments (og), X explode (xp), R reverse (rv),
+- P Edit line: J join / weld (oc), F from segments (og), X explode (xp), R reverse (rv),
   I insert node (oa), A append node (op), D delete node (od), B delete nodes between
   (ob), T trim segments (ot), S relocate start point (or), C change segment type (ox),
   L arc segments to lines (arclines), M simplify (os), O close (oe), N open (oj)
@@ -101,7 +102,7 @@ S store (ts), U use stored (tu)
 ## N - Snap
 
 - F free (sf), G grid (sg), E end (se), M middle (sm), C center (sc), O on entity (st),
-  I intersection (si), P perpendicular (su), T tangential (sb), A auto (sa)
+  I intersection (si), P perpendicular (su), T tangential (sb), B bisector (sj), A auto (sa)
 - R Restriction: N off (en), O orthogonal (eo), H horizontal (eh), V vertical (ev),
   A angle / length (el)
 - U Manual: R reference points (sr), D distance from end (sd), M middle manual (sn),

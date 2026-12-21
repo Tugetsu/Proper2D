@@ -145,7 +145,7 @@ test('shortcut editor: Alt+L starts the polyline tool and shows in the menu; Def
     await expect.poll(() => page.evaluate(() => window.__proper2d?.editor.tool?.id)).toBe('py');
     await page.keyboard.press('Escape');
     await page.locator('.menu-title', { hasText: 'Draw' }).click();
-    await expect(page.getByRole('menuitem', { name: /^Polyline/ }).first()).toContainText('Alt+L');
+    await expect(page.getByRole('menuitem', { name: /^Line/ }).first()).toContainText('Alt+L');
     await page.keyboard.press('Escape');
     await menu(page, 'Edit', /^Keyboard shortcuts/);
     await dlg(page).locator('[data-pref=keys-reset]').click();

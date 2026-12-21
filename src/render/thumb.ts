@@ -1,6 +1,7 @@
 // Part thumbnails (SPEC 11.1: generated, not stored): the part's shapes as one SVG path
 // in a view box around them (Y up turned to SVG's Y down). No DOM.
 
+import { hasSmart, textInfoVersion } from '../core/smartText';
 import type { Drawing } from '../core/drawing';
 import { flatten } from '../core/curve';
 import { boxUnion, shapeBox, shapeParts, type Box, type Shape } from '../core/geom';
@@ -64,19 +65,22 @@ export function shapesToThumb(shapes: readonly Shape[]): Thumb | null {
 }
 
 const IDENT = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-const cache = new WeakMap<Readonly<Part>, Thumb | null>();
+const cache = new WeakMap<Readonly<Part>, { thumb: Thumb | null; info: number }>();
 
 // Thumbnail of a part of `holder` (cached per part record: a changed part gets a new one).
 export function partThumb(holder: Drawing, id: Id): Thumb | null {
     const p = holder.part(id);
     if (!p) return null;
-    if (cache.has(p)) return cache.get(p) ?? null;
+    // Smart texts change with the file's name, date ...
+    const info = p.content.entities.some((e) => e.type === 'text' && hasSmart(e.text)) ? textInfoVersion() : 0;
+    const hit = cache.get(p);
+    if (hit && hit.info === info) return hit.thumb;
     let t: Thumb | null;
     try {
         t = shapesToThumb(partPreview(holder, id, IDENT));
     } catch {
         t = null;
     }
-    cache.set(p, t);
+    cache.set(p, { thumb: t, info });
     return t;
 }

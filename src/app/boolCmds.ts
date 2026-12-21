@@ -36,11 +36,11 @@ export class BooleanCommands {
         const bad = ids.filter((id) => !isShape(d.entity(id)));
         if (bad.length) {
             this.ed.message(bad.length + ' selected object' + (bad.length > 1 ? 's are' : ' is')
-                + ' not a closed shape (circle, ellipse or closed polyline)', 'error');
+                + ' not a closed shape (circle, ellipse or closed line)', 'error');
             return null;
         }
         if (ids.length < 2) {
-            this.ed.message('Select two or more closed shapes (circles, ellipses, closed polylines) first', 'error');
+            this.ed.message('Select two or more closed shapes (circles, ellipses, closed lines) first', 'error');
             return null;
         }
         return ids;

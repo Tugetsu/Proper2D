@@ -542,6 +542,11 @@ svg.font-name.single path { vector-effect: non-scaling-stroke; stroke-width: 1.2
 .tc-row button:hover { border-color: var(--fg2); }
 .tc-row button.on { background: #2d4f86; border-color: var(--accent); }
 
+/* Smart texts of the text dialog */
+.smart-row { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: calc(14px * var(--ui)); }
+.smart-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smart-row code { color: #ffcc00; white-space: nowrap; }
+
 /* Suggestions for expressions (Phase 16) */
 .suggest {
     position: fixed;

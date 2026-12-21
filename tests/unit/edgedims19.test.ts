@@ -140,17 +140,17 @@ describe('file and transforms', () => {
         return [add(cc(c1, c2, 'out', 'mid', 'hor'), '7'), add({ type: 'lcdist', l, e: c1, at: 'out', ...F }, '32'), add({ type: 'pcdist', p, e: c1, at: 'in', dir: 'near', ...F }, '18')];
     };
 
-    it('written as version 8, read back the same, valid by the schema; version 7 still opens', () => {
+    it('written in the current version, read back the same, valid by the schema; version 7 still opens', () => {
         build();
         const text = writeP2d(ed.drawing);
         expect(text).toContain('"type": "ccdist", "e1": ');
         expect(text).toContain('"at1": "out", "at2": "mid", "dir": "hor", "expr": "7"');
         expect(writeP2d(parseP2d(text))).toBe(text);
-        const ok = new Ajv2020({ allErrors: true }).compile(JSON.parse(readFileSync('src/io/p2d/p2d-v8.schema.json', 'utf8')) as object);
+        const ok = new Ajv2020({ allErrors: true }).compile(JSON.parse(readFileSync('src/io/p2d/p2d-v9.schema.json', 'utf8')) as object);
         expect(ok(JSON.parse(text)), JSON.stringify(ok.errors)).toBe(true);
         expect(() => parseP2d(text.replace('"at2": "mid"', '"at2": "top"'))).toThrow('"at2" must be one of');
-        const old = writeP2d(new Editor().drawing).replace('"version": 8', '"version": 7');
-        expect(writeP2d(parseP2d(old))).toContain('"version": 8');
+        const old = writeP2d(new Editor().drawing).replace('"version": 9', '"version": 7');
+        expect(writeP2d(parseP2d(old))).toContain('"version": 9');
     });
 
     it('a quarter turn makes horizontal vertical; scaling scales the values', async () => {
