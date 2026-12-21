@@ -1,7 +1,7 @@
 // Preferences dialog (SPEC 18, Phase 13): Application, Drawing and Shortcuts tabs. The form
 // logic and checks are in src/app/prefsCmds.ts; this file is the view.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { Editor } from '../app/editor';
 import { BROWSER_KEPT, comboOf, defaultKeyMap, FIXED_KEYS, reservedCombo } from '../app/keymap';
 import { applyPrefsForm, formProblem, prefsForm, unitPlan, type PrefsForm, type PrefsTab } from '../app/prefsCmds';
@@ -163,7 +163,8 @@ function KeysTab({ ed, f, set }: { ed: Editor; f: PrefsForm; set: (p: Partial<Pr
         return q === '' || c.id.includes(q) || c.label.toLowerCase().includes(q);
     }).sort((a, b) => a.label.localeCompare(b.label));
     const combos = (id: string): string[] => [...f.keys].filter(([, v]) => v === id).map(([k]) => k);
-    useEffect(() => {
+    // Layout effect: listening before "Press the keys" is shown, so a quick key is not lost
+    useLayoutEffect(() => {
         if (capture === null) return undefined;
         const down = (e: KeyboardEvent): void => {
             e.preventDefault();
