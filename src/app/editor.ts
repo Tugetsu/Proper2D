@@ -47,7 +47,7 @@ import { restrict, RESTRICT_CODES, type Restriction } from '../snap/restrict';
 import { cornerRays, type CornerRay } from '../snap/corner';
 import { boxRefPoints, DEFAULT_SNAP_RADIUS_PX, snap, SNAP_CODES, type SnapMode, type SnapResult } from '../snap/snap';
 import type { Shape } from '../core/geom';
-import { apply, IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
+import { apply, aroundFixed, fixedPoint, IDENTITY, scale, transformShape, type Affine, type PlanOptions } from '../core/transform';
 import {
     AlignRefTool, CircularArrayTool, GridArrayTool, MirrorTool, MoveRotateTool, MoveTool, RotateTool, RotateTwoTool,
     ScaleTool, type ModifyHost,
@@ -190,7 +190,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
     rotCenter: Pt | null = null; // Rotation center (null: box center)
     lockAspect = true; // Transform bar W/H
     barAnchor = 4; // Transform bar anchor 0..8 (row by row from top left; 4 = center)
-    xdrag: { h: HandleId; from: Pt; box: Box; center: Pt; m: Affine | null } | null = null;
+    xdrag: { h: HandleId; from: Pt; box: Box; center: Pt; m: Affine | null; why?: string } | null = null; // why: it cannot be done
     private selSig = '';
     hover: Id | null = null;
     hoverNode: Pt | null = null; // Node (point) of a selected entity under the cursor
@@ -1277,6 +1277,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         if (this.xdrag) {
             const xd = this.xdrag;
             this.xdrag = null;
+            if (xd.why) this.message(xd.why, 'error');
             if (xd.h !== 'center' && xd.m) {
                 const label = this.boxMode === 'scale' ? 'Scale' : isCorner(xd.h) ? 'Rotate' : 'Skew';
                 this.runTransform(xd.m, label, 0, undefined, { keepCircles: this.keepCircles });
@@ -2569,7 +2570,7 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         this.syncBox();
         const box = this.xf.selectionBox();
         if (!box) return null;
-        const center = this.rotCenter ?? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+        const center = this.rotCenter ?? fixedPoint(this.drawing, this.selected()) ?? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
         return { box, mode: this.boxMode, center, handles: handles(box, this.boxMode, center) };
     }
 
@@ -2616,6 +2617,8 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
         return best;
     }
 
+    private selected(): Id[] { return [...this.selection].filter((id) => this.drawing.entity(id)); }
+
     private partSelected(): boolean {
         for (const id of this.selection) if (this.drawing.entity(id)?.type === 'partRef') return true;
         return false;
@@ -2635,14 +2638,22 @@ export class Editor implements ToolHost, ModifyHost, PolyHost, CutHost {
             this.rotCenter = sn ? sn.p : w;
             return;
         }
+        // Fixed points stay (owner 2026-12-23).
+        const ids = this.selected(), fixed = fixedPoint(this.drawing, ids);
+        const set = (m: Affine | null): void => {
+            const f = m ? aroundFixed(this.drawing, ids, m) : null;
+            xd.m = f && 'm' in f ? f.m : null;
+            if (f && 'why' in f) xd.why = f.why;
+            else delete xd.why;
+        };
         // Parts keep their proportions unless Alt is held (owner 2026-12-15).
         if (this.partSelected()) {
-            xd.m = this.boxMode === 'rotate' && !isCorner(xd.h) && !mods.alt ? null
+            set(this.boxMode === 'rotate' && !isCorner(xd.h) && !mods.alt ? null
                 : dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to,
-                    this.boxMode === 'scale' ? { shift: mods.shift || !mods.alt, alt: false } : { shift: mods.shift, alt: false });
+                    this.boxMode === 'scale' ? { shift: mods.shift || !mods.alt, alt: false } : { shift: mods.shift, alt: false }, fixed));
             return;
         }
-        xd.m = dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to, mods);
+        set(dragTransform(xd.box, this.boxMode, xd.h, xd.center, xd.from, to, mods, fixed));
     }
 
     // Preview of a handle drag.

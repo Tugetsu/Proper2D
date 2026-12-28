@@ -46,7 +46,7 @@ Default layout (dark theme, black drawing area like QCAD's default):
 
     +--------------------------------------------------------------------------+
     | Menu bar: File Edit View Select Draw Constrain Dimension Modify Snap      |
-    |           Layer Arrange Part Image Help                                   |
+    |           Layer Part Image Help                                           |
     +--------------------------------------------------------------------------+
     | Main toolbar: New Open Save | Undo Redo | Cut Copy Paste | Snap toggles   |
     | Transform bar: X [ ] Y [ ] W [ ] H [ ] lock-aspect | Angle [ ] | anchor   |
@@ -268,7 +268,8 @@ segment), parallel, perpendicular, tangent (line/arc/circle/ellipse combinations
 endpoint tangency uses a single non-degenerate equation), smooth joint (G1) between
 polyline/bezier segments (made by the Tangent command where two curves share an end), equal
 (length or radius), midpoint, symmetric (two objects of one type about a line or an axis),
-bisector (made by snapping to the bisector of a corner), fix (lock point coordinates), fix entity (lock all points and radii of an entity).
+bisector (made by snapping to the bisector of a corner; when a corner or an end of the lines beside it is
+dragged only the bisector turns), fix (lock point coordinates; the point also stays when its object is transformed), fix entity (lock all points and radii of an entity).
 
 Dimensional (value = expression): distance point-point, horizontal distance, vertical
 distance, point-line distance, line-line distance (parallel lines), radius, diameter,

@@ -839,6 +839,16 @@ Collected from the owner's message and screenshots. The answers are in DECISIONS
 - [x] Backspace takes the last segment back; Close and Undo segment are off the tool card; the
       polyline is called Line everywhere (D L). Same tests
 
+### Added after 0.5.4 (owner 2026-12-23)
+- [x] The Modify menu has submenus (Transform, Align, Pattern, Cut, Fillet, Edit line, Draw order,
+      Lock, Clean up); the Arrange menu is gone: align and distribute are under Modify > Align, the
+      group commands are buttons in the transform bar. Tests: `tests/unit/menus22.test.ts`,
+      `tests/e2e/menus22.spec.ts`
+- [x] A fixed point stays where it is when its object is scaled, distorted, turned or aligned.
+      Tests: `tests/unit/fixed22.test.ts`
+- [x] Dragging a corner with a bisector: the ends of the lines beside it stay where they can and only
+      the bisector turns. Same tests
+
 ---
 
 ## Appendix A - QCAD feature mapping

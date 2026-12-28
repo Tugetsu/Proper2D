@@ -188,7 +188,9 @@ test('manual tracing: locked and faded image, not picked, no snapping to it; unl
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.screenshot({ path: SHOTS + 'phase10-manual-tracing.png' });
-    await menu(page, 'Modify', /^Unlock all objects/);
+    await page.locator('.menu-title', { hasText: 'Modify' }).click();
+    await page.getByRole('menuitem', { name: /^Lock/ }).hover();
+    await page.getByRole('menuitem', { name: /^Unlock all objects/ }).click();
     await expect.poll(async () => (await images(page))[0]?.locked).toBe(false);
     expect(errors).toEqual([]);
 });

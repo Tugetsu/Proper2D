@@ -667,11 +667,18 @@ export interface BuildOptions {
     drag?: readonly DragTarget[];
     fixEntity?: Id; // Per-entity DOF test: fix this entity's points (and radius)
     hold?: Hold;
+    still?: readonly Still[]; // Coordinates kept while a node is dragged
     check?: boolean; // One constraint solved alone, to see if it holds (frozenBroken)
 }
 
 // A move keeps shapes (owner 2026-12-15, Phase 16): circles, arcs and ellipses keep their
 // size, `move` points keep their places relative to each other, and `stay` points stay.
+export interface Still {
+    p: Id;
+    axis: 'x' | 'y';
+    v: number;
+}
+
 export interface Hold {
     move: ReadonlySet<Id>;
     stay?: ReadonlySet<Id>;
@@ -816,6 +823,11 @@ export function buildPrims(d: Drawing, comp: Component, values: ParamValues, opt
     if (testEnt?.type === 'circle') prims.push({ id: 'tr', type: 'circle_radius', c_id: EID(testEnt.id), radius: testEnt.r });
     if (testEnt && (testEnt.type === 'ellipse' || testEnt.type === 'ellipseArc')) prims.push(radminFix('tr', d, testEnt));
     if (opts.hold) prims.push(...holdPrims(d, comp, opts.hold));
+    for (const s of opts.still ?? []) {
+        if (!comp.points.includes(s.p)) continue;
+        prims.push(s.axis === 'x' ? { id: 'bx' + s.p, type: 'coordinate_x', p_id: PID(s.p), x: s.v }
+            : { id: 'by' + s.p, type: 'coordinate_y', p_id: PID(s.p), y: s.v });
+    }
     (opts.drag ?? []).forEach((t, i) => {
         if (t.kind === 'point') {
             prims.push({ id: 't' + i + 'x', type: 'coordinate_x', p_id: PID(t.id), x: t.x, temporary: true });
@@ -1341,7 +1353,7 @@ export class Solver {
 
     // Interactive drag: one pass with temporary pulls on the component(s) of the targets.
     // Returns the moved points and radii, or null when the solver failed.
-    solveDrag(d: Drawing, values: ParamValues, comps: Component[], targets: readonly DragTarget[], hold?: Hold):
+    solveDrag(d: Drawing, values: ParamValues, comps: Component[], targets: readonly DragTarget[], hold?: Hold, still: readonly Still[] = []):
         { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
         const points = new Map<Id, Pt>();
         const radii = new Map<Id, number>();
@@ -1369,7 +1381,7 @@ export class Solver {
             }
             let prims: SketchPrimitive[];
             try {
-                prims = buildPrims(d, comp, values, hold ? { drag: mine, hold } : { drag: mine });
+                prims = buildPrims(d, comp, values, hold ? { drag: mine, hold } : { drag: mine, still });
             } catch {
                 return null;
             }

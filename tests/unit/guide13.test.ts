@@ -6,10 +6,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEYS } from '../../src/app/keymap';
 import { nodeAt } from '../../src/app/keytree';
-import { MENUS, type MenuItem } from '../../src/ui/menus';
+import { menuItems, MENUS } from '../../src/ui/menus';
 
 const guide = readFileSync('docs/USER-GUIDE.md', 'utf8');
-const items = MENUS.flatMap((m) => m.items.filter((i): i is MenuItem => i !== 'sep'));
+const items = MENUS.flatMap(menuItems);
 
 describe('user guide (Phase 13)', () => {
     it('is plain ASCII with LF line endings', () => {
@@ -22,8 +22,8 @@ describe('user guide (Phase 13)', () => {
     it('names every menu and every Phase 13 command', () => {
         for (const m of MENUS) expect(guide, m.label).toContain(m.label);
         const p13 = items.filter((i) => i.phase === 13 && i.cmd !== undefined).map((i) => i.label.replace(/\.\.\.$/, ''));
-        expect(p13.length).toBeGreaterThanOrEqual(4);
-        for (const l of p13) expect(guide, l).toContain(l);
+        expect(p13.length).toBeGreaterThanOrEqual(3);
+        for (const l of [...p13, 'Close / open group']) expect(guide, l).toContain(l);
     });
 
     it('every key path it names, as (D L L), exists', () => {

@@ -1090,6 +1090,26 @@ Append-only. Format: date - question - decision - reason.
 - 2026-12-21 - Enter in a value box places the point that the preview shows. Before, it took the direction of
   the bare cursor, without the snap (found with the bisector).
 
+## Modify menu, fixed points, bisector (2026-12-23)
+
+- 2026-12-23 - The Modify menu is grouped, with align and distribute in Align, move, rotate, scale and so
+  on in Transform, and the line commands in one submenu - owner. Claude: the groups and their names are
+  those of the key tree, so the keys did not change; the rest of the menu is grouped the same way.
+- 2026-12-23 - Rotate 90 is out of the Modify menu - owner. F5 / F6, the buttons in the transform bar and
+  M T L / M T K stay. "Align..." (a dialog asking for one of the six ways) is out of the menu too, as the
+  six are listed now (Claude); M A A stays.
+- 2026-12-23 - The Arrange menu is gone; Group, Ungroup, Close / open group and Leave group are buttons in
+  the transform bar after rotate, mirror and scale, with lines between them - owner.
+- 2026-12-23 - A fixed point stays in every transform (before, scaling moved the point and the
+  constraint held the new place) - owner's bug report. Claude's choices: the box is scaled about the
+  fixed point, so the handle follows the cursor, unless the point is within a quarter of the box from the
+  dragged side; any other transform is moved so that the point keeps its place, and the message line says so;
+  several fixed points that cannot all stay, or a fixed circle or ellipse that would change its size, refuse
+  the transform; align and distribute leave fixed objects where they are.
+- 2026-12-23 - Dragging a corner with a bisector keeps the ends of the lines beside it where the other
+  constraints allow - owner. Claude's choices: the end of the bisector turns to the new direction and comes as
+  near to its old place as that allows; dragging the end of the bisector itself slides it along the bisector.
+
 ## Project folder and VS Code (2026-12-17)
 
 - 2026-12-17 - The program stays in TypeScript with the C++ solver and the Rust shell; no rewrite

@@ -1,5 +1,6 @@
 // Transform bar (SPEC 3 / 6, LightBurn style): X, Y of the anchor point, W, H, lock
-// aspect, angle, 3x3 anchor picker, rotate +-90, mirror H / V. Fields take expressions;
+// aspect, angle, 3x3 anchor picker, rotate +-90, mirror H / V, scale, and the group
+// commands (owner 2026-12-23: from the Arrange menu). Fields take expressions;
 // Enter or leaving the field applies the value through the transform engine.
 
 import { useEffect, useState } from 'preact/hooks';
@@ -49,6 +50,7 @@ export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => voi
     const u = ed.drawing.settings.unit, k = unitScale(u), un = unitName(u);
     const f = (n: number | undefined): string => (n === undefined ? '' : fmtNum(n / k, prec));
     const none = v === null;
+    const grouped = ed.xf.units().some((id) => ed.drawing.group(id)); // A whole group is selected
     return (
         <div class="optionsbar xfbar" aria-label="Transform bar">
             <span class="anchor-grid" role="radiogroup" aria-label="Anchor">
@@ -73,10 +75,20 @@ export function TransformBar({ ed, run }: { ed: Editor; run: (id: string) => voi
                 onClick={() => { run('rot+'); }} />
             <Btn icon="rot-cw" title="Rotate 90 clockwise (F6)" disabled={none} testid="xf-rot-"
                 onClick={() => { run('rot-'); }} />
+            <span class="tb-sep" />
             <Btn icon="fh" title="Mirror horizontally (FH)" disabled={none} testid="xf-fh" onClick={() => { run('fh'); }} />
             <Btn icon="fv" title="Mirror vertically (FV)" disabled={none} testid="xf-fv" onClick={() => { run('fv'); }} />
+            <span class="tb-sep" />
             <Btn icon="sz" title="Scale by factors (X and Y)..." disabled={none} testid="xf-scaleby"
                 onClick={() => { run('scaleby'); }} />
+            <span class="tb-sep" />
+            <Btn icon="group" title="Group (Ctrl+G)" disabled={none} testid="xf-group" onClick={() => { run('group'); }} />
+            <Btn icon="ungroup" title="Ungroup (Ctrl+Shift+G)" disabled={!grouped} testid="xf-ungroup"
+                onClick={() => { run('ungroup'); }} />
+            <Btn icon="closegroup" title="Close / open group (G C): a closed group moves as one rigid object" disabled={!grouped}
+                testid="xf-closegroup" onClick={() => { run('closegroup'); }} />
+            <Btn icon="leavegroup" title="Leave group (Esc)" disabled={ed.editGroup === null} testid="xf-leavegroup"
+                onClick={() => { run('leavegroup'); }} />
         </div>
     );
 }

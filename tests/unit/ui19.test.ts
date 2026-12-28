@@ -14,7 +14,7 @@ import { layerShowsDim } from '../../src/render/annot';
 import { addLine } from '../../src/tools/create';
 import { answerDialog, currentDialog } from '../../src/ui/dialog';
 import { commandIcon, nodeIcon } from '../../src/ui/icons';
-import { MENUS } from '../../src/ui/menus';
+import { menuItems, MENUS } from '../../src/ui/menus';
 import { CATEGORIES } from '../../src/ui/palette';
 
 let ed: Editor;
@@ -32,7 +32,7 @@ describe('symbols', () => {
     });
 
     it('every row of the menu bar and of the selection part of the right-click menu has one', () => {
-        const ids = MENUS.flatMap((m) => m.items).flatMap((i) => (i === 'sep' || !i.cmd ? [] : [i.cmd]));
+        const ids = MENUS.flatMap(menuItems).flatMap((i) => (i.cmd ? [i.cmd] : []));
         expect([...ids, 'de', 'kd', 'dz', 'kk', 'er', 'be', 'partown', 'xp', 'br', 'partfinish', 'cp', 'cut', 'tc', 'lock', 'zs', 'tn', 'ps']
             .filter((c) => commandIcon(c) === null)).toEqual([]);
     });
@@ -49,7 +49,7 @@ describe('symbols', () => {
 it('Modify > Pattern has the two arrays; Duplicate is in Edit only', () => {
     const of = (cmd: string): string[] => keyLeaves().filter((l) => l.leaf.cmd === cmd).map((l) => l.path.join(' '));
     expect([of('ay'), of('ac'), of('duplicate')]).toEqual([['M C G'], ['M C C'], ['E D']]);
-    const menu = (cmd: string): string[] => MENUS.filter((m) => m.items.some((i) => i !== 'sep' && i.cmd === cmd)).map((m) => m.label);
+    const menu = (cmd: string): string[] => MENUS.filter((m) => menuItems(m).some((i) => i.cmd === cmd)).map((m) => m.label);
     expect([menu('ay'), menu('ac'), menu('duplicate')]).toEqual([['Modify'], ['Modify'], ['Edit']]);
 });
 

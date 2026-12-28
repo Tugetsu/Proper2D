@@ -11,7 +11,7 @@ import { closedInfo, innerGroupOf } from '../core/closedGroups';
 import { entityBox } from '../core/entities';
 import type { Box } from '../core/geom';
 import {
-    applyTransform, compose, IDENTITY, mirror, orientToWorld, planQuestions, planTransform, rotate, translate, type Affine,
+    applyTransform, aroundFixed, compose, hasFixed, IDENTITY, mirror, orientToWorld, planQuestions, planTransform, rotate, translate, type Affine,
     type PlanOptions, type TransformChoices, type TransformPlan,
 } from '../core/transform';
 import type { Id, Pt } from '../core/types';
@@ -157,6 +157,13 @@ export class Transformer {
             for (let i = 0; i < copies; i++) list.push(mi = compose(m, mi));
             return this.copiesWith(ids, list, label);
         }
+        let held: Id | null = null;
+        if (!isTranslation(m)) {
+            const f = aroundFixed(this.d, ids, m);
+            if ('why' in f) return !!this.refuse(f.why);
+            m = f.m;
+            held = f.held;
+        }
         const plan = planTransform(this.d, ids, m, opts);
         if (isTranslation(m) && !plan.refused) { // Every way of moving works as a drag (owner 2026-12-15)
             const ok = this.h.moveTogether(plan.points, m.e, m.f, label);
@@ -190,7 +197,7 @@ export class Transformer {
         if (off.length) {
             this.h.message('Disabled ' + off.map((id) => this.name(id)).join(', ')
                 + ' (enable or delete in the Constraints panel)', 'warn');
-        }
+        } else if (held !== null) this.h.message(label + ': ' + this.name(held) + ' keeps its place');
         this.last = 'done';
         this.h.changed();
         return true;
@@ -270,9 +277,12 @@ export class Transformer {
 
     // Several units moved by their own offsets in one change.
     private async moveUnits(moves: { ids: Id[]; dx: number; dy: number }[], label: string): Promise<boolean> {
-        const live = moves.filter((mv) => Math.abs(mv.dx) > 1e-12 || Math.abs(mv.dy) > 1e-12);
+        const wanted = moves.filter((mv) => Math.abs(mv.dx) > 1e-12 || Math.abs(mv.dy) > 1e-12);
+        const live = wanted.filter((mv) => !hasFixed(this.d, mv.ids)); // Fixed objects stay
+        const stay = wanted.length - live.length;
+        if (stay) this.h.message(label + ': ' + stay + ' fixed object' + (stay > 1 ? 's stay' : ' stays') + ' in place', 'warn');
         if (live.length === 0) {
-            this.h.message(label + ': already in place');
+            if (!stay) this.h.message(label + ': already in place');
             this.last = 'done';
             return false;
         }

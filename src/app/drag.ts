@@ -10,7 +10,7 @@ import type { Drawing } from '../core/drawing';
 import { ENTITY_LABEL, P } from '../core/entities';
 import { entityPointIds, type Entity, type Id, type Pt } from '../core/types';
 import { MOVE_EQ, STOP_EQ } from '../core/tolerance';
-import { fixedPoints, sizePatch, type Component, type DragTarget, type Hold } from '../solver/system';
+import { fixedPoints, sizePatch, type Component, type DragTarget, type Hold, type Still } from '../solver/system';
 import type { SolveState } from './solveState';
 
 export type DragKind =
@@ -20,6 +20,18 @@ export type DragKind =
     | { kind: 'label'; c: Id };
 
 const JUMP_STEPS = 16; // Of a move the solver does not find at once
+const BISECTOR_MIN = 0.1; // A bisector keeps at least this part of its length when its corner comes near its end
+
+type Found = { points: Map<Id, Pt>; radii: Map<Id, number> } | null;
+
+// A bisector at the start of a drag: its corner, its end, and the coordinates of the two
+// lines beside it.
+interface Bisector {
+    corner: Id;
+    end: Id;
+    at: Pt;
+    len: number;
+}
 
 interface Base {
     start: Pt; // World cursor at the start
@@ -31,6 +43,9 @@ export class Drag {
     private previews = 0;
     private readonly base: Base;
     private comps: Component[] = [];
+    private readonly bis: Bisector[] = [];
+    private readonly beside: Still[] = []; // Ends of the lines beside the bisectors
+    private best: Still[] | null = null; // Those that can stay
     moved = false;
 
     constructor(private readonly d: Drawing, private readonly solve: SolveState, readonly what: DragKind, start: Pt) {
@@ -52,6 +67,77 @@ export class Drag {
             this.comps = a.components.map((x) => x.comp).filter((comp) => comp.active &&
                 (comp.points.some((p) => want.has(p)) || comp.entities.some((e) => ents.has(e))));
         }
+        if (what.kind === 'node') this.findBisectors(what.point);
+    }
+
+    private findBisectors(node: Id): void {
+        const d = this.d, fixed = fixedPoints(d), seen = new Set<Id>([node]);
+        for (const c of this.comps.flatMap((k) => k.constraints).map((id) => d.constraint(id))) {
+            if (c?.type !== 'bis') continue;
+            const l = d.geo(c.l), sides = [d.geo(c.l1), d.geo(c.l2)];
+            if (l?.type !== 'line') continue;
+            const a = P(d, l.p1), b = P(d, l.p2);
+            this.bis.push({ corner: l.p1, end: l.p2, at: { x: b.x, y: b.y }, len: Math.hypot(b.x - a.x, b.y - a.y) });
+            for (const p of sides.flatMap((e) => (e?.type === 'line' ? [e.p1, e.p2] : []))) {
+                if (seen.has(p) || fixed.has(p)) continue;
+                seen.add(p);
+                const q = P(d, p);
+                this.beside.push({ p, axis: 'x', v: q.x }, { p, axis: 'y', v: q.y });
+            }
+        }
+    }
+
+    // A node next to a bisector (owner 2026-12-23): the ends of the two lines beside it stay
+    // where the other constraints let them, and the bisector turns to the new middle with its
+    // end as near to its place as it gets. The end of the bisector itself slides along it.
+    private solveNode(targets: DragTarget[]): Found {
+        const t = targets[0];
+        if (!this.beside.length || t?.kind !== 'point') return this.solveTo(targets);
+        const gap = (r: Found): number => {
+            const p = r?.points.get(t.id);
+            return p ? Math.hypot(p.x - t.x, p.y - t.y) : Infinity;
+        };
+        const stays = (r: Found, still: readonly Still[]): boolean => !!r && still.every((s) =>
+            Math.abs((r.points.get(s.p) ?? P(this.d, s.p))[s.axis] - s.v) <= MOVE_EQ);
+        const slides = this.bis.some((b) => b.end === t.id);
+        let free: Found | undefined;
+        const attempt = (still: readonly Still[]): Found => {
+            const r = this.solveTo(targets, undefined, still);
+            if (!stays(r, still)) return null;
+            if (slides || gap(r) <= MOVE_EQ) return r;
+            free ??= this.solveTo(targets);
+            return gap(r) <= gap(free) + MOVE_EQ ? r : null;
+        };
+        let kept: Still[] = this.best ?? this.beside, r = attempt(kept);
+        if (!r) {
+            kept = [];
+            for (const s of this.beside) {
+                const q = attempt([...kept, s]);
+                if (!q) continue;
+                kept.push(s);
+                r = q;
+            }
+            r ??= free ?? this.solveTo(targets);
+        }
+        this.best ??= kept;
+        return r ? this.endsBack(r, kept, t.id, stays) : null;
+    }
+
+    // Ends of the bisectors back towards where they started, along the new direction.
+    private endsBack(r: NonNullable<Found>, kept: readonly Still[], node: Id, stays: (r: Found, still: readonly Still[]) => boolean): Found {
+        const at = (id: Id): Pt => r.points.get(id) ?? P(this.d, id);
+        const own = new Set([node, ...this.beside.map((s) => s.p)]);
+        const ends = this.bis.filter((b) => !own.has(b.end)).flatMap((b): DragTarget[] => {
+            const c = at(b.corner), e = at(b.end), len = Math.hypot(e.x - c.x, e.y - c.y);
+            if (!(len > 0)) return [];
+            const u = { x: (e.x - c.x) / len, y: (e.y - c.y) / len };
+            const s = Math.max((b.at.x - c.x) * u.x + (b.at.y - c.y) * u.y, b.len * BISECTOR_MIN);
+            return [{ kind: 'point', id: b.end, x: c.x + s * u.x, y: c.y + s * u.y }];
+        });
+        if (!ends.length) return r;
+        const n = at(node), still: Still[] = [...kept, { p: node, axis: 'x', v: n.x }, { p: node, axis: 'y', v: n.y }];
+        const q = this.solveTo(ends, undefined, still);
+        return stays(q, still) ? q : r;
     }
 
     // Targets for the cursor at `w` (world).
@@ -90,7 +176,7 @@ export class Drag {
             return true;
         }
         this.target = { ...w };
-        const r = this.what.kind === 'entities' ? this.solveMove(this.targets(w)) : this.solveTo(this.targets(w));
+        const r = this.what.kind === 'entities' ? this.solveMove(this.targets(w)) : this.solveNode(this.targets(w));
         if (!r) return false;
         this.preview((tx) => {
             for (const [id, p] of r.points) tx.movePoint(id, p.x, p.y);
@@ -197,7 +283,7 @@ export class Drag {
     }
 
     // Positions for the targets: solved for constrained components, direct otherwise.
-    private solveTo(targets: DragTarget[], hold?: Hold): { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
+    private solveTo(targets: DragTarget[], hold?: Hold, still?: readonly Still[]): { points: Map<Id, Pt>; radii: Map<Id, number> } | null {
         const fixed = fixedPoints(this.d);
         const live = targets.filter((t) => t.kind !== 'point' || !fixed.has(t.id));
         const inComp = (t: DragTarget): boolean => this.comps.some((c) => (t.kind === 'point' ? c.points.includes(t.id)
@@ -208,7 +294,7 @@ export class Drag {
         const solved = live.filter(inComp);
         if (solved.length > 0) {
             if (!solver) return null;
-            const r = solver.solveDrag(this.d, this.solve.params(this.d).values, this.comps, hold ? this.anchors(solved, hold) : solved, hold);
+            const r = solver.solveDrag(this.d, this.solve.params(this.d).values, this.comps, hold ? this.anchors(solved, hold) : solved, hold, still);
             if (!r) return null;
             for (const [k, v] of r.points) points.set(k, v);
             for (const [k, v] of r.radii) radii.set(k, v);

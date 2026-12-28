@@ -152,7 +152,7 @@ test('keys: arrows nudge (Shift 10x), F5 / F6 turn, Ctrl+G groups, double-click 
     expect(errors).toEqual([]);
 });
 
-test('Modify palette starts MV; copy with the options dialog; Arrange menu aligns', async ({ page }) => {
+test('Modify palette starts MV; copy with the options dialog', async ({ page }) => {
     const errors = await boot(page);
     await rect(page);
     await page.getByRole('button', { name: 'Modify', exact: true }).click();

@@ -2,14 +2,14 @@
 // An Affine maps (x, y) to (a x + c y + e, b x + d y + f). No DOM.
 
 import {
-    constraintEntityRefs, constraintPointRefs, isDim, type Constraint, type NewConstraint,
+    CONSTRAINT_LABEL, constraintEntityRefs, constraintPointRefs, isDim, type Constraint, type NewConstraint,
 } from './constraints';
 import { closedInfo, innerGroupOf } from './closedGroups';
 import type { Drawing, Tx } from './drawing';
 import { affineEll, curveAt, type Cubic, type Ell } from './curve';
 import { arcGeom, ellShape, P } from './entities';
 import { normAngle, type Shape } from './geom';
-import { TRANSFORM_EPS } from './tolerance';
+import { FROZEN_EQ, TRANSFORM_EPS } from './tolerance';
 import { entityPointIds, type Entity, type Id, type Pt, type TextEnt } from './types';
 
 export interface Affine {
@@ -353,6 +353,67 @@ export function orientToWorld(c: Readonly<Constraint>, rot: number): NewConstrai
     }
     if (!kind.axes) return null;
     return convertOrient(c, kind.axes) ?? 'keep';
+}
+
+// Points of these entities that a fix constraint holds, each with the constraint's id; `whole`:
+// entities held with their size.
+function fixedIn(d: Drawing, ids: Iterable<Id>): { points: Map<Id, Id>; whole: Map<Id, Id> } {
+    const ents = new Set(ids), pts = new Set<Id>();
+    for (const id of ents) for (const p of entityPointIds(d.entity(id) ?? never())) pts.add(p);
+    const points = new Map<Id, Id>(), whole = new Map<Id, Id>();
+    for (const c of d.constraints()) {
+        if (c.disabled) continue;
+        if (c.type === 'fix' && pts.has(c.p)) points.set(c.p, c.id);
+        else if (c.type === 'fixent') {
+            const e = d.entity(c.e);
+            if (!e) continue;
+            for (const p of entityPointIds(e)) if (pts.has(p)) points.set(p, c.id);
+            if (ents.has(c.e)) whole.set(c.e, c.id);
+        }
+    }
+    return { points, whole };
+}
+
+// The one fixed point of these entities (null: none, or more than one).
+export function fixedPoint(d: Drawing, ids: Iterable<Id>): Pt | null {
+    const [a, b] = fixedIn(d, ids).points.keys();
+    if (a === undefined || b !== undefined) return null;
+    const p = P(d, a);
+    return { x: p.x, y: p.y };
+}
+
+export function hasFixed(d: Drawing, ids: Iterable<Id>): boolean { return fixedIn(d, ids).points.size > 0; }
+
+// A fixed point stays where it is, also when its object is scaled, turned, mirrored or
+// distorted (owner 2026-12-23): the transform, moved so that the fixed points keep their
+// places. `held`: the constraint that made a move necessary. `why`: it cannot be done.
+export function aroundFixed(d: Drawing, ids: Iterable<Id>, m: Readonly<Affine>): { m: Affine; held: Id | null } | { why: string } {
+    const { points, whole } = fixedIn(d, ids);
+    const [first] = points;
+    if (!first) return { m: { ...m }, held: null };
+    const p0 = P(d, first[0]), q0 = apply(m, p0);
+    const dx = p0.x - q0.x, dy = p0.y - q0.y;
+    const off = Math.hypot(dx, dy) > FROZEN_EQ;
+    const to = off ? compose(translate(dx, dy), m) : { ...m };
+    const names = (list: Iterable<Id>): string => [...new Set(list)].map((id) => {
+        const c = d.constraint(id);
+        return c ? CONSTRAINT_LABEL[c.type] + ' ' + id : String(id);
+    }).join(', ');
+    for (const [id] of points) {
+        const p = P(d, id), q = apply(to, p);
+        if (Math.hypot(p.x - q.x, p.y - q.y) > FROZEN_EQ) {
+            return { why: 'The fixed points of the selection cannot all stay in place (' + names(points.values())
+                + '). Disable or delete a fix constraint first' };
+        }
+    }
+    const kind = classify(to);
+    for (const [id, c] of whole) {
+        const t = d.entity(id)?.type;
+        if ((t === 'circle' || t === 'ellipse' || t === 'ellipseArc') && !(kind.similarity && Math.abs(kind.k - 1) < TRANSFORM_EPS)) {
+            return { why: names([c]) + ' keeps the size of the object. Disable or delete it first' };
+        }
+    }
+    return { m: to, held: off ? first[1] : null };
 }
 
 export interface TransformChoices {

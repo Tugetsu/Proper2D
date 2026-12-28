@@ -8,7 +8,7 @@ import { P } from '../../src/core/entities';
 import { DEFAULT_ATTRS, type Id, type PolylineEnt, type Pt } from '../../src/core/types';
 import { loadPlaneGcs } from '../../src/solver/planegcs';
 import { Solver } from '../../src/solver/system';
-import { MENUS } from '../../src/ui/menus';
+import { menuItems, MENUS } from '../../src/ui/menus';
 
 const NO: Mods = { shift: false, ctrl: false, alt: false };
 let solver: Solver;
@@ -150,7 +150,7 @@ describe('open ends while drawing', () => {
 describe('hidden line tools and the bisector', () => {
     it('only the line tool is in the menus and the key tree', () => {
         const cmds = (n: KeyNode): string[] => (isGroup(n) ? n.items.flatMap(cmds) : [n.cmd]);
-        const all = [...cmds(KEY_TREE), ...MENUS.flatMap((m) => m.items.flatMap((i) => (i === 'sep' || !i.cmd ? [] : [i.cmd])))];
+        const all = [...cmds(KEY_TREE), ...MENUS.flatMap(menuItems).flatMap((i) => (i.cmd ? [i.cmd] : []))];
         for (const c of ['li', 'lh', 'lv', 'la', 'lr', 'lp', 'lg', 'lt1', 'lt2', 'ln', 'lo', 'lb']) expect(all, c).not.toContain(c);
         for (const c of ['py']) expect(all.filter((x) => x === c).length, c).toBe(2);
     });

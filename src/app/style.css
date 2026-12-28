@@ -71,6 +71,9 @@ input { user-select: text; }
 }
 .menu-item:hover:not(:disabled) { background: var(--accent); }
 .menu-item:disabled { color: #66686e; }
+.menu-group { position: relative; }
+.menu-items.sub { top: -4px; left: 100%; }
+.menu-group > .menu-item.on { background: var(--bg3); }
 .menu-key { color: var(--fg2); }
 .menu-label { display: flex; align-items: center; }
 .row-icon { flex: none; display: inline-flex; width: calc(16px * var(--ui)); height: calc(16px * var(--ui)); margin-right: calc(7px * var(--ui)); color: #cfd8e6; }

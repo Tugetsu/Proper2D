@@ -12,12 +12,13 @@ command line. Digits open boxes next to the cursor (see 2).
 ## 1. The window
 
 - **Menu bar** (top): every command, grouped as File, Edit, View, Select, Draw,
-  Constrain, Dimension, Modify, Snap, Layer, Arrange, Part, Image and Help. A menu
+  Constrain, Dimension, Modify, Snap, Layer, Part, Image and Help. A menu
   item shows its shortcut key when it has one, otherwise its letters in the key tree
   (for example M T R).
 - **Main toolbar**: new, open, save, undo, redo, cut, copy, paste and the snap modes.
 - **Transform bar**: X, Y, W, H and angle of the selection, an anchor grid that picks
-  which point X and Y refer to, lock aspect, rotate and mirror buttons.
+  which point X and Y refer to, lock aspect, and buttons to rotate, mirror, scale, group,
+  ungroup, close and leave a group.
 - **Tools pane** (left): one symbol per category, with its key letters. A click on a
   category of Draw starts its basic tool; the other tools are below. A category with
   several groups (Modify) has a symbol for each group too.
@@ -184,9 +185,12 @@ under the text box. The text box shows the code, the drawing shows the value.
 - A part scales evenly; with Alt held the handles change its proportions.
 - Type values in the transform bar (expressions allowed).
 - Arrow keys move the selection by one grid step (Shift: 10 steps).
-- F5 / F6 rotate by 90 degrees; the Modify menu has move / copy, rotate, scale, mirror,
-  flip, align and more.
-- Arrange: align and distribute. Modify > Pattern (M C): grid array and circular array.
+- F5 / F6 rotate by 90 degrees, as the buttons in the transform bar do.
+- Modify > Transform (M T): move / copy, rotate, scale, mirror, flip and more. Modify > Align
+  (M A): by reference points, left, right, top, bottom, centers, and distribute.
+  Modify > Pattern (M C): grid array and circular array.
+- A point with a fix constraint stays where it is, whatever you do with its object: scaling and
+  distorting go from that point, and turning goes around it. Align leaves fixed objects in place.
 - Moving never changes a shape: circles, arcs and ellipses keep their size, a moved line its
   length and direction. Lines connected to them follow. Where that is not possible the
   object stops and the message line tells why.
@@ -215,7 +219,7 @@ Proper2D asks whether to drop it or to cancel.
 The Modify menu also has divide, break out, clip, stretch, explode, join, line editing (nodes, segments, close / open, reverse, simplify), boolean operations
 (union, subtract, intersect, exclude), draw order and the property painter.
 
-**Simplify** (Modify > Line: simplify, M P M) makes a line of many short segments, such as
+**Simplify** (Modify > Edit line > Simplify, M P M) makes a line of many short segments, such as
 a traced outline, into a few lines, arcs or curves. Select the lines first, or click one after
 M P M. The dialog asks:
 
@@ -230,7 +234,7 @@ The new path shows on the canvas while you change the values, and the dialog tel
 it has and the largest difference. Constraints on the old line go with it.
 
 A line without constraints can be as big as you like: when you drag a vertex, only the
-segments next to it change, and an arc segment keeps its bend. **Explode** (Modify > Explode,
+segments next to it change, and an arc segment keeps its bend. **Explode** (Modify > Edit line > Explode,
 M P X, or the right-click menu) breaks a line of several segments into single lines and arcs.
 
 ## 6. Constraints and dimensions
@@ -303,7 +307,8 @@ colors (V Y C) switches them off.
   dark blue and a bar at the top says what is edited. Esc or Leave group goes one level out.
 - The Groups panel lists the groups: click to select, double-click to edit inside,
   Ren renames, x ungroups.
-- **Closed groups**: Arrange > Close / open group, or the Cls button in the Groups panel.
+- **Closed groups**: the Close / open group button in the transform bar (G C), or the Cls button
+  in the Groups panel.
   A closed group moves as one rigid object. Its own constraints are hidden (the
   Constraints panel says how many) but still hold its shape. It can be moved, rotated,
   mirrored and scaled uniformly, and constrained to other geometry through any of its

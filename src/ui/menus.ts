@@ -9,7 +9,21 @@ export interface MenuItem {
     phase: number;
 }
 
-export type MenuEntry = MenuItem | 'sep';
+// A submenu; `path` is its place in the key tree (its symbol and keys).
+export interface MenuGroup {
+    label: string;
+    path: string;
+    items: (MenuItem | 'sep')[];
+}
+
+export type MenuEntry = MenuItem | MenuGroup | 'sep';
+
+export const isMenuGroup = (e: MenuEntry): e is MenuGroup => e !== 'sep' && 'items' in e;
+
+// The items of a menu with those of its submenus.
+export function menuItems(m: { items: readonly MenuEntry[] }): MenuItem[] {
+    return m.items.flatMap((e) => (e === 'sep' ? [] : isMenuGroup(e) ? menuItems(e) : [e]));
+}
 
 export interface Menu {
     label: string;
@@ -185,42 +199,73 @@ export const MENUS: Menu[] = [
         { label: 'Measure only on / off', cmd: 'kd', phase: 2 }, { label: 'Reset label position', cmd: 'dz', phase: 2 },
         { label: 'Arc length', cmd: 'dc', phase: 12 }, { label: 'Area', cmd: 'dq', phase: 12 },
     ] },
+    // Grouped like the key tree (owner 2026-12-23). The quarter turns are buttons and F5 / F6.
     { label: 'Modify', items: [
-        { label: 'Move / copy', cmd: 'mv', phase: 4 }, { label: 'Rotate', cmd: 'ro', phase: 4 },
-        { label: 'Scale', cmd: 'sz', phase: 4 }, { label: 'Scale by factors...', cmd: 'scaleby', phase: 11 },
-        { label: 'Mirror', cmd: 'mi', phase: 4 },
-        { label: 'Flip horizontal', cmd: 'fh', phase: 4 }, { label: 'Flip vertical', cmd: 'fv', phase: 4 },
-        { label: 'Rotate 90 counterclockwise', cmd: 'rot+', key: 'F5', phase: 4 },
-        { label: 'Rotate 90 clockwise', cmd: 'rot-', key: 'F6', phase: 4 },
-        { label: 'Move and rotate', cmd: 'mr', phase: 4 }, { label: 'Rotate two', cmd: 'r2', phase: 4 },
-        { label: 'Align reference points', cmd: 'ae', phase: 4 }, { label: 'Align...', cmd: 'ma', phase: 4 },
+        { label: 'Transform', path: 'M T', items: [
+            { label: 'Move / copy', cmd: 'mv', phase: 4 }, { label: 'Rotate', cmd: 'ro', phase: 4 },
+            { label: 'Scale', cmd: 'sz', phase: 4 }, { label: 'Scale by factors...', cmd: 'scaleby', phase: 11 },
+            'sep',
+            { label: 'Mirror', cmd: 'mi', phase: 4 },
+            { label: 'Flip horizontal', cmd: 'fh', phase: 4 }, { label: 'Flip vertical', cmd: 'fv', phase: 4 },
+            'sep',
+            { label: 'Move and rotate', cmd: 'mr', phase: 4 }, { label: 'Rotate two', cmd: 'r2', phase: 4 },
+        ] },
+        { label: 'Align', path: 'M A', items: [
+            { label: 'Reference points', cmd: 'ae', phase: 4 },
+            'sep',
+            { label: 'Left', cmd: 'align-left', phase: 4 }, { label: 'Horizontal centers', cmd: 'align-hcenter', phase: 4 },
+            { label: 'Right', cmd: 'align-right', phase: 4 },
+            'sep',
+            { label: 'Top', cmd: 'align-top', phase: 4 }, { label: 'Vertical centers', cmd: 'align-vcenter', phase: 4 },
+            { label: 'Bottom', cmd: 'align-bottom', phase: 4 },
+            'sep',
+            { label: 'Distribute horizontally', cmd: 'dist-h', phase: 4 },
+            { label: 'Distribute vertically', cmd: 'dist-v', phase: 4 },
+            'sep',
+            { label: 'To last selected (on/off)', cmd: 'alignlast', phase: 4 },
+        ] },
+        { label: 'Pattern', path: 'M C', items: [
+            { label: 'Grid array', cmd: 'ay', phase: 4 }, { label: 'Circular array', cmd: 'ac', phase: 4 },
+        ] },
         'sep',
-        { label: 'Pattern: grid array', cmd: 'ay', phase: 4 }, { label: 'Pattern: circular array', cmd: 'ac', phase: 4 },
-        'sep',
-        { label: 'Trim', cmd: 'rm', phase: 6 }, { label: 'Extend', cmd: 'ex', phase: 15 },
-        { label: 'Intersect', cmd: 'ix', phase: 15 }, { label: 'Offset', cmd: 'of', phase: 6 },
-        { label: 'Round', cmd: 'rn', phase: 6 }, { label: 'Chamfer', cmd: 'ch', phase: 6 },
-        { label: 'Divide', cmd: 'di', phase: 6 }, { label: 'Break out manual', cmd: 'b2', phase: 6 },
-        { label: 'Break out gap', cmd: 'd3', phase: 6 }, { label: 'Clip to rectangle', cmd: 'clr', phase: 6 },
-        { label: 'Stretch', cmd: 'ss', phase: 6 },
-        'sep',
-        { label: 'Explode', cmd: 'xp', phase: 5 }, { label: 'Join / weld', cmd: 'oc', phase: 5 },
-        { label: 'Join connected lines', cmd: 'og', phase: 5 }, { label: 'Reverse', cmd: 'rv', phase: 5 },
-        { label: 'Line: insert node', cmd: 'oa', phase: 5 }, { label: 'Line: append node', cmd: 'op', phase: 5 },
-        { label: 'Line: delete node', cmd: 'od', phase: 5 },
-        { label: 'Line: delete nodes between', cmd: 'ob', phase: 5 },
-        { label: 'Line: trim segments', cmd: 'ot', phase: 5 },
-        { label: 'Line: relocate start point', cmd: 'or', phase: 5 },
-        { label: 'Line: change segment type', cmd: 'ox', phase: 5 },
-        { label: 'Line: arc segments to lines', cmd: 'arclines', phase: 5 },
-        { label: 'Line: simplify', cmd: 'os', phase: 5 },
-        { label: 'Line: close', cmd: 'oe', phase: 5 }, { label: 'Line: open', cmd: 'oj', phase: 5 },
+        { label: 'Offset', cmd: 'of', phase: 6 },
+        { label: 'Cut', path: 'M K', items: [
+            { label: 'Trim', cmd: 'rm', phase: 6 }, { label: 'Extend', cmd: 'ex', phase: 15 },
+            { label: 'Intersect', cmd: 'ix', phase: 15 },
+            'sep',
+            { label: 'Divide', cmd: 'di', phase: 6 }, { label: 'Break out manual', cmd: 'b2', phase: 6 },
+            { label: 'Break out gap', cmd: 'd3', phase: 6 },
+            'sep',
+            { label: 'Clip to rectangle', cmd: 'clr', phase: 6 }, { label: 'Stretch', cmd: 'ss', phase: 6 },
+        ] },
+        { label: 'Fillet', path: 'M F', items: [
+            { label: 'Round', cmd: 'rn', phase: 6 }, { label: 'Chamfer', cmd: 'ch', phase: 6 },
+        ] },
+        { label: 'Edit line', path: 'M P', items: [
+            { label: 'Join / weld', cmd: 'oc', phase: 5 }, { label: 'Join connected lines', cmd: 'og', phase: 5 },
+            { label: 'Explode', cmd: 'xp', phase: 5 },
+            'sep',
+            { label: 'Insert node', cmd: 'oa', phase: 5 }, { label: 'Append node', cmd: 'op', phase: 5 },
+            { label: 'Delete node', cmd: 'od', phase: 5 }, { label: 'Delete nodes between', cmd: 'ob', phase: 5 },
+            'sep',
+            { label: 'Trim segments', cmd: 'ot', phase: 5 }, { label: 'Change segment type', cmd: 'ox', phase: 5 },
+            { label: 'Arc segments to lines', cmd: 'arclines', phase: 5 }, { label: 'Simplify', cmd: 'os', phase: 5 },
+            'sep',
+            { label: 'Close', cmd: 'oe', phase: 5 }, { label: 'Open', cmd: 'oj', phase: 5 },
+            { label: 'Reverse', cmd: 'rv', phase: 5 }, { label: 'Relocate start point', cmd: 'or', phase: 5 },
+        ] },
         { label: 'Boolean operations...', cmd: 'ow', phase: 12 },
         'sep',
-        { label: 'Bring to front', cmd: 'mf', phase: 6 }, { label: 'Send to back', cmd: 'mb', phase: 6 },
+        { label: 'Draw order', path: 'M R', items: [
+            { label: 'Bring to front', cmd: 'mf', phase: 6 }, { label: 'Send to back', cmd: 'mb', phase: 6 },
+        ] },
         { label: 'Property painter', cmd: 'pi', phase: 6 },
-        { label: 'Lock', cmd: 'lock', phase: 16 }, { label: 'Unlock all objects', cmd: 'unlockall', phase: 16 },
-        { label: 'Detect duplicates', cmd: 'md', phase: 6 }, { label: 'Detect zero-length', cmd: 'mz', phase: 6 },
+        { label: 'Lock', path: 'M L', items: [
+            { label: 'Lock', cmd: 'lock', phase: 16 }, { label: 'Unlock all objects', cmd: 'unlockall', phase: 16 },
+        ] },
+        { label: 'Clean up', path: 'M U', items: [
+            { label: 'Detect duplicates', cmd: 'md', phase: 6 }, { label: 'Detect zero-length', cmd: 'mz', phase: 6 },
+        ] },
     ] },
     { label: 'Snap', items: [
         { label: 'Free', cmd: 'sf', phase: 1 }, { label: 'Grid', cmd: 'sg', phase: 1 },
@@ -267,23 +312,6 @@ export const MENUS: Menu[] = [
         { label: 'Activate layer of entity', cmd: 'yb', phase: 12 },
         { label: 'Select entities of current layer', cmd: 'yc', phase: 12 },
         { label: 'Deselect entities of current layer', cmd: 'yd', phase: 12 },
-    ] },
-    { label: 'Arrange', items: [
-        { label: 'Group', cmd: 'group', key: 'Ctrl+G', phase: 4 },
-        { label: 'Ungroup', cmd: 'ungroup', key: 'Ctrl+Shift+G', phase: 4 },
-        { label: 'Close / open group', cmd: 'closegroup', phase: 13 },
-        { label: 'Leave group', cmd: 'leavegroup', key: 'Esc', phase: 4 },
-        'sep',
-        { label: 'Align left', cmd: 'align-left', phase: 4 },
-        { label: 'Align horizontal centers', cmd: 'align-hcenter', phase: 4 },
-        { label: 'Align right', cmd: 'align-right', phase: 4 },
-        { label: 'Align top', cmd: 'align-top', phase: 4 },
-        { label: 'Align vertical centers', cmd: 'align-vcenter', phase: 4 },
-        { label: 'Align bottom', cmd: 'align-bottom', phase: 4 },
-        { label: 'Align to last selected (on/off)', cmd: 'alignlast', phase: 4 },
-        'sep',
-        { label: 'Distribute horizontally', cmd: 'dist-h', phase: 4 },
-        { label: 'Distribute vertically', cmd: 'dist-v', phase: 4 },
     ] },
     { label: 'Part', items: [
         { label: 'Create part from selection', cmd: 'bc', phase: 8 }, { label: 'Insert part', cmd: 'bi', phase: 8 },

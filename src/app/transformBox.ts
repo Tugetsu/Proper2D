@@ -67,14 +67,21 @@ export interface Mods {
     alt: boolean; // Scale / rotate around the box center (Ctrl turns snapping off, owner 2026-12-13)
 }
 
+// A fixed point nearer to the dragged side than this part of the box is no anchor for it: the
+// size would jump with every small move.
+const MIN_LEVER = 0.25;
+
 // Transform for dragging `h` from world point `from` to `to`. Null when it does not
-// apply (degenerate box side, zero lever).
-export function dragTransform(b: Box, mode: BoxMode, h: HandleId, center: Pt, from: Pt, to: Pt, m: Mods): Affine | null {
+// apply (degenerate box side, zero lever). `fixed`: the point that stays (a fix constraint):
+// the box is scaled about it, so the handle still follows the cursor.
+export function dragTransform(b: Box, mode: BoxMode, h: HandleId, center: Pt, from: Pt, to: Pt, m: Mods, fixed: Pt | null = null): Affine | null {
     if (h === 'center') return null;
     const boxC = { x: cx(b), y: cy(b) };
     if (mode === 'scale') {
-        const anchor = m.alt ? boxC : handlePos(b, OPPOSITE[h], center);
         const hp = handlePos(b, h, center);
+        const base = m.alt ? boxC : handlePos(b, OPPOSITE[h], center);
+        const about = (f: number, o: number, p: number): number => (Math.abs(p - o) > 1e-12 && (p - f) / (p - o) >= MIN_LEVER ? f : o);
+        const anchor = fixed ? { x: about(fixed.x, base.x, hp.x), y: about(fixed.y, base.y, hp.y) } : base;
         const moveX = h !== 'n' && h !== 's', moveY = h !== 'e' && h !== 'w';
         const span = (a: number, p: number): number | null => (Math.abs(p - a) < 1e-12 ? null : p - a);
         const lx = span(anchor.x, hp.x), ly = span(anchor.y, hp.y);

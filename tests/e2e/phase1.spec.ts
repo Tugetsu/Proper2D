@@ -85,7 +85,7 @@ test('layout: menus, toolbars, palette left, panels right, message line and stat
     const errors = await boot(page);
     const menus = page.locator('.menubar .menu-title');
     await expect(menus).toHaveText(['File', 'Edit', 'View', 'Select', 'Draw', 'Constrain', 'Dimension', 'Modify', 'Snap',
-        'Layer', 'Arrange', 'Part', 'Image', 'Help']);
+        'Layer', 'Part', 'Image', 'Help']);
     const box = async (sel: string): Promise<{ x: number; y: number; width: number; height: number }> => {
         const b = await page.locator(sel).first().boundingBox();
         if (!b) throw new Error('missing ' + sel);
@@ -114,7 +114,9 @@ test('layout: menus, toolbars, palette left, panels right, message line and stat
     await page.screenshot({ path: SHOTS + 'phase1-layout-draw-menu.png' });
     await page.locator('.menu-title', { hasText: 'Modify' }).hover();
     const modify = page.getByRole('menu', { name: 'Modify' });
+    await modify.getByRole('menuitem', { name: /^Transform/ }).hover(); // Submenus since 2026-12-23
     await expect(modify.getByRole('menuitem', { name: /^Move \/ copy/ })).toBeEnabled(); // Phase 4
+    await modify.getByRole('menuitem', { name: /^Cut/ }).hover();
     await expect(modify.getByRole('menuitem', { name: /^Trim/ }).first()).toBeEnabled(); // Phase 6
     await expect(modify.getByRole('menuitem', { name: /^Boolean operations/ })).toBeEnabled(); // Phase 12
     await page.locator('.menu-title', { hasText: 'View' }).hover();

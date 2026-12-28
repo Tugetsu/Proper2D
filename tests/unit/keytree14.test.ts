@@ -8,7 +8,7 @@ import { Actions } from '../../src/app/actions';
 import { Autosaver, MemoryStore } from '../../src/app/autosave';
 import { Editor } from '../../src/app/editor';
 import { isGroup, KEY_TREE, keyLeaves, keyPathOf, nodeAt, type KeyGroup, type KeyNode } from '../../src/app/keytree';
-import { MENUS, type MenuItem } from '../../src/ui/menus';
+import { menuItems, MENUS } from '../../src/ui/menus';
 import { FakeDesktop } from './fakeDesktop';
 
 // The tree as docs/KEYTREE.md writes it: "## D - Draw" sections; bullets or one paragraph;
@@ -73,7 +73,7 @@ describe('key tree (Phase 14)', () => {
 
     it('every menu command is reachable; every leaf is a registered command', () => {
         const leaves = new Set(keyLeaves().map((l) => l.leaf.cmd));
-        const menuCmds = MENUS.flatMap((m) => m.items.filter((i): i is MenuItem => i !== 'sep'))
+        const menuCmds = MENUS.flatMap(menuItems)
             .map((i) => i.cmd).filter((c): c is string => c !== undefined);
         for (const c of menuCmds) expect(leaves.has(c), c).toBe(true);
         const ed = new Editor();
